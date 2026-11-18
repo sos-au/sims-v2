@@ -357,3 +357,51 @@ automatically convert every "Temp" name/photo: reviewed evidence must distinguis
 provisional workaround from real person. Preserve source IDs and quarantine
 ambiguity. Capture pilot dates, operators, issue/check-in/promotion counts, defects,
 rollback and named sign-off before claiming v2 pilot success.
+
+## Amendment 2026-11-15: Legacy attendance import
+
+Owner decisions, 2026-11-15. They make the attendance import safe for a large legacy
+QR history. The text above stays as approved. Where it disagrees with this amendment
+for import rows, this amendment wins. Temporary cards and temporary subjects keep
+their rules above, including their own expiry and purge.
+
+1. Match and publish are one action. An operator match creates or links the
+   attendance record at once. There is no separate publish step.
+2. Undo after a match voids the attendance copy that the import created. The voided
+   record stays for audit and never counts in totals or reports. A later rematch
+   creates a new attendance row. An attendance record that existed before the import
+   is never voided by an undo.
+3. Matching allows a sevadar of any status. An inactive or blocked sevadar can
+   receive old attendance.
+4. The CSV event key is the source row ID plus the check-in minute, in UTC. The
+   source row reference keeps the original ID.
+5. Only a missing or unreadable check-in makes a row invalid. Every other problem is
+   a warning or a note for the operator.
+6. The repeated daylight-saving hour takes its first occurrence and shows a warning.
+7. Attendance of the chosen sevadar in the same minute is linked, not duplicated.
+   Other attendance on the same day is added as a new record.
+8. An import row with no check-out is stored with an end time equal to its start
+   time, so it is never an open session. It shows as "Not checked out".
+9. Import rows have no automatic retention reject and no automatic erase. Raw values,
+   decisions and links stay. An operator delete hides a row and keeps it. This replaces the
+   12-month and 24-month limits above for import rows only.
+10. Bulk actions have no leases, fences or stored previews. Every operator action, one
+    row or many, can be undone as a whole.
+11. A contractor or delivery visitor with no likeness to any sevadar gets the tag
+    "Likely contractor". The system sets it, and an operator can set or clear it. The
+    queue hides tagged rows by default and shows a count and a filter. The tag never
+    matches or rejects a row by itself. A system tag is worked out again when
+    matching runs again. An operator choice is never changed by the system.
+12. A row whose attendance is already in SIMS takes the state ALREADY_RECORDED. This
+    needs exactly one sevadar with the same first name and mobile, and that sevadar
+    must have attendance that is not void in the same minute. The row is linked and
+    creates no attendance. An operator can undo it like a match.
+13. Temporary subjects are not import candidates.
+14. The import has its own five permissions: `attendance_import.read`, `.upload`,
+    `.match`, `.delete` and `.bulk`. Only the national administrator role holds them,
+    and `.read` is not inherited by view-only roles.
+15. Every sevadar held in this database is a match candidate and a search result,
+    whatever their home centre or status. There is no placement condition and no
+    second review at another centre. For import rows this replaces the dual-scope
+    review above. The attendance is always recorded at this database's centre. A
+    sevadar of another centre shows "Centre: {name}", like every sevadar.

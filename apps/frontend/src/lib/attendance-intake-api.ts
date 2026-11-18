@@ -3,91 +3,166 @@
 import {
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
+  type QueryClient,
 } from "@tanstack/react-query";
 import { useRef } from "react";
 import api from "@/lib/api";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
+import type {
+  components,
+  operations,
+} from "../../../../packages/api-contracts/openapi-types";
 
-export type IntakeState =
-  | "RECEIVED"
-  | "INVALID"
-  | "UNMATCHED"
-  | "SUGGESTIONS_READY"
-  | "MATCHED"
-  | "TEMPORARY_SUBJECT"
-  | "NEEDS_INFORMATION"
-  | "NOT_A_MATCH"
-  | "PUBLISHED"
-  | "REJECTED"
-  | "SUPERSEDED"
-  | "WITHDRAWN";
+type Schema<Name extends keyof components["schemas"]> =
+  components["schemas"][Name];
 
-export type IntakeCandidate = {
-  target_kind: "PERMANENT" | "TEMPORARY";
-  target_id: string;
-  score: number;
-  signals: string[];
-  algorithm_version: string;
-};
+export type IntakeRecord = Schema<"AttendanceIntakeRecordRead">;
+export type IntakeState = Schema<"IntakeRecordState">;
+export type ImportSummary = Schema<"ImportSummary">;
+export type PeoplePage = Schema<"PeoplePage">;
+export type PeopleTablePage = Schema<"PeopleTablePage">;
+export type PersonSummary = Schema<"PersonSummaryRead">;
+export type ImportAction = Schema<"AttendanceImportActionRead">;
+export type SevadarCandidate = Schema<"CandidateRead">;
+export type SevadarSearch = Schema<"SevadarSearchRead">;
+export type ActionResult = Schema<"ActionResult">;
+export type AcceptClearItem = Schema<"AcceptClearItem">;
+export type ImportBatch = Schema<"AttendanceImportBatchRead">;
 
-export type IntakeRecord = {
-  id: string;
-  batch_id: string;
-  centre_id: string;
-  source_row_reference: string;
-  created_at: string;
-  raw_first_name?: string | null;
-  raw_last_name?: string | null;
-  raw_mobile?: string | null;
-  raw_email?: string | null;
-  raw_centre_location?: string | null;
-  raw_vaccination_status?: string | null;
-  raw_visitor_status?: string | null;
-  raw_company_name?: string | null;
-  raw_signed_declaration?: string | null;
-  event_time?: string | null;
-  event_end_time?: string | null;
-  state: IntakeState;
-  row_version: number;
-  validation_warnings: string[];
-  candidates: IntakeCandidate[];
-};
+export type ImportPeopleView = "review" | "contractor";
 
-export type CsvImportInput = {
-  centre_id: string;
-  source_revision: string;
-  file: File;
-};
+type RecordsQuery = NonNullable<
+  operations["list_records_api_v1_attendance_intake_records_get"]["parameters"]["query"]
+>;
+type PeopleTableQuery = NonNullable<
+  operations["get_people_table_api_v1_attendance_intake_people_table_get"]["parameters"]["query"]
+>;
+export type ImportPeopleTableFilters = Omit<
+  PeopleTableQuery,
+  "limit" | "offset"
+>;
+
+export type ImportRecordFilters = Omit<
+  RecordsQuery,
+  "limit" | "after_created_at" | "after_id"
+>;
+
+export type CsvImportInput = { file: File };
 
 export const ATTENDANCE_INTAKE_PAGE_SIZE = 100;
+export const IMPORT_PEOPLE_PAGE_SIZE = 50;
+export const PEOPLE_TABLE_PAGE_SIZE = 25;
+export const SEVADAR_SEARCH_MIN_CHARS = 2;
+const BASE = "/api/v1/attendance-intake";
+
+// A 10,000-row upload or matching run outlasts the shared client's 15 s limit.
+const IMPORT_LONG_REQUEST_TIMEOUT_MS = 120_000;
+
 type IntakeCursor = { created_at: string; id: string };
 
-export function useAttendanceIntakeRecords(
-  centreId: string | null,
-  state: IntakeState | "ALL",
-  search: string,
+function refreshImport(qc: QueryClient) {
+  const keys = queryKeys.attendanceIntake;
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: keys.summary() }),
+    qc.invalidateQueries({ queryKey: keys.peopleAll() }),
+    qc.invalidateQueries({ queryKey: keys.peopleTableAll() }),
+    qc.invalidateQueries({ queryKey: keys.recordsAll() }),
+    qc.invalidateQueries({ queryKey: keys.actions() }),
+    qc.invalidateQueries({ queryKey: keys.batches() }),
+  ]);
+}
+
+export function useImportSummary() {
+  return useQuery({
+    queryKey: queryKeys.attendanceIntake.summary(),
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<ImportSummary>(`${BASE}/summary`);
+      return data;
+    },
+  });
+}
+
+export function useImportPeople(view: ImportPeopleView, offset: number) {
+  return useQuery({
+    queryKey: queryKeys.attendanceIntake.people(view, offset),
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<PeoplePage>(`${BASE}/people`, {
+        params: {
+          view,
+          limit: IMPORT_PEOPLE_PAGE_SIZE,
+          offset,
+        },
+      });
+      return data;
+    },
+  });
+}
+
+/** One person's guided card, whichever view they belong to; null once they left the queue. */
+export function useImportPerson(personKey: string | null) {
+  return useQuery({
+    queryKey: queryKeys.attendanceIntake.person(personKey ?? ""),
+    enabled: !!personKey,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<PeoplePage>(`${BASE}/people`, {
+        params: { person_key: personKey },
+      });
+      return data.items[0] ?? null;
+    },
+  });
+}
+
+export function useImportBatches() {
+  return useQuery({
+    queryKey: queryKeys.attendanceIntake.batches(),
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<ImportBatch[]>(`${BASE}/batches`);
+      return data;
+    },
+  });
+}
+
+export function useImportPeopleTable(
+  filters: ImportPeopleTableFilters,
+  page: number,
 ) {
+  return useQuery({
+    queryKey: queryKeys.attendanceIntake.peopleTable(filters, page),
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<PeopleTablePage>(`${BASE}/people-table`, {
+        params: {
+          ...filters,
+          limit: PEOPLE_TABLE_PAGE_SIZE,
+          offset: page * PEOPLE_TABLE_PAGE_SIZE,
+        },
+      });
+      return data;
+    },
+  });
+}
+
+export function useImportRecords(filters: ImportRecordFilters) {
   const query = useInfiniteQuery({
-    queryKey: queryKeys.attendanceIntake.records(centreId ?? "", state, search),
-    enabled: !!centreId,
+    queryKey: queryKeys.attendanceIntake.records(filters),
     staleTime: CACHE_POLICY.operational,
     initialPageParam: null as IntakeCursor | null,
     queryFn: async ({ pageParam }) => {
-      const { data } = await api.get<IntakeRecord[]>(
-        "/api/v1/attendance-intake/records",
-        {
-          params: {
-            centre_id: centreId,
-            state: state === "ALL" ? undefined : state,
-            search: search || undefined,
-            limit: ATTENDANCE_INTAKE_PAGE_SIZE,
-            after_created_at: pageParam?.created_at,
-            after_id: pageParam?.id,
-          },
+      const { data } = await api.get<IntakeRecord[]>(`${BASE}/records`, {
+        params: {
+          ...filters,
+          limit: ATTENDANCE_INTAKE_PAGE_SIZE,
+          after_created_at: pageParam?.created_at,
+          after_id: pageParam?.id,
         },
-      );
+      });
       return data;
     },
     getNextPageParam: (lastPage) =>
@@ -105,120 +180,167 @@ export function useAttendanceIntakeRecords(
   };
 }
 
+export function useImportActions() {
+  return useQuery({
+    queryKey: queryKeys.attendanceIntake.actions(),
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<ImportAction[]>(`${BASE}/actions`);
+      return data;
+    },
+  });
+}
+
+export function useSevadarSearch(q: string) {
+  const term = q.trim();
+  return useQuery({
+    queryKey: queryKeys.attendanceIntake.sevadarSearch(term),
+    enabled: term.length >= SEVADAR_SEARCH_MIN_CHARS,
+    staleTime: CACHE_POLICY.operational,
+    queryFn: async () => {
+      const { data } = await api.get<SevadarSearch>(`${BASE}/sevadar-search`, {
+        params: { q: term },
+      });
+      return data;
+    },
+  });
+}
+
 export function useCreateAttendanceImport() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: CsvImportInput) => {
       const form = new FormData();
-      form.append("centre_id", body.centre_id);
-      form.append("source_revision", body.source_revision);
       form.append("source_system", "attendance-csv");
       form.append("intent", "ATTENDANCE");
       form.append("file", body.file);
-      const { data } = await api.post(
-        "/api/v1/attendance-intake/batches",
-        form,
-        {
-          headers: { "Content-Type": "multipart/form-data" },
-        },
+      const { data } = await api.post(`${BASE}/batches`, form, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: IMPORT_LONG_REQUEST_TIMEOUT_MS,
+      });
+      return data;
+    },
+    onSuccess: () => refreshImport(qc),
+  });
+}
+
+function useImportCommand<TBody, TResult = ActionResult>(
+  path: string,
+  timeout?: number,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: TBody) => {
+      const { data } = await api.post<TResult>(
+        `${BASE}${path}`,
+        body,
+        timeout === undefined ? undefined : { timeout },
       );
       return data;
     },
-    onSuccess: () => {
-      qc.resetQueries({ queryKey: queryKeys.attendanceIntake.all });
+    onSuccess: () => refreshImport(qc),
+  });
+}
+
+type Body<Name extends keyof components["schemas"]> = Schema<Name>;
+
+export function useRunMatching() {
+  return useImportCommand<
+    Body<"AttendanceMatchingRunCommand">,
+    Schema<"MatchingRunResult">
+  >("/matching/run", IMPORT_LONG_REQUEST_TIMEOUT_MS);
+}
+
+export function useMatchPerson() {
+  return useImportCommand<Body<"PersonMatchCommand">>("/people/match");
+}
+
+export function useUndoRecords() {
+  return useImportCommand<Body<"AttendanceUndoCommand">>("/records/undo");
+}
+
+export function useDeleteRecords() {
+  return useImportCommand<Body<"AttendanceDeleteCommand">>("/records/delete");
+}
+
+export function useRestoreRecords() {
+  return useImportCommand<Body<"AttendanceRestoreCommand">>("/records/restore");
+}
+
+export function useTagRecords() {
+  return useImportCommand<Body<"AttendanceTagCommand">>("/records/tag");
+}
+
+export function useApplyAcceptClear() {
+  return useImportCommand<Body<"AcceptClearApplyCommand">>(
+    "/bulk/accept-clear/apply",
+    IMPORT_LONG_REQUEST_TIMEOUT_MS,
+  );
+}
+
+export function useBulkAssign() {
+  return useImportCommand<Body<"BulkAssignCommand">>(
+    "/bulk/assign",
+    IMPORT_LONG_REQUEST_TIMEOUT_MS,
+  );
+}
+
+export function useBulkDelete() {
+  return useImportCommand<Body<"BulkDeleteCommand">>(
+    "/bulk/delete",
+    IMPORT_LONG_REQUEST_TIMEOUT_MS,
+  );
+}
+
+export function useBulkTag() {
+  return useImportCommand<Body<"BulkTagCommand">>(
+    "/bulk/tag",
+    IMPORT_LONG_REQUEST_TIMEOUT_MS,
+  );
+}
+
+// A preview reads only; it must not refresh or discard the operator's lists.
+export function useAcceptClearPreview() {
+  return useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post<AcceptClearItem[]>(
+        `${BASE}/bulk/accept-clear/preview`,
+      );
+      return data;
     },
   });
 }
 
-export function useDecideAttendanceRecord() {
+export function useMatchRecord() {
   const qc = useQueryClient();
-  const commands = useRef(
-    new Map<
-      string,
-      {
-        idempotencyKey: string;
-        expectedRowVersion: number;
-        decision: string;
-        targetKind?: "PERMANENT" | "TEMPORARY";
-        targetId?: string;
-        reason?: string;
-      }
-    >(),
-  );
   return useMutation({
     mutationFn: async ({
       recordId,
-      expectedRowVersion,
-      decision,
-      targetKind,
-      targetId,
-      reason,
+      body,
     }: {
       recordId: string;
-      expectedRowVersion: number;
-      decision:
-        | "MATCHED"
-        | "TEMPORARY_SUBJECT"
-        | "NEEDS_INFORMATION"
-        | "NOT_A_MATCH"
-        | "REJECTED"
-        | "UNDO";
-      targetKind?: "PERMANENT" | "TEMPORARY";
-      targetId?: string;
-      reason?: string;
+      body: Body<"AttendanceMatchCommand">;
     }) => {
-      const key = `${recordId}:${expectedRowVersion}:${decision}:${targetId ?? ""}:${reason ?? ""}`;
-      const command = commands.current.get(key) ?? {
-        idempotencyKey: crypto.randomUUID(),
-        expectedRowVersion,
-        decision,
-        targetKind,
-        targetId,
-        reason,
-      };
-      commands.current.set(key, command);
-      const { data } = await api.post(
-        `/api/v1/attendance-intake/records/${recordId}/decision`,
-        {
-          expected_row_version: command.expectedRowVersion,
-          decision: command.decision,
-          target_kind: command.targetKind,
-          target_id: command.targetId,
-          reason: command.reason,
-          idempotency_key: command.idempotencyKey,
-        },
+      const { data } = await api.post<ActionResult>(
+        `${BASE}/records/${recordId}/match`,
+        body,
       );
       return data;
     },
-    onSuccess: async (_data, variables) => {
-      commands.current.delete(
-        `${variables.recordId}:${variables.expectedRowVersion}:${variables.decision}:${variables.targetId ?? ""}:${variables.reason ?? ""}`,
-      );
-      await Promise.all([
-        qc.resetQueries({ queryKey: queryKeys.attendanceIntake.all }),
-        qc.invalidateQueries({ queryKey: queryKeys.temporarySubjectsAll }),
-      ]);
-    },
+    onSuccess: () => refreshImport(qc),
   });
 }
 
-export function usePublishAttendanceRecord() {
+export function useUndoImportAction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (recordId: string) => {
-      const { data } = await api.post(
-        `/api/v1/attendance-intake/records/${recordId}/publish`,
+    mutationFn: async ({ actionId }: { actionId: string }) => {
+      const { data } = await api.post<ActionResult>(
+        `${BASE}/actions/${actionId}/undo`,
       );
       return data;
     },
-    onSuccess: async () => {
-      await Promise.all([
-        qc.resetQueries({ queryKey: queryKeys.attendanceIntake.all }),
-        qc.invalidateQueries({ queryKey: queryKeys.attendance.all }),
-        qc.invalidateQueries({ queryKey: queryKeys.attendance.dashboardAll }),
-        qc.invalidateQueries({ queryKey: queryKeys.attendance.todayAll }),
-      ]);
-    },
+    onSuccess: () => refreshImport(qc),
   });
 }
 

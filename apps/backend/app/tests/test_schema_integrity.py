@@ -603,7 +603,12 @@ def test_sangat_required_identity_migration_preflights_and_preserves_triggers(
     assert repair_audit_count == 1
     assert foreign_key_violations == []
     assert columns["last_name"] == 1
-    assert before <= after
+    dropped_with_bulk_tables = {
+        name
+        for name in before
+        if name.startswith(("trg_attendance_bulk_operation_", "trg_attendance_bulk_chunk_"))
+    }
+    assert before - dropped_with_bulk_tables <= after
 
 
 def test_attendance_reconciliation_downgrade_removes_circular_fk_safely(

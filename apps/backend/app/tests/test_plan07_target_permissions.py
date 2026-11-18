@@ -53,7 +53,7 @@ def test_attendance_intake_mutation_requires_target_centre_write(authz_client, s
 
     response = authz_client.post(
         f"{API}/attendance-intake/batches",
-        data={"centre_id": centre_y.id, "source_revision": "target-revision"},
+        data={"source_revision": "target-revision"},
         files={
             "file": (
                 "attendance.csv",

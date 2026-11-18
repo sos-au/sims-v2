@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import event
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.models.attendance import SevadarAttendance
 from app.models.attendance_intake import (
@@ -19,21 +21,16 @@ from app.models.attendance_intake import (
 )
 from app.models.attendance_reconciliation import (
     MAX_IMPORT_ROWS,
-    AttendanceBulkApplyCommand,
-    AttendanceBulkChunk,
-    AttendanceBulkChunkStatus,
-    AttendanceBulkOperationStatus,
-    AttendanceBulkPreviewCommand,
-    AttendanceDecisionCommand,
+    ActionResult,
     AttendanceImportBatchCreate,
     AttendanceImportBatchStatus,
     AttendanceImportRow,
     AttendanceIntakeRecord,
     AttendanceMatchCandidate,
     AttendanceReconciliationDecision,
-    AttendanceSubjectKind,
+    AttendanceSubjectLink,
     IntakeRecordState,
-    ReconciliationDecisionType,
+    TemporaryCardOperation,
     TemporaryCardTransitionCommand,
     TemporaryCardTransitionType,
 )
@@ -46,6 +43,7 @@ from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.services import attendance_reconciliation
+from app.services.attendance_import_actions import RowRef, match_records
 
 pytestmark = pytest.mark.integration
 
@@ -115,73 +113,64 @@ def _batch_body(
     )
 
 
-def test_import_decision_publish_is_durable_and_idempotent(migrated_session: Session) -> None:
+def _record_of(session: Session, batch_id: str) -> AttendanceIntakeRecord:
+    return session.exec(
+        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch_id)
+    ).one()
+
+
+def _match_ref(
+    session: Session, centre_id: str, ref: RowRef, target_id: str, actor_id: str
+) -> ActionResult:
+    result = match_records(
+        session,
+        centre_id=centre_id,
+        target_id=target_id,
+        rows=[ref],
+        actor_id=actor_id,
+        kind="MATCH",
+    )
+    session.commit()
+    return result
+
+
+def test_match_publishes_import_attendance_once(migrated_session: Session) -> None:
     centre, actor_id, sevadar = _world(migrated_session)
     batch = attendance_reconciliation.create_import_batch(
         migrated_session, body=_batch_body(centre.id), actor_id=actor_id
     )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
+    record = _record_of(migrated_session, batch.id)
     assert record.state == IntakeRecordState.SUGGESTIONS_READY
+    ref = RowRef(record.id, record.row_version)
 
-    command = AttendanceDecisionCommand(
-        expected_row_version=record.row_version,
-        decision=ReconciliationDecisionType.MATCHED,
-        target_kind=AttendanceSubjectKind.PERMANENT,
-        target_id=sevadar.id,
-        idempotency_key="decision-key-000001",
-    )
-    decision = attendance_reconciliation.decide_record(
-        migrated_session, record_id=record.id, body=command, actor_id=actor_id
-    )
-    replay = attendance_reconciliation.decide_record(
-        migrated_session, record_id=record.id, body=command, actor_id=actor_id
-    )
-    assert replay.id == decision.id
-    assert migrated_session.exec(select(AttendanceReconciliationDecision)).all() == [decision]
+    first = _match_ref(migrated_session, centre.id, ref, sevadar.id, actor_id)
+    replay = _match_ref(migrated_session, centre.id, ref, sevadar.id, actor_id)
 
-    published = attendance_reconciliation.publish_record(
-        migrated_session, record_id=record.id, actor_id=actor_id
-    )
-    replayed = attendance_reconciliation.publish_record(
-        migrated_session, record_id=record.id, actor_id=actor_id
-    )
-    assert published["replayed"] is False
-    assert replayed["replayed"] is True
+    assert first.matched == 1
+    assert [(row.record_id, row.reason) for row in replay.skipped] == [(record.id, "changed")]
+    assert len(migrated_session.exec(select(AttendanceReconciliationDecision)).all()) == 1
     assert migrated_session.exec(select(SevadarAttendance)).one().source.value == "IMPORT"
+    migrated_session.refresh(record)
+    assert record.state == IntakeRecordState.PUBLISHED
 
 
-def test_publish_compare_and_swap_rejects_stale_decision(migrated_session: Session) -> None:
+def test_match_skips_row_changed_before_claim(migrated_session: Session) -> None:
     centre, actor_id, sevadar = _world(migrated_session)
     batch = attendance_reconciliation.create_import_batch(
         migrated_session,
-        body=_batch_body(centre.id, source_revision="publish-cas"),
+        body=_batch_body(centre.id, source_revision="match-cas"),
         actor_id=actor_id,
     )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
-    attendance_reconciliation.decide_record(
-        migrated_session,
-        record_id=record.id,
-        body=AttendanceDecisionCommand(
-            expected_row_version=record.row_version,
-            decision=ReconciliationDecisionType.MATCHED,
-            target_kind=AttendanceSubjectKind.PERMANENT,
-            target_id=sevadar.id,
-            idempotency_key="publish-cas-decision-1",
-        ),
-        actor_id=actor_id,
-    )
+    record = _record_of(migrated_session, batch.id)
     record_id = record.id
+    ref = RowRef(record_id, record.row_version)
     fired = False
 
-    def change_record_before_publish_cas(
+    def change_record_before_claim(
         connection, cursor, statement, parameters, context, executemany
     ) -> None:
         nonlocal fired
-        if not fired and "current_decision_id" in statement:
+        if not fired and statement.startswith("UPDATE attendance_intake_record"):
             cursor.execute(
                 "UPDATE attendance_intake_record SET row_version = row_version + 1 WHERE id = ?",
                 (record_id,),
@@ -189,19 +178,20 @@ def test_publish_compare_and_swap_rejects_stale_decision(migrated_session: Sessi
             fired = True
 
     engine = migrated_session.get_bind()
-    event.listen(engine, "before_cursor_execute", change_record_before_publish_cas)
+    event.listen(engine, "before_cursor_execute", change_record_before_claim)
     try:
-        with pytest.raises(HTTPException, match="decision changed") as error:
-            attendance_reconciliation.publish_record(
-                migrated_session, record_id=record_id, actor_id=actor_id
-            )
+        result = _match_ref(migrated_session, centre.id, ref, sevadar.id, actor_id)
     finally:
-        event.remove(engine, "before_cursor_execute", change_record_before_publish_cas)
+        event.remove(engine, "before_cursor_execute", change_record_before_claim)
 
-    assert error.value.status_code == 409
+    assert fired
+    assert [(row.record_id, row.reason) for row in result.skipped] == [(record_id, "changed")]
+    assert result.action_id is None
     assert migrated_session.exec(select(SevadarAttendance)).all() == []
+    assert migrated_session.exec(select(AttendanceReconciliationDecision)).all() == []
+    assert migrated_session.exec(select(AttendanceSubjectLink)).all() == []
     migrated_session.refresh(record)
-    assert record.state == IntakeRecordState.MATCHED
+    assert record.state == IntakeRecordState.SUGGESTIONS_READY
 
 
 def test_email_can_supply_optional_matching_signal(migrated_session: Session) -> None:
@@ -234,107 +224,6 @@ def test_email_can_supply_optional_matching_signal(migrated_session: Session) ->
         )
     ).one()
     assert '"email_exact"' in candidate.signals_json
-
-
-def test_temporary_subject_decision_keeps_provisional_identity(migrated_session: Session) -> None:
-    centre, actor_id, _ = _world(migrated_session)
-    batch = attendance_reconciliation.create_import_batch(
-        migrated_session,
-        body=_batch_body(centre.id, source_revision="2026-08-20"),
-        actor_id=actor_id,
-    )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
-    decision = attendance_reconciliation.decide_record(
-        migrated_session,
-        record_id=record.id,
-        body=AttendanceDecisionCommand(
-            expected_row_version=record.row_version,
-            decision=ReconciliationDecisionType.TEMPORARY_SUBJECT,
-            target_kind=AttendanceSubjectKind.TEMPORARY,
-            idempotency_key="temporary-key-00001",
-        ),
-        actor_id=actor_id,
-    )
-    assert decision.target_id is not None
-    assert (
-        attendance_reconciliation.publish_record(
-            migrated_session, record_id=record.id, actor_id=actor_id
-        )["replayed"]
-        is False
-    )
-
-
-def test_temporary_subject_decision_rejects_permanent_target(
-    migrated_session: Session,
-) -> None:
-    centre, actor_id, sevadar = _world(migrated_session)
-    batch = attendance_reconciliation.create_import_batch(
-        migrated_session,
-        body=_batch_body(centre.id, source_revision="temporary-permanent-target"),
-        actor_id=actor_id,
-    )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
-
-    with pytest.raises(HTTPException, match="require a temporary target") as error:
-        attendance_reconciliation.decide_record(
-            migrated_session,
-            record_id=record.id,
-            body=AttendanceDecisionCommand(
-                expected_row_version=record.row_version,
-                decision=ReconciliationDecisionType.TEMPORARY_SUBJECT,
-                target_kind=AttendanceSubjectKind.PERMANENT,
-                target_id=sevadar.id,
-                idempotency_key="temporary-permanent-target-1",
-            ),
-            actor_id=actor_id,
-        )
-    assert error.value.status_code == 422
-    assert migrated_session.exec(select(AttendanceReconciliationDecision)).all() == []
-
-
-def test_decision_rejects_target_from_other_centre(migrated_session: Session) -> None:
-    centre, actor_id, _ = _world(migrated_session)
-    other = Centre(name="Target Centre", code=f"IMP-{new_uuid()[-8:].upper()}", state="QLD")
-    migrated_session.add(other)
-    migrated_session.flush()
-    other_sangat = Sangat(
-        centre_id=other.id,
-        first_name="Other",
-        last_name="Kaur",
-        gender=GenderEnum.FEMALE,
-    )
-    migrated_session.add(other_sangat)
-    migrated_session.flush()
-    other_sevadar = Sevadar(sangat_id=other_sangat.id, status=SevadarStatus.ACTIVE)
-    migrated_session.add(other_sevadar)
-    migrated_session.commit()
-    batch = attendance_reconciliation.create_import_batch(
-        migrated_session,
-        body=_batch_body(centre.id, source_revision="2026-08-21"),
-        actor_id=actor_id,
-    )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
-
-    with pytest.raises(HTTPException) as error:
-        attendance_reconciliation.decide_record(
-            migrated_session,
-            record_id=record.id,
-            body=AttendanceDecisionCommand(
-                expected_row_version=record.row_version,
-                decision=ReconciliationDecisionType.MATCHED,
-                target_kind=AttendanceSubjectKind.PERMANENT,
-                target_id=other_sevadar.id,
-                idempotency_key="cross-centre-key-0001",
-            ),
-            actor_id=actor_id,
-        )
-    assert error.value.status_code == 422
 
 
 def test_temporary_card_transition_is_idempotent(migrated_session: Session) -> None:
@@ -462,7 +351,7 @@ def test_attendance_csv_parser_maps_supplied_export() -> None:
 
     rows = attendance_reconciliation.parse_attendance_csv(
         csv_data, timezone=ZoneInfo("Australia/Melbourne")
-    )
+    ).rows
 
     assert len(rows) == 1
     assert rows[0].source_row_reference == "001"
@@ -480,7 +369,7 @@ def test_attendance_csv_parser_accepts_tab_delimited_export() -> None:
         "\tUnspecified\tSEVADAR\tExample Company\tTRUE\n"
     ).encode()
 
-    rows = attendance_reconciliation.parse_attendance_csv(csv_data)
+    rows = attendance_reconciliation.parse_attendance_csv(csv_data).rows
 
     assert rows[0].last_name == "Sample"
 
@@ -491,7 +380,7 @@ def test_attendance_csv_parser_allows_ignored_columns_to_be_absent() -> None:
         "001,Alex,Sample,0491 570 006,01/01/2025 09:00,01/01/2025 09:30\n"
     ).encode()
 
-    rows = attendance_reconciliation.parse_attendance_csv(csv_data)
+    rows = attendance_reconciliation.parse_attendance_csv(csv_data).rows
 
     assert rows[0].email is None
     assert rows[0].company_name is None
@@ -503,10 +392,10 @@ def test_attendance_csv_parser_allows_checkout_column_to_be_absent() -> None:
         "001,Alex,Sample,0491 570 006,01/01/2025 09:00\n"
     ).encode()
 
-    rows = attendance_reconciliation.parse_attendance_csv(csv_data)
+    rows = attendance_reconciliation.parse_attendance_csv(csv_data).rows
 
     assert rows[0].event_time is None
-    assert "timezone_required_checkin_time_row_2" in rows[0].parser_warnings
+    assert "invalid_checkin_time" in rows[0].parser_warnings
     assert rows[0].event_end_time is None
 
 
@@ -562,135 +451,48 @@ def test_csv_import_batch_retains_source_payload_and_hash(migrated_session: Sess
     assert '"format":"csv"' in batch.manifest_json
 
 
-def test_decision_idempotency_rejects_changed_payload(migrated_session: Session) -> None:
-    centre, actor_id, sevadar = _world(migrated_session)
+def test_match_refuses_a_target_that_is_not_a_sevadar(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
     batch = attendance_reconciliation.create_import_batch(
         migrated_session,
-        body=_batch_body(centre.id, source_revision="decision-payload"),
+        body=_batch_body(centre.id, source_revision="2026-08-21"),
         actor_id=actor_id,
     )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
-    command = AttendanceDecisionCommand(
-        expected_row_version=record.row_version,
-        decision=ReconciliationDecisionType.MATCHED,
-        target_kind=AttendanceSubjectKind.PERMANENT,
-        target_id=sevadar.id,
-        idempotency_key="decision-payload-key-1",
-    )
-    attendance_reconciliation.decide_record(
-        migrated_session, record_id=record.id, body=command, actor_id=actor_id
-    )
+    record = _record_of(migrated_session, batch.id)
 
-    with pytest.raises(HTTPException, match="idempotency payload changed") as error:
-        attendance_reconciliation.decide_record(
-            migrated_session,
-            record_id=record.id,
-            body=command.model_copy(update={"reason": "changed"}),
-            actor_id=actor_id,
-        )
-    assert error.value.status_code == 409
-    assert len(migrated_session.exec(select(AttendanceReconciliationDecision)).all()) == 1
-
-
-def test_decision_compare_and_swap_rejects_stale_writer(migrated_session: Session) -> None:
-    centre, actor_id, sevadar = _world(migrated_session)
-    batch = attendance_reconciliation.create_import_batch(
+    result = _match_ref(
         migrated_session,
-        body=_batch_body(centre.id, source_revision="decision-cas"),
-        actor_id=actor_id,
-    )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
-    stale_version = record.row_version
-    first = AttendanceDecisionCommand(
-        expected_row_version=stale_version,
-        decision=ReconciliationDecisionType.MATCHED,
-        target_kind=AttendanceSubjectKind.PERMANENT,
-        target_id=sevadar.id,
-        idempotency_key="decision-cas-key-0001",
-    )
-    attendance_reconciliation.decide_record(
-        migrated_session, record_id=record.id, body=first, actor_id=actor_id
+        centre.id,
+        RowRef(record.id, record.row_version),
+        new_uuid(),
+        actor_id,
     )
 
-    with pytest.raises(HTTPException) as error:
-        attendance_reconciliation.decide_record(
-            migrated_session,
-            record_id=record.id,
-            body=first.model_copy(update={"idempotency_key": "decision-cas-key-0002"}),
-            actor_id=actor_id,
-        )
-    assert error.value.status_code == 409
-    assert len(migrated_session.exec(select(AttendanceReconciliationDecision)).all()) == 1
+    assert result.action_id is None
+    assert [row.reason for row in result.skipped] == ["target_not_found"]
+    assert migrated_session.exec(select(AttendanceReconciliationDecision)).all() == []
 
 
-def test_invalid_record_cannot_receive_decision_or_publish(migrated_session: Session) -> None:
+def test_invalid_record_cannot_be_matched(migrated_session: Session) -> None:
     centre, actor_id, sevadar = _world(migrated_session)
     body = _batch_body(centre.id, source_revision="invalid-row")
-    body.rows[0].parser_warnings = ["invalid_checkin"]
+    body.rows[0].parser_warnings = ["missing_checkin_time"]
     batch = attendance_reconciliation.create_import_batch(
         migrated_session, body=body, actor_id=actor_id
     )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
+    record = _record_of(migrated_session, batch.id)
     assert record.state == IntakeRecordState.INVALID
-    command = AttendanceDecisionCommand(
-        expected_row_version=record.row_version,
-        decision=ReconciliationDecisionType.MATCHED,
-        target_kind=AttendanceSubjectKind.PERMANENT,
-        target_id=sevadar.id,
-        idempotency_key="invalid-row-decision-1",
+
+    result = _match_ref(
+        migrated_session, centre.id, RowRef(record.id, record.row_version), sevadar.id, actor_id
     )
-    with pytest.raises(HTTPException, match="Invalid intake record"):
-        attendance_reconciliation.decide_record(
-            migrated_session, record_id=record.id, body=command, actor_id=actor_id
-        )
-    with pytest.raises(HTTPException, match="Invalid intake record"):
-        attendance_reconciliation.publish_record(
-            migrated_session, record_id=record.id, actor_id=actor_id
-        )
+
+    assert [row.reason for row in result.skipped] == ["wrong_state"]
     assert migrated_session.exec(select(AttendanceReconciliationDecision)).all() == []
     assert migrated_session.exec(select(SevadarAttendance)).all() == []
 
 
-def test_publish_sets_import_checkout_on_both_attendance_columns(
-    migrated_session: Session,
-) -> None:
-    centre, actor_id, sevadar = _world(migrated_session)
-    checkout = datetime(2026, 8, 19, 11, tzinfo=UTC)
-    batch = attendance_reconciliation.create_import_batch(
-        migrated_session,
-        body=_batch_body(centre.id, source_revision="import-checkout", event_end_time=checkout),
-        actor_id=actor_id,
-    )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
-    attendance_reconciliation.decide_record(
-        migrated_session,
-        record_id=record.id,
-        body=AttendanceDecisionCommand(
-            expected_row_version=record.row_version,
-            decision=ReconciliationDecisionType.MATCHED,
-            target_kind=AttendanceSubjectKind.PERMANENT,
-            target_id=sevadar.id,
-            idempotency_key="import-checkout-decision-1",
-        ),
-        actor_id=actor_id,
-    )
-    attendance_reconciliation.publish_record(
-        migrated_session, record_id=record.id, actor_id=actor_id
-    )
-    attendance = migrated_session.exec(select(SevadarAttendance)).one()
-    assert attendance.end_time == checkout
-    assert attendance.event_end_time == checkout
-
-
-def test_logical_event_dedup_is_scoped_by_source_issuer(migrated_session: Session) -> None:
+def test_active_link_event_is_unique_per_issuer(migrated_session: Session) -> None:
     centre, actor_id, sevadar = _world(migrated_session)
     checkout = datetime(2026, 8, 19, 11, tzinfo=UTC)
     records: list[AttendanceIntakeRecord] = []
@@ -705,258 +507,499 @@ def test_logical_event_dedup_is_scoped_by_source_issuer(migrated_session: Sessio
                 centre.id,
                 source_revision=revision,
                 source_issuer=issuer,
-                logical_event_key="same-logical-event",
+                logical_event_key=(
+                    "same-logical-event-2" if revision.endswith("a-2") else "same-logical-event"
+                ),
                 event_end_time=checkout,
             ),
             actor_id=actor_id,
         )
-        records.append(
-            migrated_session.exec(
-                select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-            ).one()
-        )
+        records.append(_record_of(migrated_session, batch.id))
+    refs = [RowRef(record.id, record.row_version) for record in records]
 
-    for index, record in enumerate(records):
-        attendance_reconciliation.decide_record(
-            migrated_session,
-            record_id=record.id,
-            body=AttendanceDecisionCommand(
-                expected_row_version=record.row_version,
-                decision=ReconciliationDecisionType.MATCHED,
-                target_kind=AttendanceSubjectKind.PERMANENT,
-                target_id=sevadar.id,
-                idempotency_key=f"dedup-decision-key-{index:04d}",
-            ),
-            actor_id=actor_id,
-        )
-    first = attendance_reconciliation.publish_record(
-        migrated_session, record_id=records[0].id, actor_id=actor_id
-    )
-    with pytest.raises(HTTPException, match="already linked"):
-        attendance_reconciliation.publish_record(
-            migrated_session, record_id=records[1].id, actor_id=actor_id
-        )
-    other_issuer = attendance_reconciliation.publish_record(
-        migrated_session, record_id=records[2].id, actor_id=actor_id
-    )
-    assert first["replayed"] is False
-    assert other_issuer["replayed"] is False
-    assert len(migrated_session.exec(select(SevadarAttendance)).all()) == 2
+    first = _match_ref(migrated_session, centre.id, refs[0], sevadar.id, actor_id)
+    # Upload refuses a second live row with the same event key, so the active-link
+    # index is reached by moving the second row onto the key after the first is withdrawn.
+    records[0].state = IntakeRecordState.WITHDRAWN
+    migrated_session.flush()
+    records[1].logical_event_key = "same-logical-event"
+    migrated_session.commit()
+    same_issuer = _match_ref(migrated_session, centre.id, refs[1], sevadar.id, actor_id)
+    other_issuer = _match_ref(migrated_session, centre.id, refs[2], sevadar.id, actor_id)
 
-
-def test_bulk_conflict_rolls_back_other_rows_in_chunk(migrated_session: Session) -> None:
-    centre, actor_id, sevadar = _world(migrated_session)
-    body = AttendanceImportBatchCreate(
-        centre_id=centre.id,
-        source_system="legacy-register",
-        source_issuer="bulk-register",
-        source_revision="bulk-conflict",
-        rows=[
-            AttendanceImportRow(
-                source_row_reference="bulk-1",
-                first_name="Asha",
-                event_time=datetime(2026, 8, 19, 10, tzinfo=UTC),
-            ),
-            AttendanceImportRow(
-                source_row_reference="bulk-2",
-                first_name="Asha",
-                event_time=datetime(2026, 8, 19, 12, tzinfo=UTC),
-            ),
-        ],
-    )
-    batch = attendance_reconciliation.create_import_batch(
-        migrated_session, body=body, actor_id=actor_id
-    )
-    records = migrated_session.exec(
-        select(AttendanceIntakeRecord)
-        .where(AttendanceIntakeRecord.batch_id == batch.id)
-        .order_by(AttendanceIntakeRecord.source_row_reference)
+    assert first.matched == 1
+    assert [row.reason for row in same_issuer.skipped] == ["duplicate_event"]
+    assert other_issuer.already_recorded == 1
+    active = migrated_session.exec(
+        select(AttendanceSubjectLink.intake_record_id).where(
+            AttendanceSubjectLink.state == "ACTIVE"
+        )
     ).all()
-    preview = attendance_reconciliation.preview_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkPreviewCommand(
-            centre_id=centre.id,
-            record_ids=[record.id for record in records],
-            target_kind=AttendanceSubjectKind.PERMANENT,
-            target_id=sevadar.id,
-            reason="confirmed bulk match",
-            idempotency_key="bulk-conflict-preview-1",
-        ),
-        actor_id=actor_id,
-    )
-    attendance_reconciliation.decide_record(
-        migrated_session,
-        record_id=records[1].id,
-        body=AttendanceDecisionCommand(
-            expected_row_version=records[1].row_version,
-            decision=ReconciliationDecisionType.MATCHED,
-            target_kind=AttendanceSubjectKind.PERMANENT,
-            target_id=sevadar.id,
-            idempotency_key="bulk-conflict-existing-1",
-        ),
-        actor_id=actor_id,
-    )
-    result = attendance_reconciliation.apply_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkApplyCommand(operation_id=preview.id, payload_hash=preview.payload_hash),
-        actor_id=actor_id,
-    )
-    assert result.status == AttendanceBulkOperationStatus.COMPLETED_WITH_CONFLICTS
-    assert migrated_session.get(AttendanceIntakeRecord, records[0].id).row_version == 1
-    assert len(migrated_session.exec(select(AttendanceReconciliationDecision)).all()) == 1
-    chunk = migrated_session.exec(
-        select(AttendanceBulkChunk).where(AttendanceBulkChunk.operation_id == preview.id)
-    ).one()
-    assert chunk.status == AttendanceBulkChunkStatus.CONFLICT
+    assert sorted(active) == sorted([records[0].id, records[2].id])
+    assert len(migrated_session.exec(select(SevadarAttendance)).all()) == 1
 
 
-def test_bulk_lease_does_not_steal_live_chunk_and_reclaims_expired_chunk(
-    migrated_session: Session,
-) -> None:
+def _snapshot(session: Session, batch_id: str) -> list[dict]:
+    records = session.exec(
+        select(AttendanceIntakeRecord)
+        .where(AttendanceIntakeRecord.batch_id == batch_id)
+        .order_by(col(AttendanceIntakeRecord.source_row_reference))
+        .execution_options(populate_existing=True)
+    ).all()
+    return [record.model_dump() for record in records]
+
+
+def test_purge_leaves_import_rows_untouched(migrated_session: Session) -> None:
     centre, actor_id, sevadar = _world(migrated_session)
+    old = datetime(2021, 3, 5, 9, tzinfo=UTC)
+    rows = [
+        AttendanceImportRow(
+            source_row_reference=ref,
+            first_name="Asha",
+            last_name="Singh",
+            mobile="0400000001",
+            event_time=old + timedelta(days=offset),
+            logical_event_key=f"{ref}@{offset}",
+        )
+        for ref, offset in (("open", 0), ("done", 1))
+    ]
     batch = attendance_reconciliation.create_import_batch(
         migrated_session,
-        body=_batch_body(centre.id, source_revision="bulk-lease"),
+        body=AttendanceImportBatchCreate(
+            centre_id=centre.id,
+            source_system="legacy-register",
+            source_issuer="register-v1",
+            source_revision="retention",
+            rows=rows,
+        ),
         actor_id=actor_id,
     )
+    done = migrated_session.exec(
+        select(AttendanceIntakeRecord).where(
+            AttendanceIntakeRecord.batch_id == batch.id,
+            AttendanceIntakeRecord.source_row_reference == "done",
+        )
+    ).one()
+    _match_ref(migrated_session, centre.id, RowRef(done.id, done.row_version), sevadar.id, actor_id)
+    batch = migrated_session.get(type(batch), batch.id)
+    batch.submitted_at = datetime(2024, 9, 1, tzinfo=UTC)
+    migrated_session.add(batch)
+    migrated_session.commit()
+    before = _snapshot(migrated_session, batch.id)
+    assert {row["state"] for row in before} == {
+        IntakeRecordState.SUGGESTIONS_READY,
+        IntakeRecordState.PUBLISHED,
+    }
+
+    purged = attendance_reconciliation.purge_expired_intake_data(
+        migrated_session, now=datetime(2026, 11, 15, tzinfo=UTC)
+    )
+
+    assert purged == 0
+    assert _snapshot(migrated_session, batch.id) == before
+    batch = migrated_session.get(type(batch), batch.id)
+    assert batch.closed_at is None
+    assert batch.status != AttendanceImportBatchStatus.CLOSED
+    assert migrated_session.exec(select(AttendanceReconciliationDecision)).all()
+
+
+def test_upload_does_not_set_purge_after(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    batch = attendance_reconciliation.create_import_batch(
+        migrated_session,
+        body=_batch_body(centre.id, source_revision="no-expiry"),
+        actor_id=actor_id,
+    )
+
+    assert _record_of(migrated_session, batch.id).purge_after is None
+
+
+def test_purge_still_handles_temporary_card_operations(migrated_session: Session) -> None:
+    centre, _, _ = _world(migrated_session)
+    now = datetime(2026, 11, 15, tzinfo=UTC)
+    fresh = TemporaryCardOperation(
+        centre_id=centre.id,
+        operation_kind="ISSUE",
+        idempotency_key_digest="a" * 64,
+        payload_hash="b" * 64,
+        result_json='{"card":"x"}',
+        expires_at=now - timedelta(hours=1),
+    )
+    tombstone = TemporaryCardOperation(
+        centre_id=centre.id,
+        operation_kind="ISSUE",
+        idempotency_key_digest="c" * 64,
+        payload_hash="d" * 64,
+        result_json='{"expired":true}',
+        expires_at=now - timedelta(days=31),
+    )
+    migrated_session.add_all([fresh, tombstone])
+    migrated_session.commit()
+    fresh_id, tombstone_id = fresh.id, tombstone.id
+
+    attendance_reconciliation.purge_expired_intake_data(migrated_session, now=now)
+
+    migrated_session.expire_all()
+    assert migrated_session.get(TemporaryCardOperation, fresh_id).result_json == '{"expired":true}'
+    assert migrated_session.get(TemporaryCardOperation, tombstone_id) is None
+
+
+CSV_HEADER = (
+    "ID,first name,last name,phone number,center location,checkin time,checkout time,"
+    "email address,vaccination status,visitor status,company name,signed declaration"
+)
+MELBOURNE = ZoneInfo("Australia/Melbourne")
+
+
+def _csv_line(
+    row_id: str = "123",
+    first: str = "Raj",
+    last: str = "Kumar",
+    mobile: str = "0412 345 678",
+    checkin: str = "05/03/2022 8:04",
+    checkout: str = "",
+    location: str = "",
+) -> str:
+    return f"{row_id},{first},{last},{mobile},{location},{checkin},{checkout},,,,,"
+
+
+def _csv(*lines: str) -> bytes:
+    return ("\n".join([CSV_HEADER, *lines]) + "\n").encode()
+
+
+def _parse(*lines: str) -> attendance_reconciliation.ParsedCsv:
+    return attendance_reconciliation.parse_attendance_csv(_csv(*lines), timezone=MELBOURNE)
+
+
+def _upload(
+    session: Session, centre_id: str, actor_id: str, raw: bytes, filename: str
+) -> attendance_reconciliation.AttendanceImportBatch:
+    return attendance_reconciliation.create_csv_import_batch(
+        session,
+        form=attendance_reconciliation.AttendanceCsvImportForm(centre_id=centre_id),
+        raw_csv=raw,
+        filename=filename,
+        actor_id=actor_id,
+    )
+
+
+def test_csv_same_id_different_checkin_are_two_events() -> None:
+    parsed = _parse(
+        _csv_line(checkin="05/03/2022 8:04"),
+        _csv_line(checkin="05/03/2024 9:10"),
+    )
+
+    assert [row.logical_event_key for row in parsed.rows] == [
+        "123@2022-03-04T21:04Z",
+        "123@2024-03-04T22:10Z",
+    ]
+    assert parsed.duplicates_in_file == 0
+
+
+def test_csv_identical_duplicate_counted_not_rejected() -> None:
+    parsed = _parse(_csv_line(), _csv_line())
+
+    assert len(parsed.rows) == 1
+    assert parsed.duplicates_in_file == 1
+
+
+def test_csv_conflicting_duplicate_keeps_first_with_variant() -> None:
+    parsed = _parse(_csv_line(last="Kumar"), _csv_line(last="Kumari"))
+
+    assert len(parsed.rows) == 1
+    row = parsed.rows[0]
+    assert row.last_name == "Kumar"
+    assert "conflicting_duplicate_in_file" in row.parser_warnings
+    assert len(row.payload["variants"]) == 1
+    assert row.payload["variants"][0]["last name"] == "Kumari"
+
+
+def test_only_missing_checkin_is_invalid(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    raw = _csv(
+        _csv_line("1", last="", checkin="05/03/2022 8:04"),
+        _csv_line("2", mobile="", checkin="05/03/2022 8:05"),
+        _csv_line("3", location="Somewhere Else", checkin="05/03/2022 8:06"),
+        _csv_line("4", first="", checkin="05/03/2022 8:07"),
+        _csv_line("5", checkin=""),
+    )
+    batch = _upload(migrated_session, centre.id, actor_id, raw, "a.csv")
+    states = {
+        record.source_row_reference: record.state
+        for record in migrated_session.exec(
+            select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
+        ).all()
+    }
+
+    for row_id in ("1", "2", "3", "4"):
+        assert states[row_id] in (
+            IntakeRecordState.SUGGESTIONS_READY,
+            IntakeRecordState.UNMATCHED,
+        )
+    assert states["5"] == IntakeRecordState.INVALID
+
+
+def test_repeated_dst_hour_takes_first_occurrence() -> None:
+    parsed = _parse(
+        _csv_line("1", checkin="05/04/2026 2:30"),
+        _csv_line("2", checkin="04/10/2026 2:30"),
+    )
+
+    repeated, skipped = parsed.rows
+    assert repeated.event_time == datetime(2026, 4, 4, 15, 30, tzinfo=UTC)
+    assert "ambiguous_dst_checkin" in repeated.parser_warnings
+    assert skipped.event_time is None
+    assert "nonexistent_local_time" in skipped.parser_warnings
+    assert "nonexistent_local_time" in attendance_reconciliation.BLOCKING_WARNINGS
+
+
+def test_checkout_before_checkin_dropped_with_warning() -> None:
+    parsed = _parse(_csv_line(checkin="05/03/2022 9:00", checkout="05/03/2022 8:00"))
+
+    row = parsed.rows[0]
+    assert row.event_end_time is None
+    assert row.event_time is not None
+    assert "checkout_before_checkin" in row.parser_warnings
+
+
+def test_corrected_columns_are_stored_and_normalised(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    raw = (
+        CSV_HEADER
+        + ",corrected first name,corrected last name,corrected phone number,"
+        + "corrected email address\n"
+        + _csv_line()
+        + ",Rajesh, KUMAR ,0412 345 679,Raj@Example.TEST\n"
+    ).encode()
+    batch = _upload(migrated_session, centre.id, actor_id, raw, "a.csv")
     record = migrated_session.exec(
         select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
     ).one()
-    preview = attendance_reconciliation.preview_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkPreviewCommand(
-            centre_id=centre.id,
-            record_ids=[record.id],
-            target_kind=AttendanceSubjectKind.PERMANENT,
-            target_id=sevadar.id,
-            reason="confirmed bulk match",
-            idempotency_key="bulk-lease-preview-1",
-        ),
-        actor_id=actor_id,
-    )
-    chunk = migrated_session.exec(
-        select(AttendanceBulkChunk).where(AttendanceBulkChunk.operation_id == preview.id)
-    ).one()
-    operation = migrated_session.get(type(preview), preview.id)
-    operation.status = AttendanceBulkOperationStatus.RUNNING
-    chunk.status = AttendanceBulkChunkStatus.LEASED
-    chunk.lease_owner = "other-worker"
-    chunk.lease_expires_at = attendance_reconciliation.utc_now() + timedelta(minutes=5)
-    migrated_session.add_all([operation, chunk])
-    migrated_session.commit()
 
-    first = attendance_reconciliation.apply_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkApplyCommand(operation_id=preview.id, payload_hash=preview.payload_hash),
-        actor_id=actor_id,
-    )
-    assert first.status == AttendanceBulkOperationStatus.RUNNING
-    migrated_session.refresh(chunk)
-    assert chunk.lease_owner == "other-worker"
-
-    chunk.lease_expires_at = attendance_reconciliation.utc_now() - timedelta(minutes=1)
-    migrated_session.add(chunk)
-    migrated_session.commit()
-    second = attendance_reconciliation.apply_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkApplyCommand(operation_id=preview.id, payload_hash=preview.payload_hash),
-        actor_id=actor_id,
-    )
-    assert second.status == AttendanceBulkOperationStatus.COMPLETED
-    migrated_session.refresh(chunk)
-    assert chunk.status == AttendanceBulkChunkStatus.APPLIED
-    assert chunk.fence == 2
+    assert record.corrected_first_name == "Rajesh"
+    assert record.corrected_last_name == "KUMAR"
+    assert record.corrected_mobile == "0412 345 679"
+    assert record.corrected_email == "Raj@Example.TEST"
+    assert record.corrected_normalised_name == "rajesh kumar"
+    assert record.corrected_normalised_mobile == "412345679"
+    assert record.corrected_normalised_email == "raj@example.test"
+    assert record.source_issuer == "attendance-csv"
+    assert record.person_key is not None
 
 
-def test_expired_running_bulk_operation_cannot_resume(
+def test_same_id_two_checkins_keep_original_reference(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    raw = _csv(_csv_line(checkin="05/03/2022 8:04"), _csv_line(checkin="05/03/2024 9:10"))
+    batch = _upload(migrated_session, centre.id, actor_id, raw, "a.csv")
+
+    records = migrated_session.exec(
+        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
+    ).all()
+    assert [record.source_row_reference for record in records] == ["123", "123"]
+    assert sorted(record.logical_event_key for record in records) == [
+        "123@2022-03-04T21:04Z",
+        "123@2024-03-04T22:10Z",
+    ]
+
+
+def test_reupload_skips_rows_already_in_queue(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    line_a = _csv_line("1", checkin="05/03/2022 8:04")
+    line_b = _csv_line("2", checkin="05/03/2022 8:05")
+    _upload(migrated_session, centre.id, actor_id, _csv(line_a), "a.csv")
+    batch = _upload(migrated_session, centre.id, actor_id, _csv(line_a, line_b), "b.csv")
+
+    summary = json.loads(batch.manifest_json)["summary"]
+    assert summary["rows_in_file"] == 2
+    assert summary["already_in_queue"] == 1
+    assert summary["added"] == 1
+    assert summary["already_in_sims"] == 0
+    assert summary["duplicates_in_file"] == 0
+    assert summary["unreadable"] == 0
+
+
+def test_same_file_twice_returns_existing_batch(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    raw = _csv(_csv_line())
+    first = _upload(migrated_session, centre.id, actor_id, raw, "a.csv")
+    second = _upload(migrated_session, centre.id, actor_id, raw, "renamed.csv")
+
+    assert first.id == second.id
+
+
+def test_upload_without_source_revision_uses_file_name_and_time(
     migrated_session: Session,
 ) -> None:
-    centre, actor_id, sevadar = _world(migrated_session)
-    batch = attendance_reconciliation.create_import_batch(
-        migrated_session,
-        body=_batch_body(centre.id, source_revision="bulk-expired-running"),
-        actor_id=actor_id,
-    )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
-    preview = attendance_reconciliation.preview_bulk_assignment(
-        migrated_session,
-        body=AttendanceBulkPreviewCommand(
-            centre_id=centre.id,
-            record_ids=[record.id],
-            target_kind=AttendanceSubjectKind.PERMANENT,
-            target_id=sevadar.id,
-            reason="confirmed bulk match",
-            idempotency_key="bulk-expired-running-1",
-        ),
-        actor_id=actor_id,
-    )
-    operation = migrated_session.get(type(preview), preview.id)
-    operation.status = AttendanceBulkOperationStatus.RUNNING
-    operation.expires_at = attendance_reconciliation.utc_now() - timedelta(minutes=1)
-    migrated_session.add(operation)
-    migrated_session.commit()
+    centre, actor_id, _ = _world(migrated_session)
+    batch = _upload(migrated_session, centre.id, actor_id, _csv(_csv_line()), "history.csv")
 
-    with pytest.raises(HTTPException, match="expired"):
-        attendance_reconciliation.apply_bulk_assignment(
+    assert re.fullmatch(
+        r"history\.csv \d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ [0-9a-f]{8}", batch.source_revision
+    )
+    assert batch.source_revision.endswith(batch.source_file_hash[:8])
+
+
+def _records(session: Session, batch_id: str) -> list[AttendanceIntakeRecord]:
+    return list(
+        session.exec(
+            select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch_id)
+        ).all()
+    )
+
+
+def test_upload_with_nothing_new_closes_batch(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    line = _csv_line()
+    _upload(migrated_session, centre.id, actor_id, _csv(line), "a.csv")
+    batch = _upload(
+        migrated_session, centre.id, actor_id, _csv(line, line, _csv_line("9")), "b.csv"
+    )
+    nothing = _upload(migrated_session, centre.id, actor_id, _csv(line, line), "c.csv")
+
+    assert batch.status == AttendanceImportBatchStatus.READY
+    assert nothing.status == AttendanceImportBatchStatus.CLOSED
+    assert nothing.closed_at is not None
+    summary = json.loads(nothing.manifest_json)["summary"]
+    assert summary["already_in_queue"] == 1
+    assert summary["duplicates_in_file"] == 1
+    assert summary["added"] == 0
+
+
+def test_blank_source_id_warns_and_keys_by_content(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    parsed = _parse(_csv_line(row_id=""))
+    row = parsed.rows[0]
+    assert "missing_source_id" in row.parser_warnings
+    assert row.source_row_reference.startswith("blank-")
+    assert row.logical_event_key == f"{row.source_row_reference}@2022-03-04T21:04Z"
+    assert "missing_source_id" not in attendance_reconciliation.BLOCKING_WARNINGS
+
+    _upload(migrated_session, centre.id, actor_id, _csv(_csv_line(row_id="")), "a.csv")
+    second = _upload(
+        migrated_session,
+        centre.id,
+        actor_id,
+        _csv(_csv_line(row_id=""), _csv_line(row_id="", first="Sam", mobile="0499 999 999")),
+        "b.csv",
+    )
+    summary = json.loads(second.manifest_json)["summary"]
+    assert summary["already_in_queue"] == 1
+    assert summary["added"] == 1
+    assert len(_records(migrated_session, second.id)) == 1
+
+
+def test_two_blank_id_people_at_same_minute_are_two_rows() -> None:
+    parsed = _parse(_csv_line(row_id=""), _csv_line(row_id="", first="Sam", mobile="0499 999 999"))
+
+    assert len(parsed.rows) == 2
+    assert parsed.duplicates_in_file == 0
+
+
+def test_different_files_in_same_second_do_not_collide(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    first = _upload(migrated_session, centre.id, actor_id, _csv(_csv_line("1")), "same.csv")
+    second = _upload(migrated_session, centre.id, actor_id, _csv(_csv_line("2")), "same.csv")
+
+    assert first.source_revision != second.source_revision
+
+
+def test_same_revision_refusal_names_action_reason_and_fix(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    form = attendance_reconciliation.AttendanceCsvImportForm(
+        centre_id=centre.id, source_revision="fixed-revision"
+    )
+    attendance_reconciliation.create_csv_import_batch(
+        migrated_session,
+        form=form,
+        raw_csv=_csv(_csv_line("1")),
+        filename="a.csv",
+        actor_id=actor_id,
+    )
+    with pytest.raises(HTTPException) as error:
+        attendance_reconciliation.create_csv_import_batch(
             migrated_session,
-            body=AttendanceBulkApplyCommand(
-                operation_id=preview.id,
-                payload_hash=preview.payload_hash,
+            form=form,
+            raw_csv=_csv(_csv_line("2")),
+            filename="b.csv",
+            actor_id=actor_id,
+        )
+
+    assert error.value.status_code == 409
+    assert "could not be saved" in error.value.detail
+    assert "Upload the file again" in error.value.detail
+
+
+def test_equivalent_text_is_a_duplicate_not_a_conflict() -> None:
+    parsed = _parse(
+        _csv_line(checkin="05/03/2022 8:04", last="Kumar"),
+        _csv_line(checkin="05/03/2022 08:04", last="KUMAR", mobile="+61 412 345 678"),
+    )
+
+    assert len(parsed.rows) == 1
+    assert parsed.duplicates_in_file == 1
+    assert "conflicting_duplicate_in_file" not in parsed.rows[0].parser_warnings
+    assert "variants" not in parsed.rows[0].payload
+
+
+def test_unreadable_mobile_is_stored_with_warning(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    batch = _upload(
+        migrated_session, centre.id, actor_id, _csv(_csv_line(mobile="4.12E+08")), "a.csv"
+    )
+    record = _records(migrated_session, batch.id)[0]
+
+    assert "unreadable_mobile" in json.loads(record.validation_warnings_json)
+    assert record.state != IntakeRecordState.INVALID
+
+
+def test_unparseable_checkin_is_invalid(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    batch = _upload(
+        migrated_session, centre.id, actor_id, _csv(_csv_line(checkin="not a date")), "a.csv"
+    )
+    record = _records(migrated_session, batch.id)[0]
+
+    assert record.state == IntakeRecordState.INVALID
+    assert "invalid_checkin_time" in json.loads(record.validation_warnings_json)
+
+
+def test_ambiguous_dst_checkout_warns(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    raw = _csv(_csv_line(checkin="05/04/2026 1:30", checkout="05/04/2026 2:30"))
+    batch = _upload(migrated_session, centre.id, actor_id, raw, "a.csv")
+    record = _records(migrated_session, batch.id)[0]
+
+    assert "ambiguous_dst_checkout" in json.loads(record.validation_warnings_json)
+    assert record.event_end_time == datetime(2026, 4, 4, 15, 30, tzinfo=UTC)
+
+
+def test_conflicting_duplicate_survives_upload_with_variant(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    raw = _csv(_csv_line(last="Kumar"), _csv_line(last="Kumari"))
+    batch = _upload(migrated_session, centre.id, actor_id, raw, "a.csv")
+    record = _records(migrated_session, batch.id)[0]
+
+    assert "conflicting_duplicate_in_file" in json.loads(record.validation_warnings_json)
+    assert json.loads(record.raw_payload_json)["payload"]["variants"][0]["last name"] == "Kumari"
+
+
+def test_event_key_refusal_is_scoped_per_issuer(migrated_session: Session) -> None:
+    centre, actor_id, _ = _world(migrated_session)
+    for revision, issuer in (("r-a", "issuer-a"), ("r-b", "issuer-b")):
+        attendance_reconciliation.create_import_batch(
+            migrated_session,
+            body=_batch_body(
+                centre.id,
+                source_revision=revision,
+                source_issuer=issuer,
+                logical_event_key="shared-key",
             ),
             actor_id=actor_id,
         )
-    migrated_session.refresh(operation)
-    assert operation.status == AttendanceBulkOperationStatus.EXPIRED
-    assert migrated_session.exec(select(AttendanceReconciliationDecision)).all() == []
-
-
-def test_purge_redacts_published_closed_import_data(migrated_session: Session) -> None:
-    centre, actor_id, sevadar = _world(migrated_session)
-    batch = attendance_reconciliation.create_import_batch(
-        migrated_session,
-        body=_batch_body(centre.id, source_revision="purge-published"),
-        actor_id=actor_id,
-    )
-    record = migrated_session.exec(
-        select(AttendanceIntakeRecord).where(AttendanceIntakeRecord.batch_id == batch.id)
-    ).one()
-    attendance_reconciliation.decide_record(
-        migrated_session,
-        record_id=record.id,
-        body=AttendanceDecisionCommand(
-            expected_row_version=record.row_version,
-            decision=ReconciliationDecisionType.MATCHED,
-            target_kind=AttendanceSubjectKind.PERMANENT,
-            target_id=sevadar.id,
-            idempotency_key="purge-published-decision-1",
-        ),
-        actor_id=actor_id,
-    )
-    attendance_reconciliation.publish_record(
-        migrated_session, record_id=record.id, actor_id=actor_id
-    )
-    record = migrated_session.get(AttendanceIntakeRecord, record.id)
-    batch = migrated_session.get(type(batch), batch.id)
-    record.purge_after = datetime(2025, 8, 1, tzinfo=UTC)
-    batch.status = AttendanceImportBatchStatus.CLOSED
-    batch.closed_at = datetime(2025, 8, 1, tzinfo=UTC)
-    migrated_session.add_all([record, batch])
-    migrated_session.commit()
-
-    assert (
-        attendance_reconciliation.purge_expired_intake_data(
-            migrated_session, now=datetime(2026, 8, 20, tzinfo=UTC)
+    keys = migrated_session.exec(
+        select(AttendanceIntakeRecord.source_issuer).where(
+            AttendanceIntakeRecord.logical_event_key == "shared-key"
         )
-        == 1
-    )
-    record = migrated_session.get(AttendanceIntakeRecord, record.id)
-    decision = migrated_session.exec(select(AttendanceReconciliationDecision)).one()
-    candidate = migrated_session.exec(select(AttendanceMatchCandidate)).one()
-    assert record.raw_first_name is None
-    assert record.normalised_name is None
-    assert record.raw_payload_json == '{"purged":true}'
-    assert decision.evidence_snapshot_json == '{"purged":true}'
-    assert candidate.signals_json == '{"purged":true}'
-    assert len(migrated_session.exec(select(SevadarAttendance)).all()) == 1
+    ).all()
+
+    assert sorted(keys) == ["issuer-a", "issuer-b"]

@@ -11,6 +11,7 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { setCsrfToken } from "@/lib/api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 import { landingPath } from "@/lib/landing-path";
 
 function CenteredCard({ children }: { children: React.ReactNode }) {
@@ -26,7 +27,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { isLoading, isError, hasNoAccess, fullName, can, isQrOnly } =
     useCurrentUser();
-  const defaultPath = landingPath(can, isQrOnly);
+  const canImport = useImportCan();
+  const defaultPath = landingPath(can, isQrOnly, canImport);
   const settled = !isLoading && !isError && !hasNoAccess;
   const needsLandingRedirect =
     settled &&

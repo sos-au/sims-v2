@@ -105,7 +105,7 @@ def test_manual_only_can_record_but_not_qr_correct_or_import(authz_client, sessi
     assert correct.status_code == 403
     batch = authz_client.post(
         f"{API}/attendance-intake/batches",
-        data={"centre_id": centre.id, "source_revision": "r1"},
+        data={"source_revision": "r1"},
         files={"file": ("a.csv", BytesIO(b"a,b\n"), "text/csv")},
     )
     assert batch.status_code == 403
@@ -263,7 +263,7 @@ def test_edit_only_can_correct(authz_client, session: Session):
 
 def test_import_only_can_create_batch(authz_client, session: Session):
     centre = _centre(session)
-    user = _user_with(session, "import-only", centre.id, {"attendance.import"})
+    user = _user_with(session, "import-only", centre.id, {"attendance_import.upload"})
     authz_client.set_user(user)
     csv = (
         b"ID,first name,last name,phone number,checkin time\n"
@@ -272,7 +272,7 @@ def test_import_only_can_create_batch(authz_client, session: Session):
 
     batch = authz_client.post(
         f"{API}/attendance-intake/batches",
-        data={"centre_id": centre.id, "source_revision": "r1"},
+        data={"source_revision": "r1"},
         files={"file": ("a.csv", BytesIO(csv), "text/csv")},
     )
     assert batch.status_code in {200, 201}, batch.text

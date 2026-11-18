@@ -54,7 +54,6 @@ INTERNAL_REFERENCE_TEXT = "Internal reference"
 
 ENTITY_LABELS: dict[str, str] = {
     "allocation_report_export": "Allocation report export",
-    "attendance_bulk_operation": "Bulk attendance change",
     "attendance_export": "Attendance export",
     "attendance_import_batch": "Attendance import",
     "attendance_import_record": "Attendance import row",
@@ -182,6 +181,7 @@ ACTION_LABELS: dict[str, str] = {
     "temp.card.transition": "Temporary card status changed",
     "attendance.import.receive": "Attendance import received",
     "attendance.import.decision": "Attendance import decision recorded",
+    "attendance.import.tag": "Attendance import likely contractor tag changed",
     "attendance.import.publish": "Attendance import row published",
     "attendance.import.purge": "Attendance import data deleted",
     "temp.subject.purge": "Temporary attendee data deleted",

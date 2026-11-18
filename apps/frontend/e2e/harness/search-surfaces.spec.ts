@@ -10,7 +10,6 @@ const searchRoutes = [
   "/sevadars",
   "/allocation",
   "/attendance",
-  "/attendance-intake",
   "/id-cards",
   "/reports/allocation",
   "/reports/attendance",

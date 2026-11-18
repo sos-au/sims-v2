@@ -223,53 +223,30 @@ harness.describe("generic browser runtime harness", () => {
         page.getByRole("heading", { name: "Attendance Import" }),
       ).toBeVisible();
       await expect(
-        page.getByRole("heading", { name: "Stage CSV file" }),
+        page.getByRole("button", { name: "Upload file", exact: true }),
       ).toBeVisible();
-      await expect(
-        page.locator(".sidebar").getByRole("link", {
-          name: "Attendance Import",
-          exact: true,
-        }),
-      ).toBeVisible();
-      await expect(
-        page.locator(".sidebar").getByRole("link", {
-          name: "Sevadar Attendance",
-          exact: true,
-        }),
-      ).toBeVisible();
+      await expect(page.getByText(/^Check-ins:/).first()).toBeVisible();
+      for (const name of [
+        "Attendance Import",
+        "Sevadar Attendance",
+        "Temporary cards",
+      ]) {
+        await expect(
+          page.locator(".sidebar").getByRole("link", { name, exact: true }),
+        ).toBeVisible();
+      }
       await expect(
         page.getByRole("button", { name: "Sign out", exact: true }),
       ).toBeVisible();
-      await expect(page.getByLabel("Attendance CSV file")).toBeAttached();
-      await expect(
-        page.getByRole("button", { name: "Stage CSV import" }),
-      ).toBeVisible();
-      const reviewState = page.getByRole("combobox", {
-        name: "Review state",
-      });
-      await reviewState.click();
-      const statusMenu = page.locator('[data-slot="select-content"]');
-      await expect(statusMenu).toBeVisible();
-      await expect
-        .poll(
-          async () => {
-            const triggerBox = await reviewState.boundingBox();
-            const menuBox = await statusMenu.boundingBox();
-            if (!triggerBox || !menuBox) return false;
-            const menuBelow = menuBox.y >= triggerBox.y + triggerBox.height - 1;
-            const menuAbove = menuBox.y + menuBox.height <= triggerBox.y + 1;
-            return menuBelow || menuAbove;
-          },
-          { timeout: 2_000 },
-        )
-        .toBe(true);
-      const menuBackground = await statusMenu.evaluate(
-        (element) => getComputedStyle(element).backgroundColor,
-      );
-      expect(menuBackground).not.toBe("rgba(0, 0, 0, 0)");
       await page
-        .getByRole("option", { name: "all review states" })
-        .press("Enter");
+        .getByRole("button", { name: "List view", exact: true })
+        .click();
+      await expect(page.getByLabel("Search by name or mobile")).toBeVisible();
+      // The people-table filters are native selects, so the browser draws
+      // their menus and there is no custom menu position to check.
+      await expect(
+        page.getByRole("combobox", { name: "Status", exact: true }),
+      ).toBeVisible();
 
       const accessibility = await new AxeBuilder({ page })
         .include(".content")

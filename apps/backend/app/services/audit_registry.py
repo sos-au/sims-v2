@@ -290,6 +290,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Record an attendance reconciliation decision",
         ),
         _action(
+            "attendance.import.tag",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Mark or clear the likely contractor tag on an import row",
+        ),
+        _action(
             "attendance.import.publish",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Publish an intake record to attendance",

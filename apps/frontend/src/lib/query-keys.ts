@@ -126,8 +126,22 @@ export const queryKeys = {
     ["temporary-subjects", centreId] as const,
   attendanceIntake: {
     all: ["attendance-intake"] as const,
-    records: (centreId: string, state: string, search: string) =>
-      ["attendance-intake", centreId, state, search] as const,
+    summary: () => ["attendance-intake", "summary"] as const,
+    peopleAll: () => ["attendance-intake", "people"] as const,
+    people: (view: string, offset: number) =>
+      ["attendance-intake", "people", view, offset] as const,
+    person: (personKey: string) =>
+      ["attendance-intake", "people", "person", personKey] as const,
+    batches: () => ["attendance-intake", "batches"] as const,
+    peopleTableAll: () => ["attendance-intake", "people-table"] as const,
+    peopleTable: (filters: object, page: number) =>
+      ["attendance-intake", "people-table", filters, page] as const,
+    recordsAll: () => ["attendance-intake", "records"] as const,
+    records: (filters: object) =>
+      ["attendance-intake", "records", filters] as const,
+    actions: () => ["attendance-intake", "actions"] as const,
+    sevadarSearch: (q: string) =>
+      ["attendance-intake", "sevadar-search", q] as const,
   },
 
   idCards: {
