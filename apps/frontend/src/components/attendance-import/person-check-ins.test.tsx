@@ -301,3 +301,33 @@ describe("PersonCheckIns typed line", () => {
     ).not.toBeNull();
   });
 });
+
+describe("PersonCheckIns typed line marks", () => {
+  it("counts a mobile with no digits as different from an empty one", () => {
+    records = [
+      typed("r-1", { raw_mobile: "" }),
+      typed("r-2", { raw_mobile: " " }),
+      typed("r-3", { raw_mobile: "n/a" }),
+    ];
+    render(<PersonCheckIns id="list" personKey="pk-raj" />);
+
+    const [, , three] = rowsOf();
+    expect(
+      field(typedRow(three), "Mobile").querySelector("strong"),
+    ).toHaveTextContent("n/a");
+    expect(document.querySelectorAll("strong")).toHaveLength(1);
+  });
+
+  it("gives the same marks when the list is re-rendered", () => {
+    records = [
+      typed("r-1"),
+      typed("r-2"),
+      typed("r-3", { raw_email: "other@example.org" }),
+    ];
+    const { rerender } = render(
+      <PersonCheckIns id="list" personKey="pk-raj" />,
+    );
+    rerender(<PersonCheckIns id="list" personKey="pk-raj" />);
+    expect(document.querySelectorAll("strong")).toHaveLength(1);
+  });
+});

@@ -2923,7 +2923,6 @@ label.import-choice[data-chosen="true"]:hover {
 .import-checkins__label {
   display: none;
 }
-/* Line 2 of each check-in: what was typed on it, a value after its label. */
 .import-checkins .import-checkins__main td {
   padding-bottom: 3px;
   border-bottom: 0;
@@ -2981,11 +2980,10 @@ label.import-choice[data-chosen="true"]:hover {
   margin-top: 16px;
 }
 /* Panels that open from the secondary controls take the full row. */
-.import-secondary > :is(.import-review, .import-recent, .import-message),
+.import-secondary > :is(.import-recent, .import-message),
 .import-secondary > .feedback-inline {
   flex-basis: 100%;
 }
-/* The review opens under the whole row of buttons. */
 .import-secondary + :is(.import-review, .feedback-inline) {
   margin-top: 12px;
 }

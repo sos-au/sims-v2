@@ -200,8 +200,8 @@ function ReviewList(props: ListProps) {
 
 /**
  * "Accept clear matches" opens a review list, never a direct action (spec 10.8).
- * The button and the open panel come back apart: the page puts the panel below
- * the whole row of buttons.
+ * Button and panel come back apart so the page can open the panel below the
+ * whole row of buttons.
  */
 export function useAcceptClearReview({ bulkPeople, onActed }: Props): {
   button: React.ReactNode;

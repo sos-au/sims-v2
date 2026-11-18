@@ -106,9 +106,10 @@ const TYPED_FIELDS: readonly TypedField[] = [
 
 function comparable(field: TypedField, record: IntakeRecord): string {
   const text = (field.value(record) ?? "").trim();
-  return field.mobile
-    ? text.replace(/\D/g, "")
-    : text.replace(/\s+/g, " ").toLowerCase();
+  const plain = text.replace(/\s+/g, " ").toLowerCase();
+  if (!field.mobile) return plain;
+  // "n/a" has no digits; it must still differ from an empty mobile.
+  return text.replace(/\D/g, "") || plain;
 }
 
 /** The value most check-ins share, or null when none leads alone or there is one check-in. */
@@ -162,17 +163,13 @@ function TypedValue({
 
 function TypedRow({
   record,
-  rows,
+  commons,
   span,
 }: {
   record: IntakeRecord;
-  rows: IntakeRecord[];
+  commons: Array<string | null>;
   span: number;
 }) {
-  const commons = React.useMemo(
-    () => TYPED_FIELDS.map((field) => commonValue(field, rows)),
-    [rows],
-  );
   return (
     <tr className="import-checkins__typed-row">
       <td className="import-checkins__typed" colSpan={span}>
@@ -193,12 +190,12 @@ function TypedRow({
 
 function CheckInRow({
   record,
-  rows,
+  commons,
   select,
   action,
 }: {
   record: IntakeRecord;
-  rows: IntakeRecord[];
+  commons: Array<string | null>;
   select?: Cell;
   action?: Cell;
 }) {
@@ -236,7 +233,7 @@ function CheckInRow({
           <td className="import-checkins__action">{action(record)}</td>
         )}
       </tr>
-      <TypedRow record={record} rows={rows} span={span} />
+      <TypedRow record={record} commons={commons} span={span} />
     </>
   );
 }
@@ -298,6 +295,10 @@ export function PersonCheckIns({
   retryHint = "press See all again",
 }: Props) {
   const { rows, loading, failed } = usePersonRecords(personKey, rowIds);
+  const commons = React.useMemo(
+    () => TYPED_FIELDS.map((field) => commonValue(field, rows)),
+    [rows],
+  );
 
   if (failed) {
     return (
@@ -323,7 +324,7 @@ export function PersonCheckIns({
             <CheckInRow
               key={record.id}
               record={record}
-              rows={rows}
+              commons={commons}
               select={select}
               action={action}
             />

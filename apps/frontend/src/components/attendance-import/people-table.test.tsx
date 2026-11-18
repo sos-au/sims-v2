@@ -382,6 +382,9 @@ describe("PeopleTable permissions", () => {
     render(<Harness />);
     await openRaj();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(
+      document.querySelector(".import-checkins__typed-row"),
+    ).not.toBeNull();
     for (const name of [/^Undo/, /^Restore/, /^Open/]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
