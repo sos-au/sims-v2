@@ -108,8 +108,8 @@ function comparable(field: TypedField, record: IntakeRecord): string {
   const text = (field.value(record) ?? "").trim();
   const plain = text.replace(/\s+/g, " ").toLowerCase();
   if (!field.mobile) return plain;
-  // "n/a" has no digits; it must still differ from an empty mobile.
-  return text.replace(/\D/g, "") || plain;
+  // Last nine digits, as the backend keys a person. "n/a" has no digits; it must still differ from an empty mobile.
+  return text.replace(/\D/g, "").slice(-9) || plain;
 }
 
 /** The value most check-ins share, or null when none leads alone or there is one check-in. */

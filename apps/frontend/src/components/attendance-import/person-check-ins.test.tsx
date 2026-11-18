@@ -254,6 +254,19 @@ describe("PersonCheckIns typed line", () => {
     }
   });
 
+  it("treats a mobile with a country prefix as the same as one with a leading zero", () => {
+    records = [
+      typed("r-1"),
+      typed("r-2", { raw_mobile: "+61 412 345 679" }),
+      typed("r-3", { raw_mobile: "0412 345 679" }),
+    ];
+    render(<PersonCheckIns id="list" personKey="pk-raj" />);
+
+    for (const row of rowsOf()) {
+      expect(typedRow(row).querySelectorAll("strong")).toHaveLength(0);
+    }
+  });
+
   it("counts empty against non-empty as different", () => {
     records = [
       typed("r-1"),
