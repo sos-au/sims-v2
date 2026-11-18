@@ -259,8 +259,8 @@ export const EARLIER_MATCHES_TEXT =
   "Earlier check-ins of this person were matched to:";
 export const MATCHED_BEFORE = "Matched before";
 
-export function homeCentreText(name: string): string {
-  return `Home centre: ${name}`;
+export function centreText(name: string): string {
+  return `Centre: ${name}`;
 }
 
 export function earlierMatchText(

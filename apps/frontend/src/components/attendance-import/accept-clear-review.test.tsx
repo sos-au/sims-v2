@@ -240,7 +240,7 @@ describe("AcceptClearReview home centre", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Accept clear matches (2 people)" }),
     );
-    expect(screen.getAllByText("Home centre: Sydney")).toHaveLength(1);
-    expect(screen.queryByText(/Home centre: (?!Sydney)/)).toBeNull();
+    expect(screen.getAllByText("Centre: Sydney")).toHaveLength(1);
+    expect(screen.queryByText(/Centre: (?!Sydney)/)).toBeNull();
   });
 });

@@ -209,9 +209,9 @@ describe("FindSevadar home centre", () => {
       name: /Rajesh Kumar/,
     });
     expect(interstate).toHaveAccessibleName(
-      /Rajesh Kumar.*Home centre: Sydney.*\(no photo\)$/,
+      /Rajesh Kumar.*Centre: Sydney.*\(no photo\)$/,
     );
-    expect(local).not.toHaveTextContent("Home centre");
+    expect(local).not.toHaveTextContent(/Centre: /);
   });
 });
 

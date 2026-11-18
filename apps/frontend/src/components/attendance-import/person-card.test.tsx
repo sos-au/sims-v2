@@ -863,7 +863,7 @@ describe("PersonCard sevadar photos", () => {
   });
 });
 
-describe("PersonCard home centre", () => {
+describe("PersonCard other centre", () => {
   it("names the home centre of an interstate suggestion, not of a local one", () => {
     renderCard(
       makePerson({
@@ -877,12 +877,10 @@ describe("PersonCard home centre", () => {
       }),
     );
     const [interstate, local] = screen.getAllByRole("radio");
-    expect(interstate.closest("label")).toHaveTextContent(
-      "Home centre: Sydney",
-    );
-    expect(local.closest("label")).not.toHaveTextContent("Home centre");
+    expect(interstate.closest("label")).toHaveTextContent("Centre: Sydney");
+    expect(local.closest("label")).not.toHaveTextContent(/Centre: /);
     expect(interstate).toHaveAccessibleName(
-      /^SVD-MEL-000001 · Rajesh Kumar.*Home centre: Sydney.*\(no photo\)$/,
+      /^SVD-MEL-000001 · Rajesh Kumar.*Centre: Sydney.*\(no photo\)$/,
     );
   });
 
@@ -899,9 +897,9 @@ describe("PersonCard home centre", () => {
       }),
     );
     const hint = screen.getByRole("list", { name: EARLIER });
-    expect(within(hint).getByText("Home centre: Sydney")).toBeInTheDocument();
+    expect(within(hint).getByText("Centre: Sydney")).toBeInTheDocument();
     expect(screen.getByRole("radio").closest("label")).toHaveTextContent(
-      "Home centre: Sydney",
+      "Centre: Sydney",
     );
     expect(container.querySelectorAll("label div, span div")).toHaveLength(0);
   });
