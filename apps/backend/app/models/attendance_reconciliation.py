@@ -508,7 +508,7 @@ class CandidateRead(SQLModel):
     email: str | None
     signals: list[str]
     photo_url: str | None
-    home_centre_name: str | None
+    centre_name: str
     profile_viewable: bool
 
 
@@ -521,7 +521,7 @@ class EarlierMatchRead(SQLModel):
     status: str
     count: int
     photo_url: str | None
-    home_centre_name: str | None
+    centre_name: str
     profile_viewable: bool
 
 
@@ -614,7 +614,7 @@ class AcceptClearItem(SQLModel):
     target_id: str = Field(min_length=1, max_length=36)
     human_ref: str | None = Field(default=None, max_length=100)
     display_name: str = Field(max_length=500)
-    home_centre_name: str | None = Field(default=None, max_length=100)
+    centre_name: str = Field(min_length=1, max_length=100)
     first_name: str | None = Field(default=None, max_length=100)
     last_name: str | None = Field(default=None, max_length=255)
     mobile: str | None = Field(default=None, max_length=64)

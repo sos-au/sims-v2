@@ -35,7 +35,7 @@ function sevadar(id: string, name: string, status: string): SevadarCandidate {
     email: null,
     signals: [],
     photo_url: null,
-    home_centre_name: null,
+    centre_name: "Melbourne",
     profile_viewable: true,
   };
 }
@@ -191,12 +191,12 @@ describe("FindSevadar photos", () => {
   });
 });
 
-describe("FindSevadar home centre", () => {
-  it("names the home centre of an interstate result only", async () => {
+describe("FindSevadar centre", () => {
+  it("names the centre of every result", async () => {
     results = [
       {
         ...sevadar("s-1", "Rajesh Kumar", "Active"),
-        home_centre_name: "Sydney",
+        centre_name: "Sydney",
       },
       sevadar("s-2", "Rajesh Kumar", "Active"),
     ];
@@ -211,7 +211,9 @@ describe("FindSevadar home centre", () => {
     expect(interstate).toHaveAccessibleName(
       /Rajesh Kumar.*Centre: Sydney.*\(no photo\)$/,
     );
-    expect(local).not.toHaveTextContent(/Centre: /);
+    expect(local).toHaveAccessibleName(
+      /Rajesh Kumar.*Centre: Melbourne.*\(no photo\)$/,
+    );
   });
 });
 

@@ -385,7 +385,7 @@ def sevadar_reads(
                 email=row.email,
                 signals=[],
                 photo_url=photo_url(row.photo_id, "thumbnail") if row.id in viewable else None,
-                home_centre_name=row.home_name if row.home_id != centre_id else None,
+                centre_name=row.home_name,
                 profile_viewable=row.id in readers,
             )
     return found
@@ -413,7 +413,7 @@ def _earlier_reads(
             email=reads[target].email,
             status=reads[target].status,
             photo_url=reads[target].photo_url,
-            home_centre_name=reads[target].home_centre_name,
+            centre_name=reads[target].centre_name,
             profile_viewable=reads[target].profile_viewable,
             count=count,
         )

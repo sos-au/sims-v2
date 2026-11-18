@@ -4151,12 +4151,12 @@ export interface components {
         };
         /** AcceptClearItem */
         AcceptClearItem: {
+            /** Centre Name */
+            centre_name: string;
             /** Display Name */
             display_name: string;
             /** First Name */
             first_name?: string | null;
-            /** Home Centre Name */
-            home_centre_name?: string | null;
             /** Human Ref */
             human_ref?: string | null;
             /** Last Name */
@@ -5071,12 +5071,12 @@ export interface components {
         };
         /** CandidateRead */
         CandidateRead: {
+            /** Centre Name */
+            centre_name: string;
             /** Display Name */
             display_name: string;
             /** Email */
             email: string | null;
-            /** Home Centre Name */
-            home_centre_name: string | null;
             /** Human Ref */
             human_ref: string | null;
             /** Mobile */
@@ -6209,14 +6209,14 @@ export interface components {
         };
         /** EarlierMatchRead */
         EarlierMatchRead: {
+            /** Centre Name */
+            centre_name: string;
             /** Count */
             count: number;
             /** Display Name */
             display_name: string;
             /** Email */
             email: string | null;
-            /** Home Centre Name */
-            home_centre_name: string | null;
             /** Human Ref */
             human_ref: string | null;
             /** Mobile */

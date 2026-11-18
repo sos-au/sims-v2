@@ -1214,6 +1214,7 @@ def test_accept_clear_apply_body_without_typed_values_is_valid() -> None:
             "person_key": "k",
             "target_id": "t",
             "display_name": "Asha Singh",
+            "centre_name": "Melbourne",
             "rows": [{"record_id": "r", "row_version": 1}],
         }
     )
@@ -1553,12 +1554,12 @@ def test_interstate_sevadar_is_suggested_found_and_offered_as_earlier_match(
     [group] = _people(session, centre.id)
 
     assert group.candidates[0].target_id == away.id
-    assert {c.target_id: c.home_centre_name for c in group.candidates} == {
+    assert {c.target_id: c.centre_name for c in group.candidates} == {
         away.id: "Sydney",
-        local.id: None,
+        local.id: centre.name,
     }
     found = search_sevadars(session, centre_id=centre.id, q="asha")
-    assert {c.target_id: c.home_centre_name for c in found} == {away.id: "Sydney", local.id: None}
+    assert {c.target_id: c.centre_name for c in found} == {away.id: "Sydney", local.id: centre.name}
     result = match_records(
         session,
         centre_id=centre.id,
@@ -1570,9 +1571,7 @@ def test_interstate_sevadar_is_suggested_found_and_offered_as_earlier_match(
     session.commit()
     assert result.matched == 1
     [group] = _people(session, centre.id)
-    assert [(e.target_id, e.home_centre_name) for e in group.earlier_matches] == [
-        (away.id, "Sydney")
-    ]
+    assert [(e.target_id, e.centre_name) for e in group.earlier_matches] == [(away.id, "Sydney")]
 
 
 def test_matching_an_interstate_sevadar_records_attendance_at_this_centre(
@@ -1619,7 +1618,7 @@ def test_accept_clear_matches_an_interstate_sevadar_and_names_the_home_centre(
     items = preview_accept_clear(session, centre_id=centre.id)
     result = apply_accept_clear(session, centre_id=centre.id, items=items, actor_id=actor)
 
-    assert {i.target_id: i.home_centre_name for i in items} == {away.id: "Sydney", local.id: None}
+    assert {i.target_id: i.centre_name for i in items} == {away.id: "Sydney", local.id: centre.name}
     assert (result.matched, result.skipped) == (5, [])
 
 
@@ -1715,7 +1714,7 @@ def test_card_route_shows_an_interstate_thumbnail_with_sevadar_read_at_the_home_
 
     found = authz_client.get(f"{API}/attendance-intake/sevadar-search", params={"q": "asha"}).json()
 
-    assert [(c["target_id"], c["photo_url"], c["home_centre_name"]) for c in found] == [
+    assert [(c["target_id"], c["photo_url"], c["centre_name"]) for c in found] == [
         (away.id, THUMBNAIL, "Sydney")
     ]
 

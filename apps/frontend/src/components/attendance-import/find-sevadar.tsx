@@ -8,7 +8,7 @@ import {
 } from "@/lib/attendance-intake-api";
 import { NO_CONTACT } from "./import-copy";
 import { ProfileLink } from "./profile-link";
-import { HomeCentre, SevadarName } from "./sevadar-name";
+import { SevadarCentre, SevadarName } from "./sevadar-name";
 import { NoPhotoNote, SevadarPhoto, usePhoto } from "./sevadar-photo";
 import { SevadarStatus } from "./sevadar-status";
 
@@ -38,7 +38,7 @@ function ResultButton({
           />
           <SevadarStatus status={sevadar.status} />
         </span>
-        <HomeCentre name={sevadar.home_centre_name} />
+        <SevadarCentre name={sevadar.centre_name} />
         <span className="import-choice__contact">
           {[sevadar.mobile, sevadar.email].filter(Boolean).join(" · ") ||
             NO_CONTACT}

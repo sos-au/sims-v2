@@ -78,7 +78,7 @@ function candidate(
     email: `${id}@example.com`,
     signals,
     photo_url: null,
-    home_centre_name: null,
+    centre_name: "Melbourne",
     profile_viewable: true,
   };
 }
@@ -555,7 +555,7 @@ function earlier(
     email: null,
     count,
     photo_url: null,
-    home_centre_name: null,
+    centre_name: "Melbourne",
     profile_viewable: true,
   };
 }
@@ -638,8 +638,8 @@ describe("PersonCard earlier matches", () => {
               ?.textContent,
         ),
     ).toEqual([
-      "SVD-MEL-000007 · Rajesh Kumar · 0400 111 222 (no photo)",
-      "SVD-MEL-000008 · Rajesh Kumar · 0400 111 222 (no photo)",
+      "SVD-MEL-000007 · Rajesh Kumar · 0400 111 222 Centre: Melbourne (no photo)",
+      "SVD-MEL-000008 · Rajesh Kumar · 0400 111 222 Centre: Melbourne (no photo)",
     ]);
     expect(within(hint).queryByRole("link")).toBeNull();
     const radios = screen.getAllByRole("radio");
@@ -867,13 +867,13 @@ describe("PersonCard sevadar photos", () => {
 });
 
 describe("PersonCard other centre", () => {
-  it("names the home centre of an interstate suggestion, not of a local one", () => {
+  it("names the centre of every suggestion", () => {
     renderCard(
       makePerson({
         candidates: [
           {
             ...candidate("s-1", "Rajesh Kumar", "Active", []),
-            home_centre_name: "Sydney",
+            centre_name: "Sydney",
           },
           candidate("s-2", "Rajesh Kumar", "Active", []),
         ],
@@ -881,20 +881,20 @@ describe("PersonCard other centre", () => {
     );
     const [interstate, local] = screen.getAllByRole("radio");
     expect(interstate.closest("label")).toHaveTextContent("Centre: Sydney");
-    expect(local.closest("label")).not.toHaveTextContent(/Centre: /);
+    expect(local.closest("label")).toHaveTextContent("Centre: Melbourne");
     expect(interstate).toHaveAccessibleName(
       /^SVD-MEL-000001 · Rajesh Kumar.*Centre: Sydney.*\(no photo\)$/,
     );
   });
 
-  it("names the home centre on the earlier-match line and on the choice it makes", () => {
+  it("names the centre on the earlier-match line and on the choice it makes", () => {
     const { container } = renderCard(
       makePerson({
         candidates: [],
         earlier_matches: [
           {
             ...earlier("s-7", "SVD-MEL-000007", "Rajesh Kumar", 12),
-            home_centre_name: "Sydney",
+            centre_name: "Sydney",
           },
         ],
       }),
@@ -916,7 +916,7 @@ describe("PersonCard profile links for another centre", () => {
         candidates: [
           {
             ...candidate("s-1", "Rajesh Kumar", "Active", []),
-            home_centre_name: "Sydney",
+            centre_name: "Sydney",
             profile_viewable: false,
           },
           candidate("s-2", "Rajesh Kumar", "Active", []),
@@ -924,7 +924,7 @@ describe("PersonCard profile links for another centre", () => {
         earlier_matches: [
           {
             ...earlier("s-1", "SVD-MEL-000001", "Rajesh Kumar", 4),
-            home_centre_name: "Sydney",
+            centre_name: "Sydney",
             profile_viewable: false,
           },
         ],

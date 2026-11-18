@@ -32,7 +32,7 @@ import {
 } from "./import-copy";
 import { PersonCheckIns } from "./person-check-ins";
 import { ProfileLink } from "./profile-link";
-import { HomeCentre, SevadarName } from "./sevadar-name";
+import { SevadarCentre, SevadarName } from "./sevadar-name";
 import { NoPhotoNote, SevadarPhoto, usePhoto } from "./sevadar-photo";
 import { SevadarStatus } from "./sevadar-status";
 
@@ -165,7 +165,7 @@ function ChoiceText({ id, choice }: { id?: string; choice: Choice }) {
           />
           <SevadarStatus status={choice.status} />
         </span>
-        <HomeCentre name={choice.home_centre_name} />
+        <SevadarCentre name={choice.centre_name} />
         <span className="import-choice__contact">{contact || NO_CONTACT}</span>
         {reasons.length > 0 && (
           <span className="import-choice__reasons">{reasons.join(" · ")}</span>
@@ -228,7 +228,7 @@ function EarlierWho({ match }: { match: EarlierMatch }) {
       <SevadarPhoto photo={photo} size="listed" />
       <span>
         {earlierMatchText(match)}
-        <HomeCentre name={match.home_centre_name} />
+        <SevadarCentre name={match.centre_name} />
         <NoPhotoNote photo={photo} />
       </span>
     </span>
@@ -369,7 +369,7 @@ function allChoices(person: PersonGroup): Choice[] {
       mobile: match.mobile,
       email: match.email,
       photo_url: match.photo_url,
-      home_centre_name: match.home_centre_name,
+      centre_name: match.centre_name,
       profile_viewable: match.profile_viewable,
       signals: [],
     }),

@@ -60,7 +60,7 @@ function item(
     last_name: "Kumar",
     mobile: "0412 345 679",
     signals: ["mobile_exact", "first_name_exact"],
-    home_centre_name: null,
+    centre_name: "Melbourne",
     rows: Array.from({ length: rows }, (_, n) => ({
       record_id: `${key}-${n}`,
       row_version: 1,
@@ -152,7 +152,7 @@ describe("AcceptClearReview", () => {
       /^What they typed Raj Kumar · 0412 345 679$/,
     );
     expect(cell("suggestion")).toHaveTextContent(
-      /^Suggestion SVD-MEL-000001 · Rajesh Kumar\s?Same mobile · Same first name$/,
+      /^Suggestion SVD-MEL-000001 · Rajesh Kumar Centre: Melbourne\s?Same mobile · Same first name$/,
     );
     expect(cell("count")).toHaveTextContent(/^Check-ins 40 check-ins$/);
     for (const [name, label] of [
@@ -233,14 +233,14 @@ describe("AcceptClearReview placement and reference", () => {
   });
 });
 
-describe("AcceptClearReview home centre", () => {
-  it("names the home centre of an interstate suggestion only", async () => {
-    previewReturns([{ ...ITEMS[0], home_centre_name: "Sydney" }, ITEMS[1]]);
+describe("AcceptClearReview centre", () => {
+  it("names the centre of every suggestion", async () => {
+    previewReturns([{ ...ITEMS[0], centre_name: "Sydney" }, ITEMS[1]]);
     render(<AcceptClearReview bulkPeople={2} onActed={vi.fn()} />);
     await userEvent.click(
       screen.getByRole("button", { name: "Accept clear matches (2 people)" }),
     );
     expect(screen.getAllByText("Centre: Sydney")).toHaveLength(1);
-    expect(screen.queryByText(/Centre: (?!Sydney)/)).toBeNull();
+    expect(screen.getAllByText("Centre: Melbourne")).toHaveLength(1);
   });
 });

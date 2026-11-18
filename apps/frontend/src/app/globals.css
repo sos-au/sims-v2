@@ -2782,7 +2782,7 @@ label.import-choice[data-chosen="true"]:hover {
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
-.import-choice__home {
+.import-choice__centre {
   display: block;
   color: var(--field-ink-soft);
   font-size: 14px;

@@ -21,8 +21,7 @@ export function SevadarName({
   );
 }
 
-/** Only for a sevadar whose home centre is not this centre; it reads after the name and status. */
-export function HomeCentre({ name }: { name: string | null | undefined }) {
-  if (!name) return null;
-  return <span className="import-choice__home"> {centreText(name)}</span>;
+/** Reads after the name and status, before the photo note. */
+export function SevadarCentre({ name }: { name: string }) {
+  return <span className="import-choice__centre"> {centreText(name)}</span>;
 }

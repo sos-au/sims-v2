@@ -21,6 +21,12 @@
       },
       "AcceptClearItem": {
         "properties": {
+          "centre_name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Centre Name",
+            "type": "string"
+          },
           "display_name": {
             "maxLength": 500,
             "title": "Display Name",
@@ -37,18 +43,6 @@
               }
             ],
             "title": "First Name"
-          },
-          "home_centre_name": {
-            "anyOf": [
-              {
-                "maxLength": 100,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Home Centre Name"
           },
           "human_ref": {
             "anyOf": [
@@ -119,6 +113,7 @@
           "person_key",
           "target_id",
           "display_name",
+          "centre_name",
           "rows"
         ],
         "title": "AcceptClearItem",
@@ -2988,6 +2983,10 @@
       },
       "CandidateRead": {
         "properties": {
+          "centre_name": {
+            "title": "Centre Name",
+            "type": "string"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -3002,17 +3001,6 @@
               }
             ],
             "title": "Email"
-          },
-          "home_centre_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Home Centre Name"
           },
           "human_ref": {
             "anyOf": [
@@ -3076,7 +3064,7 @@
           "email",
           "signals",
           "photo_url",
-          "home_centre_name",
+          "centre_name",
           "profile_viewable"
         ],
         "title": "CandidateRead",
@@ -6729,6 +6717,10 @@
       },
       "EarlierMatchRead": {
         "properties": {
+          "centre_name": {
+            "title": "Centre Name",
+            "type": "string"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
@@ -6747,17 +6739,6 @@
               }
             ],
             "title": "Email"
-          },
-          "home_centre_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Home Centre Name"
           },
           "human_ref": {
             "anyOf": [
@@ -6814,7 +6795,7 @@
           "status",
           "count",
           "photo_url",
-          "home_centre_name",
+          "centre_name",
           "profile_viewable"
         ],
         "title": "EarlierMatchRead",
