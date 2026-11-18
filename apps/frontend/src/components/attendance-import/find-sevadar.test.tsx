@@ -174,7 +174,9 @@ describe("FindSevadar photos", () => {
       expect.stringContaining("/api/v1/files/f-1?variant=thumbnail"),
     );
     expect(without.querySelector(".import-photo img")).toBeNull();
-    expect(without.querySelector(".import-photo")).toHaveTextContent("RK");
+    expect(without.querySelector(".import-photo")).toHaveTextContent(
+      "No photo",
+    );
     expect(
       screen.getAllByRole("button", { name: /Rajesh Kumar/ }),
     ).toHaveLength(2);

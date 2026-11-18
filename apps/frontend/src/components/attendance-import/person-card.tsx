@@ -155,11 +155,7 @@ function ChoiceText({ id, choice }: { id?: string; choice: Choice }) {
   const contact = [choice.mobile, choice.email].filter(Boolean).join(" · ");
   return (
     <span className="import-choice__who">
-      <SevadarPhoto
-        name={choice.display_name}
-        photoUrl={choice.photo_url}
-        size="choice"
-      />
+      <SevadarPhoto photoUrl={choice.photo_url} size="choice" />
       <span id={id} className="import-choice__body">
         <span className="import-choice__name">
           <SevadarName
@@ -239,11 +235,7 @@ function EarlierMatches({
         {matches.map((match) => (
           <li key={match.target_id}>
             <span className="import-earlier__who">
-              <SevadarPhoto
-                name={match.display_name}
-                photoUrl={match.photo_url}
-                size="listed"
-              />
+              <SevadarPhoto photoUrl={match.photo_url} size="listed" />
               <span>{earlierMatchText(match)}</span>
             </span>
             {profiles && (

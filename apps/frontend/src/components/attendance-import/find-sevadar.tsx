@@ -90,11 +90,7 @@ export function FindSevadar({ profiles = false, onChoose, onClose }: Props) {
           {results.map((sevadar) => (
             <li key={sevadar.target_id}>
               <button type="button" onClick={() => onChoose(sevadar)}>
-                <SevadarPhoto
-                  name={sevadar.display_name}
-                  photoUrl={sevadar.photo_url}
-                  size="listed"
-                />
+                <SevadarPhoto photoUrl={sevadar.photo_url} size="listed" />
                 <span className="import-find__text">
                   <span className="import-choice__name">
                     <SevadarName

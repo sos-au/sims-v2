@@ -675,7 +675,7 @@ describe("PersonCard earlier matches", () => {
       "Rajesh",
     );
     await userEvent.click(
-      screen.getByRole("button", { name: /^SVD-MEL-000007 · Rajesh Kumar/ }),
+      screen.getByRole("button", { name: /SVD-MEL-000007 · Rajesh Kumar/ }),
     );
     const first = screen.getAllByRole("radio")[0];
     expect(first).toBeChecked();
@@ -799,7 +799,9 @@ describe("PersonCard sevadar photos", () => {
       expect.stringContaining(PHOTO),
     );
     expect(photoOf(second)).toBeNull();
-    expect(second!.querySelector(".import-photo")).toHaveTextContent("RK");
+    expect(second!.querySelector(".import-photo")).toHaveTextContent(
+      "No photo",
+    );
     // The radio is still named by the text alone.
     expect(screen.getAllByRole("radio")[0]).toHaveAccessibleName(
       /^SVD-MEL-000001 · Rajesh Kumar/,
@@ -838,6 +840,8 @@ describe("PersonCard sevadar photos", () => {
       expect.stringContaining(PHOTO),
     );
     expect(photoOf(without)).toBeNull();
-    expect(without.querySelector(".import-photo")).toHaveTextContent("RK");
+    expect(without.querySelector(".import-photo")).toHaveTextContent(
+      "No photo",
+    );
   });
 });
