@@ -128,6 +128,9 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
+    # Successful runs take up to ~13 min and grow as tests are added; the
+    # default 6-hour limit let a hung job burn its whole allowance.
+    timeout-minutes: 25
     env:
       SQLITE_VERSION: "3530400"
       SQLITE_SHA256: "0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c"
@@ -260,6 +263,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/frontend
@@ -318,6 +322,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.browser == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/frontend
@@ -361,6 +366,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.repository == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
