@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 const SESSION_COOKIE_NAME = "sims_session";
-const PUBLIC_PATHS = ["/sign-in", "/sign-up"];
+// A wall kiosk must never land on sign-in; its pages hold no data of their own
+// and report a lost session themselves.
+const PUBLIC_PATHS = ["/sign-in", "/sign-up", "/kiosk"];
 
 function isPublicRoute(pathname: string): boolean {
   return PUBLIC_PATHS.some(
