@@ -5943,6 +5943,22 @@ label.import-choice[data-chosen="true"]:hover {
 .qr-check-in-route {
   box-sizing: border-box;
 }
+/* The kiosk scanner zooms the body to 150%, which also scales viewport
+   units; pinning to the viewport edges fills the screen at any zoom. */
+.kiosk-check-in {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 30px 36px;
+}
+@media (max-width: 860px) {
+  .kiosk-check-in {
+    padding: 16px 14px;
+  }
+}
 .qr-check-in-surface .qr-check-in-status {
   text-align: center;
 }

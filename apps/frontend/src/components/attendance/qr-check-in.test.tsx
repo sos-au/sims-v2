@@ -1,5 +1,7 @@
 import {
+  act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -12,7 +14,7 @@ import type {
   QrCheckInPreviewResponse,
 } from "@/lib/api-types";
 import { setDisplayTimeZone } from "@/lib/utils";
-import { QrCheckIn } from "./qr-check-in";
+import { KIOSK_RETURN_MS, QrCheckIn } from "./qr-check-in";
 
 const previewMutate = vi.fn();
 const checkInMutate = vi.fn();
@@ -707,5 +709,194 @@ describe("QrCheckIn", () => {
       screen.getByRole("button", { name: "Checking out…" }),
     ).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  });
+});
+
+describe("QrCheckIn on a kiosk", () => {
+  const unauthorised = {
+    isAxiosError: true,
+    response: { status: 401, data: { detail: "Not authenticated" } },
+  };
+
+  // Fake timers stop waitFor from polling, so promises are flushed by hand.
+  async function flush() {
+    await act(async () => {
+      await Promise.resolve();
+    });
+  }
+
+  async function renderKiosk(onReturn: () => void, token = "opaque-token") {
+    const view = render(
+      <QrCheckIn initialToken={token} onKioskReturn={onReturn} />,
+    );
+    await flush();
+    return view;
+  }
+
+  function expectNoNavigation() {
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry" }),
+    ).not.toBeInTheDocument();
+  }
+
+  function expectReturnAfterFiveSeconds(onReturn: () => void) {
+    act(() => vi.advanceTimersByTime(KIOSK_RETURN_MS - 1));
+    expect(onReturn).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onReturn).toHaveBeenCalledOnce();
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("keeps the check-in screen unchanged", async () => {
+    const onReturn = vi.fn();
+    resolveWith(previewFor());
+
+    await renderKiosk(onReturn);
+
+    expect(screen.getByRole("button", { name: "Check in" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
+    act(() => vi.advanceTimersByTime(KIOSK_RETURN_MS * 2));
+    expect(onReturn).not.toHaveBeenCalled();
+  });
+
+  it("replaces the address with the kiosk check-in path", async () => {
+    resolveWith(previewFor());
+
+    await renderKiosk(vi.fn());
+
+    expect(window.location.pathname).toBe("/kiosk/check-in");
+    expect(window.location.search).toBe("");
+  });
+
+  it("returns to the welcome screen 5 seconds after a recorded check-in", async () => {
+    const onReturn = vi.fn();
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onSuccess(attendanceRecord);
+    });
+
+    await renderKiosk(onReturn);
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+
+    expect(screen.getByText("Attendance recorded")).toBeVisible();
+    expectNoNavigation();
+    expectReturnAfterFiveSeconds(onReturn);
+  });
+
+  it("shows no link after a cancelled check-in and returns after 5 seconds", async () => {
+    const onReturn = vi.fn();
+    resolveWith(previewFor());
+
+    await renderKiosk(onReturn);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByText("Check in cancelled")).toBeVisible();
+    expectNoNavigation();
+    expectReturnAfterFiveSeconds(onReturn);
+  });
+
+  it("shows no Retry after a check-in fault and returns after 5 seconds", async () => {
+    const onReturn = vi.fn();
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onError(new Error("network"));
+    });
+
+    await renderKiosk(onReturn);
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Attendance Error" }),
+    ).toBeVisible();
+    expect(screen.getByText("Please check with office")).toBeVisible();
+    expectNoNavigation();
+    expectReturnAfterFiveSeconds(onReturn);
+  });
+
+  it("returns 5 seconds after a refusal at scan", async () => {
+    const onReturn = vi.fn();
+    resolveWith(previewFor({ person_status: "Inactive", can_check_in: false }));
+
+    await renderKiosk(onReturn);
+
+    alertWithHeading("Attendance not recorded");
+    expect(
+      screen.queryByRole("button", { name: "Check in" }),
+    ).not.toBeInTheDocument();
+    expectNoNavigation();
+    expectReturnAfterFiveSeconds(onReturn);
+  });
+
+  it("shows the signed-out message for a 401 on the preview", async () => {
+    const onReturn = vi.fn();
+    previewMutate.mockImplementationOnce(() => Promise.reject(unauthorised));
+
+    await renderKiosk(onReturn);
+
+    const alert = alertWithHeading("Attendance not recorded");
+    expect(
+      paragraphsWithText(
+        "This kiosk is not signed in to SIMS. Please see the admin office.",
+      ),
+    ).toHaveLength(1);
+    expect(alert).not.toHaveTextContent("Not authenticated");
+    expectNoNavigation();
+    expectReturnAfterFiveSeconds(onReturn);
+  });
+
+  it("shows the signed-out message for a 401 on check-in", async () => {
+    const onReturn = vi.fn();
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onError(unauthorised);
+    });
+
+    await renderKiosk(onReturn);
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+
+    alertWithHeading("Attendance not recorded");
+    expect(
+      paragraphsWithText(
+        "This kiosk is not signed in to SIMS. Please see the admin office.",
+      ),
+    ).toHaveLength(1);
+    expectNoNavigation();
+    expectReturnAfterFiveSeconds(onReturn);
+  });
+
+  it("goes straight back when no card is in the address", async () => {
+    const onReturn = vi.fn();
+
+    render(<QrCheckIn onKioskReturn={onReturn} />);
+    await flush();
+
+    expect(onReturn).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/phone camera/)).not.toBeInTheDocument();
+    expectNoNavigation();
+  });
+
+  it("does not return after the result has left the screen", async () => {
+    const onReturn = vi.fn();
+    resolveWith(previewFor());
+    checkInMutate.mockImplementationOnce((_body, options) => {
+      options.onSuccess(attendanceRecord);
+    });
+
+    const view = await renderKiosk(onReturn);
+    fireEvent.click(screen.getByRole("button", { name: "Check in" }));
+    act(() => vi.advanceTimersByTime(2000));
+    view.unmount();
+    act(() => vi.advanceTimersByTime(KIOSK_RETURN_MS));
+
+    expect(onReturn).not.toHaveBeenCalled();
   });
 });

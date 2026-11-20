@@ -39,6 +39,9 @@ function formatRecordedAt(value: string | null | undefined) {
 
 const ACTIVE_SEVA_GATE = "ACTIVE_SEVA";
 const OFFICE_INSTRUCTION = "Please see the admin office.";
+export const KIOSK_RETURN_MS = 5000;
+const KIOSK_CHECK_IN_PATH = "/kiosk/check-in";
+const KIOSK_SIGNED_OUT = "This kiosk is not signed in to SIMS.";
 
 type Refusal = {
   heading: string;
@@ -234,6 +237,43 @@ function requestErrorOutcome(error: unknown, fallback: string): Outcome {
   };
 }
 
+// A wall kiosk has no keyboard, so it reports a lost session itself instead
+// of opening the sign-in page.
+function errorOutcome(
+  error: unknown,
+  fallback: string,
+  kioskMode: boolean,
+): Outcome {
+  if (kioskMode && apiStatus(error) === 401) {
+    return {
+      kind: "error",
+      message: KIOSK_SIGNED_OUT,
+      retryable: false,
+      refused: true,
+      fromServer: true,
+    };
+  }
+  return requestErrorOutcome(error, fallback);
+}
+
+// The kiosk keeps a result on screen long enough to read, then goes back to
+// the welcome screen. The timer dies with the card that started it.
+function useKioskReturn(active: boolean, onReturn?: () => void) {
+  const onReturnRef = React.useRef(onReturn);
+  React.useEffect(() => {
+    onReturnRef.current = onReturn;
+  }, [onReturn]);
+  const enabled = active && onReturn !== undefined;
+  React.useEffect(() => {
+    if (!enabled) return;
+    const timer = window.setTimeout(
+      () => onReturnRef.current?.(),
+      KIOSK_RETURN_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [enabled]);
+}
+
 const backLinkStyle: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
@@ -245,22 +285,15 @@ const backLinkStyle: React.CSSProperties = {
   textUnderlineOffset: 3,
 };
 
-function BackToSims({
-  className,
-  kioskMode,
-}: { className?: string; kioskMode?: boolean } = {}) {
+function BackToSims({ className }: { className?: string } = {}) {
   return (
-    <Link
-      className={className}
-      href={kioskMode ? "/kiosk" : "/"}
-      style={backLinkStyle}
-    >
-      {kioskMode ? "Ready for next scan" : "Back to SIMS"}
+    <Link className={className} href="/" style={backLinkStyle}>
+      Back to SIMS
     </Link>
   );
 }
 
-function EmptyState({ kioskMode }: { kioskMode?: boolean }) {
+function EmptyState() {
   return (
     <div
       style={{
@@ -278,7 +311,7 @@ function EmptyState({ kioskMode }: { kioskMode?: boolean }) {
           Scan a sevadar card with your phone camera.
         </p>
       </div>
-      <BackToSims kioskMode={kioskMode} />
+      <BackToSims />
     </div>
   );
 }
@@ -306,11 +339,12 @@ function QrDetailsRegion({
 
 export function QrCheckIn({
   initialToken,
-  kioskMode,
+  onKioskReturn,
 }: {
   initialToken?: string;
-  kioskMode?: boolean;
+  onKioskReturn?: () => void;
 }) {
+  const kioskMode = onKioskReturn !== undefined;
   const [resolved, setResolved] =
     React.useState<QrCheckInPreviewResponse | null>(null);
   const [resolvedToken, setResolvedToken] = React.useState("");
@@ -348,11 +382,11 @@ export function QrCheckIn({
         .catch((requestError) => {
           if (previewGenerationRef.current !== requestGeneration) return;
           setOutcome(
-            requestErrorOutcome(requestError, "Could not load preview."),
+            errorOutcome(requestError, "Could not load preview.", kioskMode),
           );
         });
     },
-    [previewMutateAsync],
+    [previewMutateAsync, kioskMode],
   );
 
   const initialTokenValue = React.useMemo(
@@ -362,7 +396,11 @@ export function QrCheckIn({
 
   React.useEffect(() => {
     if (window.location.search || initialTokenValue) {
-      window.history.replaceState(null, "", "/check-in");
+      window.history.replaceState(
+        null,
+        "",
+        kioskMode ? KIOSK_CHECK_IN_PATH : "/check-in",
+      );
     }
     if (
       !initialTokenValue ||
@@ -372,12 +410,18 @@ export function QrCheckIn({
     }
     initialTokenHandled.current = initialTokenValue;
     resolveToken(initialTokenValue);
-  }, [initialTokenValue, resolveToken]);
+  }, [initialTokenValue, resolveToken, kioskMode]);
+
+  // With no card to show, the kiosk belongs on its welcome screen.
+  React.useEffect(() => {
+    if (!initialTokenValue) onKioskReturn?.();
+  }, [initialTokenValue, onKioskReturn]);
+
   const previewResponse =
     previewRequestToken && previewSucceeded ? (previewData ?? null) : null;
   const previewErrorOutcome =
     previewRequestToken && previewFailed
-      ? requestErrorOutcome(previewError, "Could not load preview.")
+      ? errorOutcome(previewError, "Could not load preview.", kioskMode)
       : null;
   const displayedResolved = resolved ?? previewResponse;
   const displayedOutcome = outcome ?? previewErrorOutcome;
@@ -414,7 +458,7 @@ export function QrCheckIn({
             return;
           }
           setOutcome(
-            requestErrorOutcome(requestError, "Could not record check-in."),
+            errorOutcome(requestError, "Could not record check-in.", kioskMode),
           );
         },
       },
@@ -447,7 +491,11 @@ export function QrCheckIn({
             return;
           }
           setOutcome(
-            requestErrorOutcome(requestError, "Could not record check-out."),
+            errorOutcome(
+              requestError,
+              "Could not record check-out.",
+              kioskMode,
+            ),
           );
         },
       },
@@ -494,11 +542,13 @@ export function QrCheckIn({
             outcome={displayedOutcome}
             preview={displayedResolved}
             onRetry={
-              displayedOutcome.kind === "error" && displayedOutcome.retryable
+              !kioskMode &&
+              displayedOutcome.kind === "error" &&
+              displayedOutcome.retryable
                 ? () => resolveToken()
                 : undefined
             }
-            kioskMode={kioskMode}
+            onKioskReturn={onKioskReturn}
           />
         ) : displayedResolved ? (
           <PreviewCard
@@ -507,14 +557,14 @@ export function QrCheckIn({
             onCheckOut={confirmCheckOut}
             onCancel={cancel}
             pending={checkIn.isPending || checkOut.isPending}
-            kioskMode={kioskMode}
+            onKioskReturn={onKioskReturn}
           />
         ) : previewPending && previewRequestToken ? (
           <div role="status" style={{ paddingTop: 10 }}>
             Loading preview…
           </div>
-        ) : (
-          <EmptyState kioskMode={kioskMode} />
+        ) : kioskMode ? null : (
+          <EmptyState />
         )}
       </section>
     </main>
@@ -527,14 +577,14 @@ function PreviewCard({
   onCheckOut,
   onCancel,
   pending,
-  kioskMode,
+  onKioskReturn,
 }: {
   preview: QrCheckInPreviewResponse;
   onCheckIn: () => void;
   onCheckOut: () => void;
   onCancel: () => void;
   pending: boolean;
-  kioskMode?: boolean;
+  onKioskReturn?: () => void;
 }) {
   const checkedIn = preview.attendance_status === "CHECKED_IN";
   // Check-out is never blocked, so a sevadar who is already in never sees the
@@ -548,6 +598,8 @@ function PreviewCard({
   const listedGates = gates.filter(
     (gate) => gate.status !== "INFO" && !(refused && isBlocking(gate)),
   );
+  // A refusal at scan is the end of this card's visit, like a result.
+  useKioskReturn(refused, onKioskReturn);
 
   return (
     <div
@@ -576,7 +628,7 @@ function PreviewCard({
         pending={pending}
         onConfirm={checkedIn ? onCheckOut : onCheckIn}
         onCancel={onCancel}
-        kioskMode={kioskMode}
+        kioskMode={onKioskReturn !== undefined}
       />
     </div>
   );
@@ -661,12 +713,13 @@ function PreviewActions({
   pending: boolean;
   onConfirm: () => void;
   onCancel: () => void;
-  kioskMode?: boolean;
+  kioskMode: boolean;
 }) {
   if (refused) {
+    if (kioskMode) return null;
     return (
       <div style={{ flexShrink: 0, marginTop: 8, textAlign: "center" }}>
-        <BackToSims kioskMode={kioskMode} />
+        <BackToSims />
       </div>
     );
   }
@@ -736,14 +789,16 @@ function OutcomeCard({
   outcome,
   preview,
   onRetry,
-  kioskMode,
+  onKioskReturn,
 }: {
   outcome: Outcome;
   preview: QrCheckInPreviewResponse | null;
   onRetry?: () => void;
-  kioskMode?: boolean;
+  onKioskReturn?: () => void;
 }) {
   const { title, message } = outcomeText(outcome);
+  const kioskMode = onKioskReturn !== undefined;
+  useKioskReturn(true, onKioskReturn);
 
   return (
     <div
@@ -761,22 +816,24 @@ function OutcomeCard({
           <PersonDetails preview={preview} />
         </QrDetailsRegion>
       )}
-      <div className="qr-check-in-outcome-footer">
-        {onRetry && (
-          <div className="qr-check-in-outcome-actions">
-            <button
-              className="btn btn-primary qr-check-in-action"
-              type="button"
-              onClick={onRetry}
-            >
-              Retry
-            </button>
+      {!kioskMode && (
+        <div className="qr-check-in-outcome-footer">
+          {onRetry && (
+            <div className="qr-check-in-outcome-actions">
+              <button
+                className="btn btn-primary qr-check-in-action"
+                type="button"
+                onClick={onRetry}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          <div className="qr-check-in-outcome-navigation">
+            <BackToSims className="qr-check-in-back-link" />
           </div>
-        )}
-        <div className="qr-check-in-outcome-navigation">
-          <BackToSims className="qr-check-in-back-link" kioskMode={kioskMode} />
         </div>
-      </div>
+      )}
     </div>
   );
 }
