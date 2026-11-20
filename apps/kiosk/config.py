@@ -1,6 +1,6 @@
 # Home URL
-home_url = "https://sims-mel.sosau.org/reports/todays_count/"
-#home_url = "http://sims.sots.local/reports/todays_count/"
+home_url = "https://sims-mel.sosau.org/kiosk"
+#home_url = "http://sims.sots.local/kiosk"
 
 # API base URL for direct authentication
 api_base_url = "https://sims-mel.sosau.org"
