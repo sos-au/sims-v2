@@ -5959,6 +5959,68 @@ label.import-choice[data-chosen="true"]:hover {
     padding: 16px 14px;
   }
 }
+/* The wall kiosk between scans: read from a step back, nothing to press.
+   Media queries see the real screen, so the small-screen step still holds
+   under the scanner's zoom. */
+.kiosk-welcome {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 32px;
+  overflow: auto;
+  padding: 32px 24px;
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.kiosk-welcome-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--field-teal);
+}
+.kiosk-welcome-name {
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.kiosk-welcome-version {
+  margin: 0;
+  color: var(--field-ink-soft);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.kiosk-welcome-prompt {
+  max-width: 13em;
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 3.25rem;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+@media (max-width: 640px), (max-height: 560px) {
+  .kiosk-welcome {
+    gap: 22px;
+  }
+  .kiosk-welcome-name {
+    font-size: 2rem;
+  }
+  .kiosk-welcome-prompt {
+    font-size: 2.25rem;
+  }
+}
 .qr-check-in-surface .qr-check-in-status {
   text-align: center;
 }
