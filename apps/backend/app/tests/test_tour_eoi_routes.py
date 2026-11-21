@@ -166,6 +166,27 @@ def test_missing_eoi_centre_is_404(authz_client, session):
         assert resp.json()["detail"] == "Tour EOI centre MEL not found"
 
 
+def test_national_refresh_requires_sync_access_to_each_source(
+    authz_client, session, centres, monkeypatch
+):
+    mel, _ = centres
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "melbourne:MEL,sydney:SYD")
+    authz_client.set_user(user_with(session, "local@sims.org.au", (Role.CENTRE_ADMIN, mel.id)))
+    assert authz_client.post(SYNC).status_code == 403
+
+
+def test_unconfigured_additional_centre_does_not_hide_primary_and_is_named_on_sync(
+    authz_client, session, centres, monkeypatch
+):
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "melbourne:MEL,perth:PER")
+    authz_client.set_user(
+        user_with(session, "national-sync@sims.org.au", (Role.NATIONAL_ADMIN, None))
+    )
+    assert authz_client.get(LIST).status_code == 200
+    resp = authz_client.post(SYNC)
+    assert resp.status_code == 404 and resp.json()["detail"] == "Tour EOI centre PER not found"
+
+
 def test_configured_centre_code_selects_the_eoi_centre(authz_client, session, centres, monkeypatch):
     _, syd = centres
     monkeypatch.setattr(settings, "TOUR_EOI_CENTRE_CODE", "syd")

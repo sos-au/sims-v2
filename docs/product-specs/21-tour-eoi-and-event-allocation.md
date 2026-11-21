@@ -21,11 +21,18 @@ parallel error files. No Excel as source of truth.
 
 ## Implementation Status
 
-- Implemented today: none. No canonical Tour EOI cycle, no allocation workflow in SIMS. Current process = Google Form + attendance merge + Excel.
-- Specified, not implemented: source bundle/relay ingestion, snapshot freeze, reconciliation queue, eligibility run, capacity planning, versioned allocation publication.
+- The live Tour EOI mirror now supports destination-based **draft** planning for
+  Melbourne, Sydney and Perth: restricted guest reconciliation, active matched
+  candidates, individual and bulk placements, and capacity from the host
+  Master Tour event's demand. See the [operator workflow](../../deploy/README.md#enable-national-tour-allocation).
+- This draft board uses current availability and SIMS evidence. It does not
+  declare final eligibility, publish operational seva or notify participants.
+- The signed-bundle/frozen-cycle path, formal attendance eligibility run and
+  versioned allocation publication are distinct from this live-mirror workflow.
 - Specified, not implemented: Prashad allocation/distribution against published tour
   allocation.
-- Gap: no system prove latest source slice or keep all unresolved EOI decisions inside SIMS.
+- Guest links can be reviewed and undone; a frozen, reproducible eligibility
+  decision at tour cut-off is still outside the draft board.
 
 ## Scope
 

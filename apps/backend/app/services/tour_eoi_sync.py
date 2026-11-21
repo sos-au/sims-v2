@@ -1,4 +1,4 @@
-"""Tour EOI sync — mirror the configured location's tour-eoi submissions into SIMS.
+"""Tour EOI sync — mirror configured locations' tour-eoi submissions into SIMS.
 
 One run = fetch the complete remote snapshot (no DB writes until it has been
 fully validated), upsert it into ``tour_eoi_submission`` by ``remote_id``
@@ -50,6 +50,7 @@ from app.models.tour_eoi import (
     TourEoiSyncTrigger,
 )
 from app.services import audit_service
+from app.services.tour_allocation_candidates import matching_home_centre_ids
 from app.services.tour_eoi_client import (
     TIMEOUT_ERROR,
     Fetch,
@@ -204,34 +205,63 @@ def _check_deadline(deadline: float) -> None:
         raise TourEoiError(TIMEOUT_ERROR)
 
 
-def eoi_centre(session: Session) -> Centre | None:
-    """The SIMS centre the mirrored submissions belong to (``TOUR_EOI_CENTRE_CODE``)."""
-    code = settings.tour_eoi_centre_code
-    if not code:
-        return None
-    return session.exec(select(Centre).where(Centre.code == code)).first()
+@dataclass(frozen=True)
+class EoiLocationCentre:
+    location: str
+    centre: Centre
 
 
-def centre_not_found_message() -> str:
-    return f"Tour EOI centre {settings.tour_eoi_centre_code or '(unset)'} not found"
+def eoi_location_centres(session: Session) -> list[EoiLocationCentre]:
+    """Configured tour-eoi locations resolved to their SIMS centres.
+
+    The configured order is retained for a stable default selection. A missing
+    centre makes the complete configuration invalid so a national sync cannot
+    silently omit one location.
+    """
+    pairs = settings.tour_eoi_location_centres
+    if not pairs:
+        return []
+    codes = [code for _location, code in pairs]
+    centres = {
+        centre.code: centre for centre in session.exec(select(Centre).where(Centre.code.in_(codes)))
+    }
+    missing = [code for code in codes if code not in centres]
+    if missing:
+        raise TourEoiError(centre_not_found_message(missing))
+    return [EoiLocationCentre(location=location, centre=centres[code]) for location, code in pairs]
 
 
-def _eoi_centre_id(session: Session) -> str:
-    centre = eoi_centre(session)
-    if centre is None:
-        raise TourEoiError(centre_not_found_message())
-    return centre.id
+def eoi_centre(session: Session, location: str | None = None) -> Centre | None:
+    """The SIMS centre for *location*, or the first configured location."""
+    pairs = settings.tour_eoi_location_centres
+    code = next((code for slug, code in pairs if location is None or slug == location), None)
+    return session.exec(select(Centre).where(Centre.code == code)).first() if code else None
+
+
+def mirror_source(model: type[TourEoiQuestion] | type[TourEoiSubmission], location: str):
+    """Only the original single-site feed can adopt untagged pre-migration rows."""
+    exact = col(model.location_slug) == location
+    if location != settings.tour_eoi_location:
+        return exact
+    original = sa_select(col(Centre.id)).where(Centre.code == settings.tour_eoi_centre_code)
+    return or_(exact, col(model.location_slug).is_(None) & col(model.centre_id).in_(original))
+
+
+def centre_not_found_message(codes: Iterable[str] | None = None) -> str:
+    missing = list(codes or [settings.tour_eoi_centre_code or "(unset)"])
+    label = ", ".join(missing)
+    return f"Tour EOI centre{'s' if len(missing) != 1 else ''} {label} not found"
 
 
 def _sevadars_by_legacy_id(
-    session: Session, legacy_ids: Iterable[int]
+    session: Session, legacy_ids: Iterable[int], centre_ids: set[str] | None
 ) -> dict[int, list[SevadarCandidate]]:
     ids = sorted(set(legacy_ids))
     found: dict[int, list[SevadarCandidate]] = {}
     if not ids:
         return found
     # Plain columns, not ORM entities: only the name parts are needed.
-    rows = session.execute(
+    query = (
         sa_select(
             col(Sevadar.id),
             col(Sevadar.simsv1_sevadar_id),
@@ -241,7 +271,10 @@ def _sevadars_by_legacy_id(
         )
         .join(Sangat, Sangat.id == Sevadar.sangat_id)
         .where(Sevadar.simsv1_sevadar_id.in_(ids))
-    ).all()
+    )
+    if centre_ids is not None:
+        query = query.where(Sangat.centre_id.in_(centre_ids))
+    rows = session.execute(query).all()
     for row in rows:
         candidate = SevadarCandidate(*row)
         found.setdefault(candidate.legacy_sevadar_id, []).append(candidate)
@@ -281,17 +314,25 @@ def _answers(item: RemoteSubmission) -> dict[str, Any] | None:
 
 
 def _apply_questions(
-    session: Session, centre_id: str, questions: list[RemoteQuestion], actor_id: str | None
+    session: Session,
+    centre_id: str,
+    location: str,
+    questions: list[RemoteQuestion],
+    actor_id: str | None,
 ) -> None:
     """Mirror the form's questions: upsert by remote id, drop ones no longer sent."""
     latest = {question.id: question for question in questions}
-    scope = TourEoiQuestion.centre_id == centre_id
-    if latest:
-        scope = or_(scope, TourEoiQuestion.remote_id.in_(list(latest)))
-    existing = {row.remote_id: row for row in session.exec(select(TourEoiQuestion).where(scope))}
+    scope = mirror_source(TourEoiQuestion, location)
+    existing = {
+        row.remote_id: row
+        for row in session.exec(
+            select(TourEoiQuestion).where(TourEoiQuestion.centre_id == centre_id, scope)
+        )
+    }
     for remote_id, question in latest.items():
         values = {
             "centre_id": centre_id,
+            "location_slug": location,
             "form_id": question.form_id,
             "prompt": question.prompt[:_PROMPT_MAX],
             "question_type": question.question_type[:_QUESTION_TYPE_MAX],
@@ -322,35 +363,68 @@ def _apply_questions(
 def _apply_snapshot(
     session: Session,
     centre_id: str,
+    location: str,
     snapshot: list[RemoteSubmission],
     deadline: float,
     actor_id: str | None,
 ) -> tuple[int, int, int, str | None]:
     """Upsert + mirror-delete. Returns (created, updated, removed, warning)."""
     remote_ids = [item.id for item in snapshot]
-    scope = TourEoiSubmission.centre_id == centre_id
-    if remote_ids:
-        scope = or_(scope, TourEoiSubmission.remote_id.in_(remote_ids))
-    existing = {row.remote_id: row for row in session.exec(select(TourEoiSubmission).where(scope))}
+    scope = mirror_source(TourEoiSubmission, location)
+    existing = {
+        row.remote_id: row
+        for row in session.exec(
+            select(TourEoiSubmission)
+            .where(TourEoiSubmission.centre_id == centre_id, scope)
+            .with_for_update()
+        )
+    }
     existing_in_centre = sum(1 for row in existing.values() if row.centre_id == centre_id)
 
     legacy_ids = [
         lid for lid in (legacy_id_for(i.external_reference_id) for i in snapshot) if lid is not None
     ]
-    sevadars = _sevadars_by_legacy_id(session, legacy_ids)
+    # Preserve historic single-site reporting; in national mode a legacy id can
+    # repeat across centres and must only be resolved in its source's home pool.
+    homes = matching_home_centre_ids(session, location, centre_id)
+    sevadars = _sevadars_by_legacy_id(
+        session, legacy_ids, homes if settings.TOUR_EOI_LOCATION_CENTRES.strip() else None
+    )
 
     created = updated = 0
     for n, item in enumerate(snapshot, start=1):
         if n % _DEADLINE_CHECK_EVERY == 0:
             _check_deadline(deadline)
+        row = existing.get(item.id)
         legacy_id = legacy_id_for(item.external_reference_id)
-        match_status, sevadar_id = match_submission(
-            item, sevadars.get(legacy_id, []) if legacy_id is not None else []
-        )
+        guest_version = row.guest_match_version if row else 0
+        if item.identity_mode == "guest":
+            unchanged = (
+                row is not None
+                and row.identity_mode == "guest"
+                and row.guest_name == item.guest_name
+                and row.form_id == item.form_id
+                and row.location_slug == location
+                and row.snapshot_present
+                and _norm(row.remote_updated_at) == _norm(item.updated_at)
+            )
+            sevadar_id = row.sevadar_id if unchanged and row is not None else None
+            match_status = "MATCHED" if sevadar_id else "NOT_FOUND"
+            if row and not unchanged:
+                guest_version += 1
+        else:
+            match_status, sevadar_id = match_submission(
+                item, sevadars.get(legacy_id, []) if legacy_id is not None else []
+            )
         # Mirrored columns (copied or derived); a change in any counts as "updated".
         values = {
             "centre_id": centre_id,
             "form_id": item.form_id,
+            "location_slug": location,
+            "snapshot_present": True,
+            "identity_mode": item.identity_mode,
+            "guest_name": item.guest_name,
+            "guest_match_version": guest_version,
             "external_reference_id": item.external_reference_id[:_REFERENCE_MAX_CHARS],
             "initials": item.initials,
             "access_active": item.access_active,
@@ -365,7 +439,6 @@ def _apply_snapshot(
             "match_status": match_status,
             "answers": _answers(item),
         }
-        row = existing.get(item.id)
         if row is None:
             session.add(
                 TourEoiSubmission(
@@ -406,6 +479,12 @@ def _apply_snapshot(
             removed = len(stale)
         else:
             warning = f"Skipped removing {len(stale)} rows: snapshot looked incomplete"
+            for row in stale:
+                row.snapshot_present = False
+                if row.identity_mode == "guest" and row.sevadar_id is not None:
+                    row.guest_match_version += 1
+                    row.sevadar_id = None
+                    row.match_status = "NOT_FOUND"
     return created, updated, removed, warning
 
 
@@ -445,25 +524,53 @@ def _run_locked(
     started_at = utc_now()
     deadline = time.monotonic() + RUN_DEADLINE_SECONDS
     manual = trigger == TourEoiSyncTrigger.MANUAL.value
-    centre_id: str | None = None
+    audit_centre_id: str | None = None
     try:
-        centre_id = _eoi_centre_id(session)
-        # Fetch first: nothing is written until the snapshot is complete and valid.
-        snapshot, questions = fetch_snapshot(fetch=fetch, deadline=deadline)
+        targets = eoi_location_centres(session)
+        if not targets:
+            raise TourEoiError("tour-eoi integration is not configured")
+        audit_centre_id = targets[0].centre.id if len(targets) == 1 else None
+
+        # Validate every remote snapshot before writing any of them, so one bad
+        # location cannot leave a partially refreshed national mirror.
+        snapshots = [
+            (
+                target,
+                fetch_snapshot(
+                    location=target.location,
+                    fetch=fetch,
+                    deadline=deadline,
+                ),
+            )
+            for target in targets
+        ]
         _check_deadline(deadline)
-        created, updated, removed, warning = _apply_snapshot(
-            session, centre_id, snapshot, deadline, actor_id
-        )
-        if questions is not None:
-            _apply_questions(session, centre_id, questions, actor_id)
+
+        fetched = created = updated = removed = 0
+        warnings: list[str] = []
+        for target, snapshot in snapshots:
+            location_created, location_updated, location_removed, warning = _apply_snapshot(
+                session, target.centre.id, target.location, snapshot.items, deadline, actor_id
+            )
+            if snapshot.questions is not None:
+                _apply_questions(
+                    session, target.centre.id, target.location, snapshot.questions, actor_id
+                )
+            fetched += len(snapshot.items)
+            created += location_created
+            updated += location_updated
+            removed += location_removed
+            if warning:
+                warnings.append(f"{target.location}: {warning}" if len(targets) > 1 else warning)
         _check_deadline(deadline)
+        warning = "; ".join(warnings)[:255] or None
         run = TourEoiSyncRun(
             trigger=trigger,
             triggered_by=actor_id,
             status=TourEoiSyncStatus.SUCCEEDED.value,
             started_at=started_at,
             finished_at=utc_now(),
-            fetched=len(snapshot),
+            fetched=fetched,
             created=created,
             updated=updated,
             removed=removed,
@@ -473,7 +580,7 @@ def _run_locked(
         )
         session.add(run)
         if manual:
-            _record_manual_audit(session, run, centre_id, actor_id)
+            _record_manual_audit(session, run, audit_centre_id, actor_id)
         session.commit()
         logger.info(
             "tour-eoi sync (%s) succeeded: fetched=%d created=%d updated=%d removed=%d%s",
@@ -504,7 +611,7 @@ def _run_locked(
         )
         session.add(run)
         if manual:
-            _record_manual_audit(session, run, centre_id, actor_id)
+            _record_manual_audit(session, run, audit_centre_id, actor_id)
         session.commit()
     session.refresh(run)
     return run

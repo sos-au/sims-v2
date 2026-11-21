@@ -114,10 +114,20 @@ def _eoi_centre_for(db: Session, access: EffectiveAccess, permission: str) -> Ce
     if centre is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=tour_eoi_sync.centre_not_found_message(),
+            detail=tour_eoi_sync.centre_not_found_message(
+                [settings.tour_eoi_location_centres[0][1]]
+                if settings.tour_eoi_location_centres
+                else None
+            ),
         )
     assert_centre_permission(access, permission, centre.id)
     return centre
+
+
+def _report_source(model: type[TourEoiQuestion] | type[TourEoiSubmission]):
+    # The existing reporting screen displays the first source, not a union of
+    # different forms that happen to share a SIMS centre.
+    return tour_eoi_sync.mirror_source(model, settings.tour_eoi_location_centres[0][0])
 
 
 def _centre_read(centre: Centre) -> TourEoiCentreRead:
@@ -332,7 +342,12 @@ def _attendance_by_sevadar(
 
 
 def _existing_seva_by_sevadar(
-    db: Session, sevadar_ids: set[str], paths: dict[str, _SevaAreaPath], today: date
+    db: Session,
+    sevadar_ids: set[str],
+    paths: dict[str, _SevaAreaPath],
+    today: date,
+    *,
+    started_only: bool = False,
 ) -> dict[str, list[TourEoiExistingSevaRead]]:
     """Active assignments, excluding Attendance Register anywhere in the area path."""
     if not sevadar_ids:
@@ -341,6 +356,13 @@ def _existing_seva_by_sevadar(
     assignments = db.exec(
         select(Seva.sevadar_id, Seva.seva_area_id, type_coerce(Seva.role, String))
         .where(Seva.sevadar_id.in_(sevadar_ids), *_active_seva_filters(today))
+        .where(
+            *(
+                [or_(col(Seva.start_date).is_(None), Seva.start_date <= today)]
+                if started_only
+                else []
+            )
+        )
         .order_by(Seva.start_date.desc(), Seva.id)
     ).all()
     result: dict[str, list[TourEoiExistingSevaRead]] = {}
@@ -476,7 +498,11 @@ def _tour_date(start: date | None, end: date | None, name: str | None) -> date |
 
 
 def _last_tour_seva_by_sevadar(
-    db: Session, sevadar_ids: set[str], paths: dict[str, _SevaAreaPath]
+    db: Session,
+    sevadar_ids: set[str],
+    paths: dict[str, _SevaAreaPath],
+    *,
+    planning_as_of: date | None = None,
 ) -> dict[str, TourEoiLastTourSevaRead]:
     """Each sevadar's seva on the most recent master tour they served (any status:
     tour seva is history). Tours are ordered by the tour's own date first, so an
@@ -504,6 +530,12 @@ def _last_tour_seva_by_sevadar(
     latest: dict[str, tuple[Any, ...]] = {}
     for sevadar_id, area_id, role, seva_start, event_name, event_start, event_end in rows:
         tour = _tour_date(event_start, event_end, event_name) or seva_start
+        if planning_as_of is not None and (
+            area_id not in paths
+            or (tour and tour > planning_as_of)
+            or (seva_start and seva_start > planning_as_of)
+        ):
+            continue
         rank = (tour or date.min, seva_start or date.min, event_name or "", area_id or "")
         current = latest.get(sevadar_id)
         if current is None or rank > current[0]:
@@ -644,7 +676,11 @@ def list_tour_eoi_sevadars(
         )
         .outerjoin(Sevadar, Sevadar.id == TourEoiSubmission.sevadar_id)
         .outerjoin(Sangat, Sangat.id == Sevadar.sangat_id)
-        .where(TourEoiSubmission.centre_id == centre.id)
+        .where(
+            TourEoiSubmission.centre_id == centre.id,
+            TourEoiSubmission.identity_mode == "verified",
+            _report_source(TourEoiSubmission),
+        )
         # Newest first, so a sevadar linked to two EOIs shows the latest one.
         .order_by(TourEoiSubmission.remote_submitted_at.desc(), TourEoiSubmission.remote_id)
     ).all()
@@ -795,7 +831,7 @@ def list_tour_eoi_sevadars(
 
     questions = db.exec(
         select(TourEoiQuestion)
-        .where(TourEoiQuestion.centre_id == centre.id)
+        .where(TourEoiQuestion.centre_id == centre.id, _report_source(TourEoiQuestion))
         .order_by(TourEoiQuestion.position, TourEoiQuestion.remote_id)
     ).all()
     positions = {q.remote_id: (q.position, q.remote_id) for q in questions}
@@ -911,7 +947,9 @@ def get_tour_eoi_coverage(
     if eligible_ids:
         submission_rows = db.exec(
             select(TourEoiSubmission.sevadar_id, TourEoiSubmission.legacy_sevadar_id).where(
-                TourEoiSubmission.centre_id == centre.id
+                TourEoiSubmission.centre_id == centre.id,
+                TourEoiSubmission.identity_mode == "verified",
+                _report_source(TourEoiSubmission),
             )
         ).all()
         for sevadar_id, legacy_id in submission_rows:
@@ -1035,6 +1073,14 @@ def sync_tour_eoi(
     """Refresh now. Runs in the request's worker thread; a FAILED run is still a
     200 so the UI can show its error."""
     _eoi_centre_for(db, access, "tour_eoi.sync")
+    # Refresh is atomic across every configured source; a grant for the
+    # first centre alone must never allow an operator to refresh the others.
+    try:
+        targets = tour_eoi_sync.eoi_location_centres(db)
+    except tour_eoi_sync.TourEoiError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    for target in targets:
+        assert_centre_permission(access, "tour_eoi.sync", target.centre.id)
     if not settings.tour_eoi_configured:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
