@@ -16,6 +16,8 @@ Kind = Literal["primary", "secondary"]
 class TourAllocation(AuditBase, table=True):
     __tablename__ = "tour_eoi_allocation"
     __table_args__ = (
+        UniqueConstraint("event_id", "submission_id", "kind", name="uq_tour_alloc_eoi_kind"),
+        UniqueConstraint("event_id", "submission_id", "target_id", name="uq_tour_alloc_eoi_target"),
         UniqueConstraint("event_id", "sevadar_id", "kind", name="uq_tour_alloc_person_kind"),
         UniqueConstraint("event_id", "sevadar_id", "target_id", name="uq_tour_alloc_person_target"),
         CheckConstraint("kind IN ('primary','secondary')", name="ck_tour_alloc_kind"),
@@ -24,7 +26,18 @@ class TourAllocation(AuditBase, table=True):
 
     event_id: str = Field(foreign_key="event.id", max_length=36)
     target_id: str = Field(foreign_key="seva_demand.id", max_length=36, index=True)
-    sevadar_id: str = Field(foreign_key="sevadar.id", ondelete="CASCADE", max_length=36)
+    sevadar_id: str | None = Field(
+        default=None, foreign_key="sevadar.id", ondelete="SET NULL", max_length=36
+    )
+    # Distinguish a permanently removed SIMS person from a not-yet-linked EOI.
+    person_pinned: bool = Field(default=False)
+    identity_hash: str | None = Field(default=None, max_length=64)
+    # Preserve the original source/reference across resubmissions or mirror deletion.
+    source_location_slug: str | None = Field(default=None, max_length=64)
+    verified_reference_hash: str | None = Field(default=None, max_length=64)
+    # Seal the first identity learned by sync without violating the linked FK
+    # unique constraints when preexisting drafts now need human reconciliation.
+    observed_person_hash: str | None = Field(default=None, max_length=64)
     source_centre_id: str = Field(foreign_key="centre.id", max_length=36)
     # Do not FK to ephemeral mirror rows: sync can remove a submission, but must
     # not silently delete a planner's work or reassign it to another submission.
@@ -45,11 +58,11 @@ class _TargetInput(BaseModel):
 
 
 class TourAllocationCreate(_TargetInput):
-    sevadar_id: Ref
+    submission_id: Ref
 
 
 class TourAllocationBulkCreate(_TargetInput):
-    sevadar_ids: list[Ref] = PydanticField(min_length=1, max_length=100)
+    submission_ids: list[Ref] = PydanticField(min_length=1, max_length=100)
 
 
 class TourAllocationUpdate(_TargetInput):
@@ -71,22 +84,24 @@ class TourAllocationTarget(BaseModel):
 
 class TourAllocationCandidate(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    sevadar_id: str
+    sevadar_id: str | None
+    identity_mode: Literal["verified", "guest"]
     submission_id: str
     display_name: str
     source_centre_id: str
     source_centre_name: str
     availability: str
     unavailable_dates: list[str] | None
-    external_reference_id: str
-    attendance_12m: int = 0
+    external_reference_id: str | None
+    attendance_12m: int | None = None
     existing_seva: list[TourEoiExistingSevaRead] = PydanticField(default_factory=list)
     last_tour_seva: TourEoiLastTourSevaRead | None = None
 
 
 class TourAllocationRead(BaseModel):
     id: str
-    sevadar_id: str
+    submission_id: str
+    sevadar_id: str | None
     display_name: str
     source_centre_name: str
     target_id: str
@@ -95,6 +110,9 @@ class TourAllocationRead(BaseModel):
     notes: str
     version: int
     eligible: bool
+    attendance_12m: int | None = None
+    existing_seva: list[TourEoiExistingSevaRead] = PydanticField(default_factory=list)
+    last_tour_seva: TourEoiLastTourSevaRead | None = None
 
 
 class TourAllocationWorkspace(BaseModel):

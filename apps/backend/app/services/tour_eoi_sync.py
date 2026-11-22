@@ -50,7 +50,8 @@ from app.models.tour_eoi import (
     TourEoiSyncTrigger,
 )
 from app.services import audit_service
-from app.services.tour_allocation_candidates import matching_home_centre_ids
+from app.services.tour_allocation import seal_new_matches
+from app.services.tour_allocation_candidates import matching_home_centre_ids, source_uses_host
 from app.services.tour_eoi_client import (
     TIMEOUT_ERROR,
     Fetch,
@@ -384,14 +385,17 @@ def _apply_snapshot(
     legacy_ids = [
         lid for lid in (legacy_id_for(i.external_reference_id) for i in snapshot) if lid is not None
     ]
-    # Preserve historic single-site reporting; in national mode a legacy id can
-    # repeat across centres and must only be resolved in its source's home pool.
+    # A host-only installation can store an interstate mirror at the host,
+    # but its local IDs are not identities from the visiting centre.
     homes = matching_home_centre_ids(session, location, centre_id)
     sevadars = _sevadars_by_legacy_id(
-        session, legacy_ids, homes if settings.TOUR_EOI_LOCATION_CENTRES.strip() else None
+        session,
+        legacy_ids,
+        homes if settings.TOUR_EOI_LOCATION_CENTRES.strip() or source_uses_host(location) else None,
     )
 
     created = updated = 0
+    acquired: dict[str, TourEoiSubmission] = {}
     for n, item in enumerate(snapshot, start=1):
         if n % _DEADLINE_CHECK_EVERY == 0:
             _check_deadline(deadline)
@@ -458,8 +462,16 @@ def _apply_snapshot(
             row.updated_at = utc_now()
             row.updated_by = actor_id
             session.add(row)
+            if (
+                row.identity_mode == "verified"
+                and match_status == "MATCHED"
+                and sevadar_id
+                and ("sevadar_id" in changed or "match_status" in changed)
+            ):
+                acquired[row.id] = row
             updated += 1
 
+    seal_new_matches(session, acquired)
     # Mirror deletes: rows of this centre that are no longer upstream.
     present = set(remote_ids)
     stale = [

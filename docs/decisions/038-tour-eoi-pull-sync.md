@@ -173,7 +173,11 @@ The legacy single-source configuration and verified-only API remain supported.
 An explicitly authorised credential and opt-in select a separate upstream
 endpoint that includes guest names for manual identity review. Guest contact
 details and free-text answers are not part of that contract. No guest is
-matched automatically.
+matched automatically. Linking a guest to SIMS is optional, not a prerequisite
+for a draft allocation. The draft refers to the EOI submission itself. Likewise,
+an interstate participant verified by the source form does not need a sevadar
+profile in the host database. This does not create a SIMS identity or a seva
+assignment and does not bypass ambiguous or conflicting identity evidence.
 
 SIMS owns manual identity decisions and draft tour allocations; neither changes
 the original EOI. The extra endpoint, access requirements, host routing and

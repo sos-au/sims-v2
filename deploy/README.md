@@ -448,12 +448,18 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
    both `INTEGRATION_API_KEY_SHA256S` and `INTEGRATION_GUEST_KEY_SHA256S`.
    Allow the source slugs above in `INTEGRATION_ALLOCATION_LOCATIONS`. Do not
    reuse a legacy consumer's credential for national guest access.
-2. Back up the SIMS database, apply migrations through `0151_tour_eoi_sources`,
+2. Back up the SIMS database, apply the release's migrations through Alembic head,
    and configure the mapping and guest toggle shown above. Keep the original
    single-site slug and centre code unchanged during the first sync so existing
    mirror rows retain their identities. Use the **actual centre codes** in this
    installation. With guests disabled, SIMS continues to use the verified-only
    endpoint, whose key must have access to the locations requested.
+
+   For a **Melbourne-only SIMS database** without interstate centre records,
+   use `SIMS_TOUR_EOI_LOCATION_CENTRES=melbourne:MEL,adelaide:MEL,tasmania:MEL,darwin:MEL`.
+   The code after the colon selects local mirror storage. The source form
+   still determines the visitor's origin; its numeric IDs are never matched
+   against unrelated Melbourne people. Only the configured sources are synced.
 3. Run `simsctl tour-eoi-sync --force` and check the status and warnings before
    planning. If any source is missing, not authorised or malformed, no centre
    is refreshed. A successful but suspiciously empty/shrunken source is flagged;
@@ -469,12 +475,19 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
 | Perth | Perth only |
 | Sydney | All other configured sources, including Sydney Regional, Canberra and Brisbane |
 
-Review a guest against an active SIMS sevadar in their source's home area;
-selecting a similar name is not proof of identity. Check independent evidence
-before confirming, or leave the response unresolved. SIMS does not import
-guest phone numbers, emails or free-text answers. A changed or withdrawn
-guest response invalidates its link; switching off the guest feed removes
-guests from review and planning immediately.
+**A host does not need a SIMS record for each visitor.** Select the available
+guest directly in the host's allocation list. Adelaide uses a verified form:
+if its verified participant has no corresponding SIMS record, Melbourne can
+also plan from the source's initials and reference. Never create a placeholder
+sevadar or link someone to a same-numbered record in the host centre. An
+ambiguous match, an initials mismatch, or revoked access is not the same as
+a missing interstate record and does not qualify.
+
+A SIMS link is optional for a guest. If there is a known record in the
+guest's home area, verify independent evidence before linking it. Without
+a link, SIMS attendance and seva history are unknown, not zero. SIMS does
+not import guest phone numbers, emails or free-text answers. Switching off
+the guest feed removes guests from the candidate list.
 
 Assignments are **SIMS planning drafts**, not live seva assignments. Refreshing
 EOIs cannot overwrite them. Review flagged drafts when someone withdraws or

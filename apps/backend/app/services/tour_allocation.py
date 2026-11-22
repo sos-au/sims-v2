@@ -19,6 +19,7 @@ from sqlmodel import Session, col, select
 
 from app.core.config import settings
 from app.core.time import centre_today, utc_now
+from app.core.tour_eoi_identity import identity_digest_v1, verified_reference_v1
 from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType
@@ -33,8 +34,10 @@ from app.models.tour_allocation import (
     TourAllocationTarget,
     TourAllocationWorkspace,
 )
+from app.models.tour_eoi import TourEoiSubmission
 from app.services import audit_service, seva_demand
 from app.services.tour_allocation_candidates import (
+    AllocationCandidate,
     Destination,
     candidates,
     host_centre,
@@ -82,6 +85,195 @@ def _event(rows: Sequence[Event], event_id: str) -> Event:
     raise HTTPException(404, "Active Master Tour event not found for this destination.")
 
 
+def _digest(row: TourEoiSubmission) -> str:
+    return identity_digest_v1(
+        row.centre_id,
+        row.location_slug,
+        row.form_id,
+        row.identity_mode,
+        row.external_reference_id,
+        row.initials,
+        row.guest_name,
+    )
+
+
+def _same_applicant(plan: TourAllocation, row: TourEoiSubmission | None) -> bool:
+    return bool(
+        row
+        and plan.identity_hash
+        and plan.identity_hash == _digest(row)
+        and (
+            plan.observed_person_hash is None
+            or (
+                row.sevadar_id is not None
+                and plan.observed_person_hash == identity_digest_v1(row.sevadar_id)
+            )
+        )
+        and (
+            not plan.person_pinned
+            or (plan.sevadar_id is not None and plan.sevadar_id == row.sevadar_id)
+        )
+    )
+
+
+def _known_person(plan: TourAllocation, row: TourEoiSubmission | None) -> str | None:
+    # A pinned person keeps their old slot reserved until explicitly released.
+    # An unpinned submission can gain a real SIMS match between planner visits.
+    if plan.person_pinned:
+        return plan.sevadar_id
+    if row and row.match_status == "MATCHED" and _same_applicant(plan, row):
+        return row.sevadar_id
+    return None
+
+
+def _event_drafts(db: Session, event_id: str):
+    return db.execute(
+        sa_select(TourAllocation, TourEoiSubmission)
+        .outerjoin(
+            TourEoiSubmission, col(TourEoiSubmission.id) == col(TourAllocation.submission_id)
+        )
+        .where(col(TourAllocation.event_id) == event_id)
+        .order_by(TourAllocation.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+
+
+def seal_new_matches(db: Session, matches: dict[str, TourEoiSubmission]) -> None:
+    """Freeze the first local identity acquired by an existing EOI-only draft.
+
+    This is evidence only. Never merge drafts or reject a legitimate mirror refresh
+    when a newly identified person has two conflicting historical placements.
+    """
+    if not matches:
+        return
+    for plan in db.exec(
+        select(TourAllocation)
+        .where(
+            col(TourAllocation.submission_id).in_(matches.keys()),
+            col(TourAllocation.person_pinned).is_(False),
+            col(TourAllocation.observed_person_hash).is_(None),
+        )
+        .order_by(TourAllocation.id)
+        .with_for_update()
+    ):
+        row = matches[plan.submission_id]
+        if row.sevadar_id and _same_applicant(plan, row):
+            plan.observed_person_hash = identity_digest_v1(row.sevadar_id)
+            plan.version += 1
+            plan.updated_at = utc_now()
+            db.add(plan)
+
+
+def _check_slot(
+    all_drafts,
+    submission_id: str,
+    person_id: str | None,
+    kind: str,
+    target_id: str,
+    *,
+    verified_reference: str | None,
+    exclude: str | None = None,
+) -> None:
+    person_hash = identity_digest_v1(person_id) if person_id else None
+    for draft, row in all_drafts:
+        if draft.id == exclude or (draft.kind != kind and draft.target_id != target_id):
+            continue
+        if (
+            draft.submission_id == submission_id
+            or (
+                verified_reference is not None
+                and draft.verified_reference_hash == verified_reference
+            )
+            or (person_id is not None and _known_person(draft, row) == person_id)
+            or (person_hash is not None and draft.observed_person_hash == person_hash)
+        ):
+            raise HTTPException(
+                409,
+                "This EOI or its linked sevadar already has a conflicting assignment.",
+            )
+
+
+def _source_rows(db: Session, ids: list[str]) -> dict[str, TourEoiSubmission]:
+    return {
+        r.id: r
+        for r in db.exec(
+            select(TourEoiSubmission)
+            .where(col(TourEoiSubmission.id).in_(ids))
+            .order_by(TourEoiSubmission.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).all()
+    }
+
+
+def _current_source(
+    row: TourEoiSubmission, person: AllocationCandidate, destination: Destination
+) -> bool:
+    # Check the locking read too. Under REPEATABLE READ a candidate query can see
+    # an earlier snapshot than the locked row after waiting for a concurrent sync.
+    return (
+        row.snapshot_present
+        and row.access_active
+        and row.availability in {"yes", "partial"}
+        and source_destination(row.location_slug) == destination
+        and row.identity_mode == person.identity_mode
+        and row.sevadar_id == person.sevadar_id
+        and row.match_status == ("MATCHED" if person.sevadar_id else "NOT_FOUND")
+    )
+
+
+def pin_submission(db: Session, submission: TourEoiSubmission, sevadar_id: str | None) -> None:
+    """Atomically attach/detach existing plans during an explicit identity review.
+
+    The caller has locked the source and audits the identity change. No plan is
+    copied or removed; making a different known person's plan requires review.
+    """
+    plans = db.exec(
+        select(TourAllocation)
+        .where(TourAllocation.submission_id == submission.id)
+        .order_by(TourAllocation.event_id, TourAllocation.id)
+        .with_for_update()
+    ).all()
+    if not plans:
+        return
+    if submission.sevadar_id and sevadar_id and submission.sevadar_id != sevadar_id:
+        raise HTTPException(
+            409, "Unlink and review the existing plans before changing the matched sevadar."
+        )
+    for event_id in sorted({p.event_id for p in plans}):
+        event_plans = _event_drafts(db, event_id)
+        for p in plans:
+            if p.event_id != event_id:
+                continue
+            if sevadar_id is not None and (
+                p.identity_hash != _digest(submission)
+                or (p.person_pinned and p.sevadar_id != sevadar_id)
+            ):
+                raise HTTPException(
+                    409, "The identity of a planned EOI changed. Review the existing plan."
+                )
+            if sevadar_id:
+                if p.observed_person_hash and p.observed_person_hash != identity_digest_v1(
+                    sevadar_id
+                ):
+                    raise HTTPException(409, "The planned EOI was linked to a different sevadar.")
+                _check_slot(
+                    event_plans,
+                    p.submission_id,
+                    sevadar_id,
+                    p.kind,
+                    p.target_id,
+                    verified_reference=p.verified_reference_hash,
+                    exclude=p.id,
+                )
+            p.sevadar_id, p.person_pinned = sevadar_id, sevadar_id is not None
+            p.observed_person_hash = None
+            p.version += 1
+            p.updated_at = utc_now()
+            db.add(p)
+
+
 def workspace(
     db: Session, destination: Destination, event_id: str | None
 ) -> TourAllocationWorkspace:
@@ -123,14 +315,18 @@ def workspace(
     planned = db.execute(
         sa_select(
             TourAllocation,
+            TourEoiSubmission,
             col(Centre.name),
             col(Sangat.first_name),
             col(Sangat.last_name),
             col(Sangat.centre_id),
         )
         .join(Centre, col(Centre.id) == col(TourAllocation.source_centre_id))
-        .join(Sevadar, col(Sevadar.id) == col(TourAllocation.sevadar_id))
-        .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+        .outerjoin(
+            TourEoiSubmission, col(TourEoiSubmission.id) == col(TourAllocation.submission_id)
+        )
+        .outerjoin(Sevadar, col(Sevadar.id) == col(TourAllocation.sevadar_id))
+        .outerjoin(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
         .where(TourAllocation.event_id == event_id)
         .order_by(TourAllocation.created_at, TourAllocation.id)
     ).all()
@@ -155,21 +351,44 @@ def workspace(
                 )
             )
     result.targets.sort(key=lambda t: (t.label.casefold(), t.id))
-    pool = {p.sevadar_id: p for p in people}
-    for plan, centre_name, first, last, home_id in planned:
-        person = pool.get(plan.sevadar_id)
+    pool = {p.submission_id: p for p in people}
+    known_kinds: Counter[tuple[str, str]] = Counter()
+    known_targets: Counter[tuple[str, str]] = Counter()
+    for plan, sub, *_ in planned:
+        known = _known_person(plan, sub)
+        person_key = plan.observed_person_hash or (identity_digest_v1(known) if known else None)
+        for key in (person_key, plan.verified_reference_hash):
+            if key:
+                known_kinds[key, plan.kind] += 1
+                known_targets[key, plan.target_id] += 1
+    for plan, sub, centre_name, first, last, home_id in planned:
+        person = pool.get(plan.submission_id) if _same_applicant(plan, sub) else None
+        known = _known_person(plan, sub)
+        person_key = plan.observed_person_hash or (identity_digest_v1(known) if known else None)
+        collision = any(
+            known_kinds[key, plan.kind] > 1 or known_targets[key, plan.target_id] > 1
+            for key in (person_key, plan.verified_reference_hash)
+            if key
+        )
         # Preserve a useful history without displaying current identity details
         # for someone who subsequently moved away from the recorded centre.
-        fallback = f"Former candidate ({plan.sevadar_id[-8:]})"
+        fallback = f"Former applicant (EOI {plan.submission_id[-8:]})"
         if home_id == plan.source_centre_id:
             fallback = " ".join(part for part in (first, last) if part) or fallback
         result.assignments.append(
             TourAllocationRead(
                 id=plan.id,
-                sevadar_id=plan.sevadar_id,
+                submission_id=plan.submission_id,
+                sevadar_id=known,
                 display_name=person.display_name if person else fallback,
-                source_centre_name=centre_name,
-                eligible=bool(person and person.submission_id == plan.submission_id),
+                source_centre_name=person.source_centre_name
+                if person
+                else (
+                    plan.source_location_slug.replace("-", " ").title()
+                    if plan.source_location_slug
+                    else centre_name
+                ),
+                eligible=bool(person and not collision),
                 target_id=plan.target_id,
                 target_label=labels[plan.target_id],
                 kind=cast(Kind, plan.kind),
@@ -252,22 +471,51 @@ def add(
     actor_id: str,
 ) -> None:
     if len(set(ids)) != len(ids):
-        raise HTTPException(422, "Select each sevadar only once.")
+        raise HTTPException(422, "Select each EOI only once.")
     _capacity(db, event, target_id, needed=len(ids))
+    sources = _source_rows(db, ids)
     pool = {
-        p.sevadar_id: p
-        for p in candidates(db, destination, sevadar_id=ids[0] if len(ids) == 1 else None)
+        p.submission_id: p
+        for p in candidates(db, destination, submission_id=ids[0] if len(ids) == 1 else None)
     }
+    drafts = _event_drafts(db, event.id)
+    seen_people = set()
+    seen_references = set()
     for identifier in ids:
         person = pool.get(identifier)
-        if not person:
-            raise HTTPException(409, "A selected sevadar has no eligible EOI for this destination.")
+        source = sources.get(identifier)
+        if not person or not source or not _current_source(source, person, destination):
+            raise HTTPException(409, "A selected EOI is not eligible for this destination.")
+        if any(p.submission_id == identifier and not _same_applicant(p, source) for p, _ in drafts):
+            raise HTTPException(
+                409, "The identity of a planned EOI changed. Review the existing plan."
+            )
+        reference = verified_reference_v1(
+            source.location_slug, source.identity_mode, source.external_reference_id
+        )
+        _check_slot(
+            drafts, identifier, person.sevadar_id, kind, target_id, verified_reference=reference
+        )
+        if reference:
+            if reference in seen_references:
+                raise HTTPException(
+                    409, "Two selected EOIs represent the same verified participant."
+                )
+            seen_references.add(reference)
+        if person.sevadar_id is not None:
+            if person.sevadar_id in seen_people:
+                raise HTTPException(409, "Two selected EOIs represent the same SIMS sevadar.")
+            seen_people.add(person.sevadar_id)
         plan = TourAllocation(
             event_id=event.id,
             target_id=target_id,
             kind=kind,
             notes=notes,
             sevadar_id=person.sevadar_id,
+            person_pinned=person.sevadar_id is not None,
+            identity_hash=_digest(source),
+            source_location_slug=source.location_slug,
+            verified_reference_hash=reference,
             source_centre_id=person.source_centre_id,
             submission_id=person.submission_id,
             created_by=actor_id,
@@ -312,12 +560,29 @@ def revise(
     actor_id: str,
 ) -> None:
     plan = _assignment(db, event, plan_id, version)
-    people = candidates(db, destination, sevadar_id=plan.sevadar_id)
-    if not any(p.submission_id == plan.submission_id for p in people):
+    source = _source_rows(db, [plan.submission_id]).get(plan.submission_id)
+    people = candidates(db, destination, submission_id=plan.submission_id)
+    if (
+        not _same_applicant(plan, source)
+        or not people
+        or not source
+        or not _current_source(source, people[0], destination)
+    ):
         raise HTTPException(409, "This assignment's original EOI is no longer eligible.")
+    person = people[0]
+    _check_slot(
+        _event_drafts(db, event.id),
+        plan.submission_id,
+        person.sevadar_id,
+        kind,
+        target_id,
+        verified_reference=plan.verified_reference_hash,
+        exclude=plan.id,
+    )
     _capacity(db, event, target_id, needed=1, exclude=plan.id)
     previous = plan.target_id
     plan.target_id, plan.kind, plan.notes = target_id, kind, notes
+    plan.sevadar_id, plan.person_pinned = person.sevadar_id, person.sevadar_id is not None
     plan.updated_by, plan.updated_at, plan.version = actor_id, utc_now(), version + 1
     db.add(plan)
     audit_service.record_registered(

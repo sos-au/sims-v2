@@ -15,7 +15,11 @@ from app.models.role_enum import Role
 from app.models.sangat import SangatStatus
 from app.models.sevadar import SevadarStatus
 from app.models.tour_eoi import TourEoiSubmission
-from app.services.tour_allocation_candidates import candidates, host_centre
+from app.services.tour_allocation_candidates import (
+    candidates,
+    host_centre,
+    matching_home_centre_ids,
+)
 from app.tests.tour_eoi_support import (
     API,
     make_centre,
@@ -59,6 +63,7 @@ def _mirror(db, centre, source, person=None, **overrides):
         location_slug=source,
         sevadar_id=person.id if person else None,
         external_reference_id=str(person.simsv1_sevadar_id) if person else "",
+        legacy_sevadar_id=person.simsv1_sevadar_id if person else None,
         match_status="MATCHED" if person else "NOT_FOUND",
         initials="T.P.",
         availability="yes",
@@ -140,12 +145,15 @@ def test_wrong_centre_stale_duplicate_unavailable_or_not_verified_never_allocata
         availability="no",
         remote_submitted_at=t - timedelta(days=1),
     )
-    _mirror(session, mel, "melbourne", guest_name="Test Person", identity_mode="guest")
+    named_guest = _mirror(
+        session, mel, "melbourne", guest_name="Test Person", identity_mode="guest"
+    )
     eligible = _person(session, mel)
     original = _mirror(session, mel, "melbourne", eligible)
-    assert [(p.sevadar_id, p.submission_id) for p in candidates(session, "melbourne")] == [
-        (eligible.id, original.id)
-    ]
+    assert {(p.sevadar_id, p.submission_id) for p in candidates(session, "melbourne")} == {
+        (eligible.id, original.id),
+        (None, named_guest.id),
+    }
     assert not candidates(session, "sydney")
     assert not candidates(session, "melbourne", sevadar_id=revised.id)
 
@@ -192,7 +200,9 @@ def test_guest_review_explicit_scoped_audited_and_reversible(session, authz_clie
         )
 
     assert match(outsider.id, guest["revision"]).status_code == 422
-    assert not candidates(session, "melbourne")
+    assert [(c.submission_id, c.sevadar_id) for c in candidates(session, "melbourne")] == [
+        (row.id, None)
+    ]
     with run_lock_held_elsewhere():
         assert match(person.id, guest["revision"]).status_code == 409
     confirmed = match(person.id, guest["revision"])
@@ -219,7 +229,10 @@ def test_guest_review_explicit_scoped_audited_and_reversible(session, authz_clie
     )
     undone = match(None, confirmed.json()["revision"])
     assert undone.status_code == 200 and undone.json()["sevadar_id"] is None
-    assert not candidates(session, "melbourne")
+    assert {c.submission_id for c in candidates(session, "melbourne") if c.sevadar_id is None} == {
+        row.id,
+        conflict.id,
+    }
     assert match(person.id, guest["revision"]).status_code == 409  # ABA token not reusable
     audits = session.exec(
         select(AuditLog)
@@ -255,7 +268,7 @@ def test_sydney_regional_guest_can_be_linked_to_regional_home_not_another_state(
             == expected
         )
     assert [p.sevadar_id for p in candidates(session, "sydney")] == [regional.id]
-    assert not candidates(session, "melbourne")
+    assert [p.submission_id for p in candidates(session, "melbourne")] == [_row.id]
     assert not candidates(session, "perth")
 
 
@@ -315,3 +328,196 @@ def test_disabling_guest_feed_immediately_revokes_review_and_allocation(
         == 404
     )
     assert not candidates(session, "melbourne")
+
+
+def test_eoi_only_participants_distinguish_source_and_submissions_without_inventing_sims_person(
+    session, centres
+):
+    def verified(source, number, **flags):
+        return _mirror(
+            session,
+            centres[SOURCES[source]],
+            source,
+            **(
+                {
+                    "external_reference_id": str(number),
+                    "legacy_sevadar_id": number,
+                    "initials": "A.D.",
+                }
+                | flags
+            ),
+        )
+
+    a = verified("adelaide", 304, availability="partial", unavailable_dates=["Friday"])
+    b = verified("brisbane", 304)
+    # The shared numeric identifier belongs to a different jurisdiction; do not attach it.
+    make_sevadar(session, centres["PER"], 304, "Other", "Person")
+    for local in ("melbourne", "sydney", "perth"):
+        verified(local, 304)
+    guests = [
+        _mirror(session, centres["HBA"], "tasmania", identity_mode="guest", guest_name="Same Name")
+        for _ in range(2)
+    ]
+    for flags in [
+        {"access_active": False},
+        {"availability": None},
+        {"availability": "no"},
+        {"snapshot_present": False},
+        {"guest_name": " "},
+        {"match_status": "AMBIGUOUS"},
+    ]:
+        _mirror(
+            session,
+            centres["HBA"],
+            "tasmania",
+            **({"identity_mode": "guest", "guest_name": "Hidden"} | flags),
+        )
+    pool = candidates(session, "melbourne")
+    assert {c.submission_id for c in pool} == {a.id, *(g.id for g in guests)}
+    assert all(c.sevadar_id is None for c in pool)
+    ext = next(c for c in pool if c.identity_mode == "verified")
+    assert (
+        ext.display_name,
+        ext.external_reference_id,
+        ext.source_centre_name,
+        ext.unavailable_dates,
+    ) == ("A.D.", "304", "Adl", ["Friday"])
+    assert (
+        len([p for p in pool if p.identity_mode == "guest" and p.display_name == "Same Name"]) == 2
+    )
+    assert [c.submission_id for c in candidates(session, "sydney")] == [b.id]
+    assert not candidates(session, "perth")
+    assert not candidates(session, "sydney", submission_id=a.id)
+
+
+def test_unlinked_verified_latest_per_source_ref_and_never_bypasses_match_uncertainty(
+    session, centres
+):
+    adelaide = centres["ADL"]
+
+    def verified(number, **flags):
+        return _mirror(
+            session,
+            adelaide,
+            "adelaide",
+            **(
+                {
+                    "legacy_sevadar_id": number,
+                    "external_reference_id": str(number),
+                    "initials": "A.B.",
+                }
+                | flags
+            ),
+        )
+
+    for number, flags in enumerate(
+        [
+            {"availability": "no"},
+            {"access_active": False},
+            {"match_status": "CHECK_INITIALS"},
+            {"match_status": "AMBIGUOUS"},
+            {"match_status": "INVALID_REFERENCE"},
+            {"external_reference_id": "not-an-id"},
+            {"initials": ""},
+            {"initials": "..."},
+            {"external_reference_id": "1111"},
+        ],
+        100,
+    ):
+        older = verified(number)
+        verified(number, **flags)
+        assert not candidates(session, "melbourne", submission_id=older.id)
+    # A disconnected sync row must not stand in for a local inactive/blocked person.
+    for number, status in [(501, SevadarStatus.ACTIVE), (502, SevadarStatus.BLOCKED)]:
+        verified(number)
+        make_sevadar(session, adelaide, number, "Local", "Sevadar", status=status)
+    # Rank by canonical number, not its printed padding.
+    verified(503)
+    current = verified(503, external_reference_id="00503")
+    verified(504, external_reference_id="000503")
+    assert [p.submission_id for p in candidates(session, "melbourne")] == [current.id]
+
+
+def test_host_only_sources_do_not_inherit_host_identity_and_guest_search(
+    session, authz_client, monkeypatch
+):
+    monkeypatch.setattr(settings, "TOUR_EOI_INCLUDE_GUESTS", True)
+    monkeypatch.setattr(
+        settings,
+        "TOUR_EOI_LOCATION_CENTRES",
+        "melbourne:MEL,adelaide:MEL,tasmania:MEL,darwin:MEL",
+    )
+    host = make_centre(session, "MEL", "Melbourne")
+    local = _person(session, host)
+    valid = {
+        slug: _mirror(session, host, slug, external_reference_id="1234", legacy_sevadar_id=1234)
+        for slug in ("adelaide", "tasmania", "darwin")
+    }
+    guest = _mirror(session, host, "adelaide", identity_mode="guest", guest_name="Test Person")
+    # Even an obsolete MATCHED row must not expose the host-local names/identities.
+    _mirror(session, host, "darwin", local, external_reference_id="5432", legacy_sevadar_id=5432)
+    expected = {r.id: s.title() for s, r in valid.items()} | {guest.id: "Adelaide"}
+    pool = candidates(session, "melbourne")
+    assert {c.submission_id: c.source_centre_name for c in pool} == expected
+    assert all(c.sevadar_id is None for c in pool)
+    assert matching_home_centre_ids(session, "melbourne", host.id) == {host.id}
+    assert all(not matching_home_centre_ids(session, slug, host.id) for slug in valid)
+    authz_client.set_user(
+        user_with(session, "host-planner@test.invalid", (Role.NATIONAL_ADMIN, None))
+    )
+    base = f"{API}/tour-eoi/allocation/melbourne/guests"
+    (pending,) = authz_client.get(base).json()["items"]
+    assert pending["source_centre_name"] == "Adelaide"
+    assert authz_client.get(f"{base}/{guest.id}/people?search=1234").json() == []
+    assert (
+        authz_client.put(
+            f"{base}/{guest.id}/match",
+            json={"sevadar_id": local.id, "revision": pending["revision"]},
+        ).status_code
+        == 422
+    )
+
+    old_link = _mirror(
+        session, host, "adelaide", local, identity_mode="guest", guest_name="EOI applicant"
+    )
+    (old,) = authz_client.get(base + "?status=matched").json()["items"]
+    assert old["display_name"] is None and old["guest_name"] == "EOI applicant"
+    assert not candidates(session, "melbourne", submission_id=old_link.id)
+    assert (
+        authz_client.put(
+            f"{base}/{old_link.id}/match", json={"sevadar_id": None, "revision": old["revision"]}
+        ).status_code
+        == 200
+    )
+
+    # A real home centre, if it becomes available, is distinct from the storage centre.
+    adl = make_centre(session, "ADL", "Adelaide")
+    hobart = make_centre(session, "HBA", "Hobart")
+    darwin = make_centre(session, "DRW", "Darwin")
+    adl_person = _person(session, adl)
+    for slug, home in [("adelaide", adl), ("tasmania", hobart), ("darwin", darwin)]:
+        assert matching_home_centre_ids(session, slug, host.id) == {home.id}
+    assert [
+        p["sevadar_id"] for p in authz_client.get(f"{base}/{guest.id}/people?search=1234").json()
+    ] == [adl_person.id]
+    # A new local record means verified Adelaide needs (re)sync for true matching.
+    assert valid["adelaide"].id not in {c.submission_id for c in candidates(session, "melbourne")}
+
+
+def test_future_hosted_source_does_not_infer_sydney_home_but_regional_keeps_its_explicit_policy(
+    session, monkeypatch
+):
+    monkeypatch.setattr(
+        settings, "TOUR_EOI_LOCATION_CENTRES", "sydney:SYD,sydney-regional:SYD,future-centre:SYD"
+    )
+    monkeypatch.setattr(settings, "TOUR_EOI_INCLUDE_GUESTS", True)
+    host = make_centre(session, "SYD", "Sydney")
+    berry = make_centre(session, "BER", "Berry")
+    assert matching_home_centre_ids(session, "sydney-regional", host.id) == {host.id, berry.id}
+    assert not matching_home_centre_ids(session, "future-centre", host.id)
+    a = _mirror(session, host, "sydney-regional", identity_mode="guest", guest_name="A")
+    b = _mirror(session, host, "future-centre", identity_mode="guest", guest_name="B")
+    assert {c.submission_id: c.source_centre_name for c in candidates(session, "sydney")} == {
+        a.id: "Sydney Regional",
+        b.id: "Future Centre",
+    }

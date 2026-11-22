@@ -61,19 +61,19 @@ it("sends all placement operations to the selected host/event and preserves revi
   const fields = { target_id: "t", kind: "primary" as const, notes: "" };
   await result.current.mutateAsync({
     action: "create",
-    body: { ...fields, sevadar_id: "a" },
+    body: { ...fields, submission_id: "sa" },
   });
   expect(http.post).toHaveBeenLastCalledWith(base, {
     ...fields,
-    sevadar_id: "a",
+    submission_id: "sa",
   });
   await result.current.mutateAsync({
     action: "bulk",
-    body: { ...fields, sevadar_ids: ["b", "c"] },
+    body: { ...fields, submission_ids: ["sb", "sc"] },
   });
   expect(http.post).toHaveBeenLastCalledWith(base + "/bulk", {
     ...fields,
-    sevadar_ids: ["b", "c"],
+    submission_ids: ["sb", "sc"],
   });
   await result.current.mutateAsync({
     action: "update",

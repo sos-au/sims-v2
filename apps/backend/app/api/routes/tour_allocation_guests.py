@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, or_, update
+from sqlalchemy import and_, func, or_, update
 from sqlalchemy import select as sa_select
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, col
@@ -19,12 +19,14 @@ from app.models.centre import Centre
 from app.models.sangat import Sangat, SangatStatus
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.tour_eoi import TourEoiMatchStatus, TourEoiSubmission
-from app.services import audit_service, tour_eoi_sync
+from app.services import audit_service, tour_allocation, tour_eoi_sync
 from app.services.tour_allocation_candidates import (
     Destination,
+    active_submission_home_ids,
     current_source_filter,
     destination_filter,
     matching_home_centre_ids,
+    source_label,
 )
 
 router = APIRouter(
@@ -83,7 +85,17 @@ def _guest_query(destination: Destination):
         sa_select(sub, col(Centre.name), col(Sangat.first_name), col(Sangat.last_name))
         .join(Centre, col(Centre.id) == col(sub.centre_id))
         .outerjoin(Sevadar, col(Sevadar.id) == col(sub.sevadar_id))
-        .outerjoin(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+        # Retain an old link for explicit undo, but do not expose a profile
+        # name outside the source's current matching scope.
+        .outerjoin(
+            Sangat,
+            and_(
+                col(Sangat.id) == col(Sevadar.sangat_id),
+                col(Sevadar.status) == SevadarStatus.ACTIVE,
+                col(Sangat.status) == SangatStatus.ACTIVE,
+                col(Sangat.centre_id).in_(active_submission_home_ids()),
+            ),
+        )
         .where(
             sub.identity_mode == "guest",
             col(sub.access_active).is_(True),
@@ -100,7 +112,7 @@ def _guest_read(result) -> ReviewedGuest:
         id=row.id,
         guest_name=row.guest_name,
         source_location=row.location_slug,
-        source_centre_name=centre,
+        source_centre_name=source_label(row.location_slug, centre),
         sevadar_id=row.sevadar_id,
         display_name=" ".join(part for part in (first, last) if part) or None,
         revision=_revision(row),
@@ -246,6 +258,10 @@ def review_guest(
                     409, "This sevadar is already linked to another EOI in this tour."
                 )
         if before != after:
+            # A review changes identity on the same EOI, not its place in the plan.
+            # Reserve/update any draft pins transactionally or reject a collision;
+            # never leave a second slot or silently assign it to a different person.
+            tour_allocation.pin_submission(db, row, after)
             changed = db.execute(
                 update(TourEoiSubmission)
                 .where(

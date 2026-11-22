@@ -20,7 +20,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import String, func, literal_column, or_, type_coerce
+from sqlalchemy import String, false, func, literal_column, or_, type_coerce
 from sqlalchemy import select as sa_select
 from sqlmodel import Session, col, select
 
@@ -63,6 +63,7 @@ from app.models.tour_eoi import (
 )
 from app.services import tour_eoi_sync
 from app.services.auth import EffectiveAccess
+from app.services.tour_allocation_candidates import source_uses_host
 from app.services.tour_eoi_schedule import next_due_at
 
 router = APIRouter(prefix="/tour-eoi", tags=["tour-eoi"])
@@ -570,6 +571,11 @@ def _ordered_answers(
 
 def _eligible_filters(centre_id: str) -> list[Any]:
     """An active sevadar of the EOI centre: active person and active sevadar."""
+    if source_uses_host(settings.tour_eoi_location_centres[0][0]):
+        # The selected interstate form is stored here; host people are not its
+        # invited population. In particular a same-numbered host sevadar must
+        # never appear to have submitted a visitor's EOI in coverage reports.
+        return [false()]
     return [
         Sangat.centre_id == centre_id,
         Sangat.status == SangatStatus.ACTIVE,

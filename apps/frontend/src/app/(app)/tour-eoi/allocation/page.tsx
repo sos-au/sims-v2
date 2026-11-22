@@ -39,8 +39,9 @@ export default function TourAllocationPage() {
           </Link>
           <h1 className="title">Tour seva allocation</h1>
           <p className="subtitle">
-            Draft placements for sevadars who submitted an EOI. These plans do
-            not change their ongoing seva assignments.
+            Draft placements directly from submitted EOIs. A SIMS match adds
+            local history but is not required. These plans do not change ongoing
+            seva assignments.
           </p>
         </div>
       </div>
@@ -105,7 +106,7 @@ function HostWorkspace({ host }: { host: TourHost }) {
         )}
         {!data.guest_feed_enabled && (
           <p role="note">
-            Guest sync is off. New guest EOIs will not appear for
+            Guest sync is off. New guest EOIs will not appear for allocation or
             reconciliation.
           </p>
         )}

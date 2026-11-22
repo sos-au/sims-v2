@@ -19086,7 +19086,7 @@
             "title": "Notes",
             "type": "string"
           },
-          "sevadar_ids": {
+          "submission_ids": {
             "items": {
               "maxLength": 36,
               "minLength": 1,
@@ -19094,7 +19094,7 @@
             },
             "maxItems": 100,
             "minItems": 1,
-            "title": "Sevadar Ids",
+            "title": "Submission Ids",
             "type": "array"
           },
           "target_id": {
@@ -19107,7 +19107,7 @@
         "required": [
           "target_id",
           "kind",
-          "sevadar_ids"
+          "submission_ids"
         ],
         "title": "TourAllocationBulkCreate",
         "type": "object"
@@ -19115,9 +19115,15 @@
       "TourAllocationCandidate": {
         "properties": {
           "attendance_12m": {
-            "default": 0,
-            "title": "Attendance 12M",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance 12M"
           },
           "availability": {
             "title": "Availability",
@@ -19135,7 +19141,22 @@
             "type": "array"
           },
           "external_reference_id": {
-            "title": "External Reference Id",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Reference Id"
+          },
+          "identity_mode": {
+            "enum": [
+              "verified",
+              "guest"
+            ],
+            "title": "Identity Mode",
             "type": "string"
           },
           "last_tour_seva": {
@@ -19149,8 +19170,15 @@
             ]
           },
           "sevadar_id": {
-            "title": "Sevadar Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Id"
           },
           "source_centre_id": {
             "title": "Source Centre Id",
@@ -19181,6 +19209,7 @@
         },
         "required": [
           "sevadar_id",
+          "identity_mode",
           "submission_id",
           "display_name",
           "source_centre_id",
@@ -19209,10 +19238,10 @@
             "title": "Notes",
             "type": "string"
           },
-          "sevadar_id": {
+          "submission_id": {
             "maxLength": 36,
             "minLength": 1,
-            "title": "Sevadar Id",
+            "title": "Submission Id",
             "type": "string"
           },
           "target_id": {
@@ -19225,7 +19254,7 @@
         "required": [
           "target_id",
           "kind",
-          "sevadar_id"
+          "submission_id"
         ],
         "title": "TourAllocationCreate",
         "type": "object"
@@ -19255,6 +19284,17 @@
       },
       "TourAllocationRead": {
         "properties": {
+          "attendance_12m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance 12M"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -19262,6 +19302,13 @@
           "eligible": {
             "title": "Eligible",
             "type": "boolean"
+          },
+          "existing_seva": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiExistingSevaRead"
+            },
+            "title": "Existing Seva",
+            "type": "array"
           },
           "id": {
             "title": "Id",
@@ -19275,16 +19322,37 @@
             "title": "Kind",
             "type": "string"
           },
+          "last_tour_seva": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourEoiLastTourSevaRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "notes": {
             "title": "Notes",
             "type": "string"
           },
           "sevadar_id": {
-            "title": "Sevadar Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sevadar Id"
           },
           "source_centre_name": {
             "title": "Source Centre Name",
+            "type": "string"
+          },
+          "submission_id": {
+            "title": "Submission Id",
             "type": "string"
           },
           "target_id": {
@@ -19302,6 +19370,7 @@
         },
         "required": [
           "id",
+          "submission_id",
           "sevadar_id",
           "display_name",
           "source_centre_name",

@@ -56,27 +56,27 @@ export function AllocationRoster({
   const primary = new Set(
     data.assignments
       .filter((a) => a.kind === "primary")
-      .map((a) => a.sevadar_id),
+      .map((a) => a.submission_id),
   );
   const people = data.candidates.filter(
     (c) =>
       (!centre || c.source_centre_name === centre) &&
-      (!availableOnly || !primary.has(c.sevadar_id)) &&
+      (!availableOnly || !primary.has(c.submission_id)) &&
       nameMatch(c.display_name, c.external_reference_id),
   );
-  const referenceByPerson = new Map(
-    data.candidates.map((c) => [c.sevadar_id, c.external_reference_id]),
+  const referenceByEoi = new Map(
+    data.candidates.map((c) => [c.submission_id, c.external_reference_id]),
   );
   const assigned = data.assignments.filter(
     (a) =>
       (!centre || a.source_centre_name === centre) &&
-      nameMatch(a.display_name, referenceByPerson.get(a.sevadar_id)),
+      nameMatch(a.display_name, referenceByEoi.get(a.submission_id)),
   );
   const page = (n: number, count: number) =>
     Math.min(n, Math.max(0, Math.ceil(count / SIZE) - 1));
   const p = page(peoplePage, people.length),
     ap = page(assignmentPage, assigned.length);
-  const allowedIds = new Set(people.map((c) => c.sevadar_id));
+  const allowedIds = new Set(people.map((c) => c.submission_id));
   const picked = selected.filter((id) => allowedIds.has(id));
   const targetById = new Map(data.targets.map((t) => [t.id, t]));
   const save = async (target_id: string, kind: Kind, notes: string) => {
@@ -91,12 +91,12 @@ export function AllocationRoster({
       else if (picked.length === 1)
         await change.mutateAsync({
           action: "create",
-          body: { ...body, sevadar_id: picked[0] },
+          body: { ...body, submission_id: picked[0] },
         });
       else if (picked.length)
         await change.mutateAsync({
           action: "bulk",
-          body: { ...body, sevadar_ids: picked },
+          body: { ...body, submission_ids: picked },
         });
       else return;
       feedback.success(editing ? "Placement updated" : "Seva allocated");
@@ -166,7 +166,7 @@ export function AllocationRoster({
             <input
               style={inputStyle}
               type="search"
-              placeholder="Name or sevadar ID"
+              placeholder="Name or EOI reference"
               value={term}
               onChange={(e) => {
                 reset();
@@ -174,7 +174,7 @@ export function AllocationRoster({
               }}
             />
           </Field>
-          <Field label="Home centre">
+          <Field label="Source centre">
             <select
               style={inputStyle}
               value={centre}
@@ -193,10 +193,10 @@ export function AllocationRoster({
       </div>
       {!archived && (
         <section className="card card-pad">
-          <h2>Eligible sevadars ({people.length})</h2>
+          <h2>Eligible EOIs ({people.length})</h2>
           <p className={styles.subtle}>
-            Matched to an active SIMS sevadar and available for all or part of
-            the tour.
+            People available for all or part of this tour can be allocated from
+            their EOI, with or without a local SIMS record.
           </p>
           <label>
             <input
@@ -220,7 +220,7 @@ export function AllocationRoster({
               count={picked.length}
               pending={change.isPending}
               placements={data.assignments.filter((a) =>
-                picked.includes(a.sevadar_id),
+                picked.includes(a.submission_id),
               )}
               onSave={save}
               onCancel={() => setSelected([])}
@@ -232,56 +232,72 @@ export function AllocationRoster({
                 <thead>
                   <tr>
                     <th>Select</th>
-                    <th>Sevadar</th>
-                    <th>Home centre</th>
+                    <th>Applicant</th>
+                    <th>Source centre</th>
                     <th>Availability</th>
                     <th>Primary placement</th>
                   </tr>
                 </thead>
                 <tbody>
                   {people.slice(p * SIZE, (p + 1) * SIZE).map((c) => (
-                    <tr key={c.sevadar_id}>
+                    <tr key={c.submission_id}>
                       <td>
                         <input
                           type="checkbox"
                           aria-label={`Select ${c.display_name}`}
-                          checked={picked.includes(c.sevadar_id)}
+                          checked={picked.includes(c.submission_id)}
                           disabled={
                             !data.event_id ||
                             !data.targets.length ||
                             change.isPending ||
                             (picked.length >= LIMIT &&
-                              !picked.includes(c.sevadar_id))
+                              !picked.includes(c.submission_id))
                           }
                           onChange={(e) => {
                             setEditing(null);
                             setSelected(
                               e.target.checked
-                                ? [...picked, c.sevadar_id]
-                                : picked.filter((s) => s !== c.sevadar_id),
+                                ? [...picked, c.submission_id]
+                                : picked.filter((s) => s !== c.submission_id),
                             );
                           }}
                         />
                       </td>
                       <td>
                         <b>{c.display_name}</b>
-                        <div className="muted">{c.external_reference_id}</div>
-                        <details className={styles.subtle}>
-                          <summary>Seva history</summary>
-                          <p>Attendance (last 12 months): {c.attendance_12m}</p>
-                          <p>
-                            Current seva:{" "}
-                            {(c.existing_seva ?? [])
-                              .map((s) => sevaPath(s))
-                              .join("; ") || "None recorded"}
-                          </p>
-                          <p>
-                            Previous tour:{" "}
-                            {c.last_tour_seva
-                              ? lastTourSevaView(c.last_tour_seva).title
-                              : "None recorded"}
-                          </p>
-                        </details>
+                        <div className="muted">
+                          {c.identity_mode === "guest"
+                            ? "Guest EOI"
+                            : "Verified EOI"}
+                          {c.external_reference_id &&
+                            ` · ${c.external_reference_id}`}
+                        </div>
+                        {!c.sevadar_id ? (
+                          <span className={styles.subtle}>
+                            No local SIMS match · attendance and seva history
+                            unavailable
+                          </span>
+                        ) : (
+                          <details className={styles.subtle}>
+                            <summary>Seva history</summary>
+                            <p>
+                              Attendance (last 12 months):{" "}
+                              {c.attendance_12m ?? "Unavailable"}
+                            </p>
+                            <p>
+                              Current seva:{" "}
+                              {(c.existing_seva ?? [])
+                                .map((s) => sevaPath(s))
+                                .join("; ") || "None recorded"}
+                            </p>
+                            <p>
+                              Previous tour:{" "}
+                              {c.last_tour_seva
+                                ? lastTourSevaView(c.last_tour_seva).title
+                                : "None recorded"}
+                            </p>
+                          </details>
+                        )}
                       </td>
                       <td>{c.source_centre_name}</td>
                       <td>
@@ -293,7 +309,9 @@ export function AllocationRoster({
                         )}
                       </td>
                       <td>
-                        {primary.has(c.sevadar_id) ? "Assigned" : "Unassigned"}
+                        {primary.has(c.submission_id)
+                          ? "Assigned"
+                          : "Unassigned"}
                       </td>
                     </tr>
                   ))}
@@ -301,7 +319,7 @@ export function AllocationRoster({
               </table>
             </div>
           ) : (
-            <p>No eligible sevadars match this view.</p>
+            <p>No eligible EOIs match this view.</p>
           )}
           <Pagination
             page={p}
@@ -323,7 +341,8 @@ export function AllocationRoster({
               pending={change.isPending}
               placements={data.assignments.filter(
                 (a) =>
-                  a.sevadar_id === editing.sevadar_id && a.id !== editing.id,
+                  a.submission_id === editing.submission_id &&
+                  a.id !== editing.id,
               )}
               onSave={save}
               onCancel={() => setEditing(null)}
@@ -334,8 +353,8 @@ export function AllocationRoster({
               <table className="tbl">
                 <thead>
                   <tr>
-                    <th>Sevadar</th>
-                    <th>Home centre</th>
+                    <th>Applicant</th>
+                    <th>Source centre</th>
                     <th>Seva area</th>
                     <th>Placement</th>
                     <th>Notes</th>
@@ -468,6 +487,7 @@ function PlacementForm({
       <div className={styles.controls}>
         <Field label="Placement type">
           <select
+            aria-label="Placement type"
             style={inputStyle}
             value={kind}
             onChange={(e) => setKind(e.target.value as Kind)}
@@ -478,6 +498,7 @@ function PlacementForm({
         </Field>
         <Field label="Seva area">
           <select
+            aria-label="Seva area"
             required
             style={inputStyle}
             value={target}
@@ -502,8 +523,8 @@ function PlacementForm({
       </Field>
       {occupied && (
         <p role="status">
-          A selected sevadar already has a {kind} placement. Edit that placement
-          or choose a different type.
+          A selected applicant already has a {kind} placement. Edit that
+          placement or choose a different type.
         </p>
       )}
       <div className={styles.actions}>

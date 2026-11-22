@@ -30,8 +30,8 @@ export function GuestReconciliation({ host }: { host: TourHost }) {
     <section className={`card card-pad ${styles.section}`}>
       <h2>Guest EOI reconciliation</h2>
       <p className="muted">
-        Guest forms do not verify a sevadar ID. Check the person’s identity
-        before linking their EOI to an active SIMS record.
+        A guest can be allocated without a SIMS match. To add local attendance
+        and seva history, verify the person’s identity before linking their EOI.
       </p>
       <Field label="Guest list">
         <select
@@ -120,7 +120,7 @@ export function GuestReconciliation({ host }: { host: TourHost }) {
           open
           destructive
           title="Undo this guest match?"
-          description={`Unlink the EOI for ${review.guest_name || "this guest"} from ${review.display_name}. This does not delete the EOI. Review any existing placements afterwards.`}
+          description={`Unlink the EOI for ${review.guest_name || "this guest"} from ${review.display_name}. Their EOI and draft placements will be kept, without the linked SIMS history.`}
           confirmLabel="Undo guest match"
           onOpenChange={(open) => {
             if (!open) setReview(null);

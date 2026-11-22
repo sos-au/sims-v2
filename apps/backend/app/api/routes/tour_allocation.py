@@ -41,7 +41,8 @@ def get_tour_allocation(
     destination: Destination, db: SessionDep, event_id: str | None = None
 ) -> TourAllocationWorkspace:
     result = plans.workspace(db, destination, event_id)
-    if result.candidates:
+    matched = [p for p in result.candidates if p.sevadar_id is not None]
+    if matched:
         # Same SIMS evidence as the EOI list; batch IDs rather than querying each row.
         # Pool and Attendance Register are administrative groupings, not prior roles.
         paths = {
@@ -53,24 +54,33 @@ def get_tour_allocation(
                 for part in (path.category, path.area, path.sub_area)
             )
         }
-        local_dates = {
-            c: centre_today(db, c) for c in {p.source_centre_id for p in result.candidates}
-        }
+        local_dates = {c: centre_today(db, c) for c in {p.source_centre_id for p in matched}}
         groups: dict[date, list[TourAllocationCandidate]] = defaultdict(list)
-        for person in result.candidates:
+        for person in matched:
             groups[local_dates[person.source_centre_id]].append(person)
         for today, people in groups.items():
             start, _ = eoi._attendance_window("12m", None, None, today)
             for i in range(0, len(people), 500):
                 batch = people[i : i + 500]
-                ids = {person.sevadar_id for person in batch}
+                ids = {person.sevadar_id for person in batch if person.sevadar_id is not None}
                 attendance = eoi._attendance_by_sevadar(db, ids, "all", (start, today))
                 seva = eoi._existing_seva_by_sevadar(db, ids, paths, today, started_only=True)
                 prior = eoi._last_tour_seva_by_sevadar(db, ids, paths, planning_as_of=today)
                 for person in batch:
+                    if person.sevadar_id is None:
+                        continue
                     person.attendance_12m = attendance.get(person.sevadar_id, 0)
                     person.existing_seva = seva.get(person.sevadar_id, [])
                     person.last_tour_seva = prior.get(person.sevadar_id)
+        by_submission = {p.submission_id: p for p in matched}
+        for draft in result.assignments:
+            p = by_submission.get(draft.submission_id)
+            if p and draft.eligible and draft.sevadar_id == p.sevadar_id:
+                draft.attendance_12m, draft.existing_seva, draft.last_tour_seva = (
+                    p.attendance_12m,
+                    p.existing_seva,
+                    p.last_tour_seva,
+                )
     return result
 
 
@@ -87,7 +97,7 @@ def create_tour_allocation(
             db,
             destination,
             event,
-            [body.sevadar_id],
+            [body.submission_id],
             body.target_id,
             body.kind,
             body.notes,
@@ -105,7 +115,14 @@ def bulk_create_tour_allocations(
 ) -> None:
     with plans.mutation(db, destination, event_id) as event:
         plans.add(
-            db, destination, event, body.sevadar_ids, body.target_id, body.kind, body.notes, user.id
+            db,
+            destination,
+            event,
+            body.submission_ids,
+            body.target_id,
+            body.kind,
+            body.notes,
+            user.id,
         )
 
 

@@ -9894,18 +9894,15 @@ export interface components {
              * @default
              */
             notes: string;
-            /** Sevadar Ids */
-            sevadar_ids: string[];
+            /** Submission Ids */
+            submission_ids: string[];
             /** Target Id */
             target_id: string;
         };
         /** TourAllocationCandidate */
         TourAllocationCandidate: {
-            /**
-             * Attendance 12M
-             * @default 0
-             */
-            attendance_12m: number;
+            /** Attendance 12M */
+            attendance_12m?: number | null;
             /** Availability */
             availability: string;
             /** Display Name */
@@ -9913,10 +9910,15 @@ export interface components {
             /** Existing Seva */
             existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][];
             /** External Reference Id */
-            external_reference_id: string;
+            external_reference_id: string | null;
+            /**
+             * Identity Mode
+             * @enum {string}
+             */
+            identity_mode: "verified" | "guest";
             last_tour_seva?: components["schemas"]["TourEoiLastTourSevaRead"] | null;
             /** Sevadar Id */
-            sevadar_id: string;
+            sevadar_id: string | null;
             /** Source Centre Id */
             source_centre_id: string;
             /** Source Centre Name */
@@ -9938,8 +9940,8 @@ export interface components {
              * @default
              */
             notes: string;
-            /** Sevadar Id */
-            sevadar_id: string;
+            /** Submission Id */
+            submission_id: string;
             /** Target Id */
             target_id: string;
         };
@@ -9954,10 +9956,14 @@ export interface components {
         };
         /** TourAllocationRead */
         TourAllocationRead: {
+            /** Attendance 12M */
+            attendance_12m?: number | null;
             /** Display Name */
             display_name: string;
             /** Eligible */
             eligible: boolean;
+            /** Existing Seva */
+            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][];
             /** Id */
             id: string;
             /**
@@ -9965,12 +9971,15 @@ export interface components {
              * @enum {string}
              */
             kind: "primary" | "secondary";
+            last_tour_seva?: components["schemas"]["TourEoiLastTourSevaRead"] | null;
             /** Notes */
             notes: string;
             /** Sevadar Id */
-            sevadar_id: string;
+            sevadar_id: string | null;
             /** Source Centre Name */
             source_centre_name: string;
+            /** Submission Id */
+            submission_id: string;
             /** Target Id */
             target_id: string;
             /** Target Label */

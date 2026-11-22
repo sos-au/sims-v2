@@ -46,6 +46,7 @@ function board(host = "melbourne"): TourAllocationWorkspace {
     ],
     candidates: ["a", "b"].map((key, i) => ({
       sevadar_id: key,
+      identity_mode: "verified",
       submission_id: "s" + key,
       source_centre_name:
         host === "perth" ? "Perth" : i ? "Adelaide" : "Darwin",
@@ -127,10 +128,109 @@ describe("Tour EOI allocation", () => {
           target_id: "t",
           kind: "primary",
           notes: "",
-          sevadar_ids: ["a", "b"],
+          submission_ids: ["sa", "sb"],
         },
       }),
     );
+  });
+  it("allocates unlinked guest and interstate EOIs independently without inventing SIMS history", async () => {
+    const data = board();
+    data.candidates = [
+      {
+        ...data.candidates[0],
+        identity_mode: "guest",
+        display_name: "Guest A",
+        sevadar_id: null,
+        external_reference_id: "",
+        attendance_12m: null,
+      },
+      {
+        ...data.candidates[1],
+        identity_mode: "verified",
+        display_name: "B.K.",
+        sevadar_id: null,
+        external_reference_id: "34",
+        attendance_12m: null,
+      },
+    ];
+    mock.board.mockReturnValue({ data });
+    render(<TourAllocationPage />);
+    expect(screen.getAllByText(/No local SIMS match/)).toHaveLength(2);
+    expect(screen.queryByText(/Attendance \(last 12 months\): 0/)).toBeNull();
+    expect(screen.queryByText("Seva history")).toBeNull();
+    expect(screen.getByText("Guest EOI")).toBeVisible();
+    expect(screen.getByText("Verified EOI · 34")).toBeVisible();
+    fireEvent.click(screen.getByLabelText("Select Guest A"));
+    expect(screen.getByLabelText("Select B.K.")).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText("Seva area"), {
+      target: { value: "t" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
+    await waitFor(() =>
+      expect(mock.change).toHaveBeenCalledWith({
+        action: "create",
+        body: {
+          target_id: "t",
+          kind: "primary",
+          notes: "",
+          submission_id: "sa",
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Select Guest A")).not.toBeChecked(),
+    );
+    fireEvent.click(screen.getByLabelText("Select Guest A"));
+    fireEvent.click(screen.getByLabelText("Select B.K."));
+    fireEvent.change(screen.getByLabelText("Seva area"), {
+      target: { value: "t" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
+    await waitFor(() =>
+      expect(mock.change).toHaveBeenLastCalledWith({
+        action: "bulk",
+        body: {
+          target_id: "t",
+          kind: "primary",
+          notes: "",
+          submission_ids: ["sa", "sb"],
+        },
+      }),
+    );
+    expect(mock.confirm).not.toHaveBeenCalled();
+  });
+  it("an unlinked primary placement belongs to only that EOI", () => {
+    const data = board();
+    data.candidates = data.candidates.map((c) => ({
+      ...c,
+      sevadar_id: null,
+      attendance_12m: null,
+    }));
+    data.assignments = [
+      {
+        id: "p",
+        submission_id: "sa",
+        display_name: "Person a",
+        sevadar_id: null,
+        source_centre_name: "Darwin",
+        target_id: "t",
+        target_label: "Parking",
+        eligible: true,
+        notes: "",
+        kind: "primary",
+        version: 1,
+      },
+    ];
+    mock.board.mockReturnValue({ data });
+    render(<TourAllocationPage />);
+    fireEvent.click(screen.getByLabelText("Without a primary placement"));
+    expect(screen.queryByLabelText("Select Person a")).toBeNull();
+    expect(screen.getByLabelText("Select Person b")).toBeVisible();
+    fireEvent.click(screen.getByLabelText("Select Person b"));
+    fireEvent.change(screen.getByLabelText("Seva area"), {
+      target: { value: "t" },
+    });
+    expect(screen.getByRole("button", { name: "Assign seva" })).toBeEnabled();
   });
   it("saves an edit using the originally reviewed revision, not the latest list revision", async () => {
     const data = board();
@@ -138,6 +238,7 @@ describe("Tour EOI allocation", () => {
       {
         id: "assignment",
         display_name: "Person a",
+        submission_id: "sa",
         sevadar_id: "a",
         source_centre_name: "Darwin",
         target_id: "t",
@@ -174,6 +275,7 @@ describe("Tour EOI allocation", () => {
       {
         id: "assignment",
         display_name: "Person a",
+        submission_id: "sa",
         sevadar_id: "a",
         source_centre_name: "Darwin",
         target_id: "t",
