@@ -18,6 +18,8 @@ import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { centreScopeEnabled, centreScopeParams } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { mayAllocateTour } from "@/lib/tour-allocation";
 
 export type {
   AllocationReportResponse,
@@ -51,6 +53,20 @@ function filterParams(p: AllocationFilters) {
 }
 
 export function useAllocationReport(p: AllocationFilters, enabled = true) {
+  const { user } = useCurrentUser();
+  // Responses are permission-dependent, even with identical event filters.
+  // Never reuse a planner's counts or a previous reader's centre scope.
+  const view = user && {
+    userId: user.id,
+    tourPlanner: mayAllocateTour(user),
+    readScope: user.national_permissions.includes("reports.allocation.read")
+      ? "national"
+      : Object.keys(user.permissions_by_centre)
+          .filter((id) =>
+            user.permissions_by_centre[id].includes("reports.allocation.read"),
+          )
+          .sort(),
+  };
   return useQuery({
     queryKey: queryKeys.allocation.report(
       p.centreId,
@@ -59,13 +75,17 @@ export function useAllocationReport(p: AllocationFilters, enabled = true) {
       p.areaId ?? "",
       p.subAreaId ?? "",
       p.limit ?? 1000,
+      view,
     ),
-    enabled: enabled && centreScopeEnabled(p.centreId, p.allCentres ?? false),
+    enabled:
+      !!user &&
+      enabled &&
+      centreScopeEnabled(p.centreId, p.allCentres ?? false),
     staleTime: CACHE_POLICY.operational,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const { data } = await api.get<AllocationReportResponse>(
         "/api/v1/reports/allocation",
-        { params: filterParams(p) },
+        { params: filterParams(p), signal },
       );
       return data;
     },
@@ -144,6 +164,7 @@ export function useCreateSevaDemand(centreId: string | null) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.allocation.demand(centreId) });
       qc.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
+      qc.invalidateQueries({ queryKey: queryKeys.tourEoi.startedAllocations });
     },
   });
 }
@@ -167,6 +188,7 @@ export function useUpdateSevaDemand(centreId: string | null) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.allocation.demand(centreId) });
       qc.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
+      qc.invalidateQueries({ queryKey: queryKeys.tourEoi.startedAllocations });
     },
   });
 }
@@ -180,6 +202,7 @@ export function useSoftDeleteSevaDemand(centreId: string | null) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.allocation.demand(centreId) });
       qc.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
+      qc.invalidateQueries({ queryKey: queryKeys.tourEoi.startedAllocations });
     },
   });
 }

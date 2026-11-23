@@ -8,12 +8,11 @@ import re
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from datetime import date
-from typing import cast
+from datetime import date, datetime
 
 from fastapi import HTTPException
+from sqlalchemy import func, update
 from sqlalchemy import select as sa_select
-from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Session, col, select
 
@@ -26,11 +25,12 @@ from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar
 from app.models.tour_allocation import (
-    Kind,
     TourAllocation,
     TourAllocationCandidate,
     TourAllocationEvent,
     TourAllocationRead,
+    TourAllocationSetup,
+    TourAllocationStarted,
     TourAllocationTarget,
     TourAllocationWorkspace,
 )
@@ -128,7 +128,9 @@ def _known_person(plan: TourAllocation, row: TourEoiSubmission | None) -> str | 
 
 def _event_drafts(db: Session, event_id: str):
     return db.execute(
-        sa_select(TourAllocation, TourEoiSubmission)
+        sa_select(TourAllocation, TourEoiSubmission, col(SevaDemand.seva_area_id))
+        .select_from(TourAllocation)
+        .join(SevaDemand, col(SevaDemand.id) == col(TourAllocation.target_id))
         .outerjoin(
             TourEoiSubmission, col(TourEoiSubmission.id) == col(TourAllocation.submission_id)
         )
@@ -169,15 +171,14 @@ def _check_slot(
     all_drafts,
     submission_id: str,
     person_id: str | None,
-    kind: str,
-    target_id: str,
+    area_id: str,
     *,
     verified_reference: str | None,
     exclude: str | None = None,
 ) -> None:
     person_hash = identity_digest_v1(person_id) if person_id else None
-    for draft, row in all_drafts:
-        if draft.id == exclude or (draft.kind != kind and draft.target_id != target_id):
+    for draft, row, assigned_area in all_drafts:
+        if draft.id == exclude or assigned_area != area_id:
             continue
         if (
             draft.submission_id == submission_id
@@ -190,7 +191,7 @@ def _check_slot(
         ):
             raise HTTPException(
                 409,
-                "This EOI or its linked sevadar already has a conflicting assignment.",
+                "This EOI or its linked sevadar already has a placement in this area.",
             )
 
 
@@ -243,6 +244,7 @@ def pin_submission(db: Session, submission: TourEoiSubmission, sevadar_id: str |
         )
     for event_id in sorted({p.event_id for p in plans}):
         event_plans = _event_drafts(db, event_id)
+        assigned_areas = {plan.id: area for plan, _, area in event_plans}
         for p in plans:
             if p.event_id != event_id:
                 continue
@@ -262,8 +264,7 @@ def pin_submission(db: Session, submission: TourEoiSubmission, sevadar_id: str |
                     event_plans,
                     p.submission_id,
                     sevadar_id,
-                    p.kind,
-                    p.target_id,
+                    assigned_areas[p.id],
                     verified_reference=p.verified_reference_hash,
                     exclude=p.id,
                 )
@@ -274,9 +275,8 @@ def pin_submission(db: Session, submission: TourEoiSubmission, sevadar_id: str |
             db.add(p)
 
 
-def workspace(
-    db: Session, destination: Destination, event_id: str | None
-) -> TourAllocationWorkspace:
+def setup(db: Session, destination: Destination) -> TourAllocationSetup:
+    """Discover host events without querying the applicant pool or loading any drafts."""
     events = _events(db, destination)
     today = centre_today(db, events[0].centre_id) if events else None
     archived = {e.id for e in events if today and _archived(e, today)}
@@ -290,14 +290,7 @@ def workspace(
         )
         events = [e for e in events if e.id not in archived or e.id in with_history]
     live = [e for e in events if e.id not in archived]
-    if event_id is not None:
-        _event(events, event_id)
-    elif len(live) == 1:
-        event_id = live[0].id
-    people = [
-        TourAllocationCandidate.model_validate(person) for person in candidates(db, destination)
-    ]
-    result = TourAllocationWorkspace(
+    return TourAllocationSetup(
         configured_sources=[
             s for s, _ in settings.tour_eoi_location_centres if source_destination(s) == destination
         ],
@@ -305,13 +298,88 @@ def workspace(
         events=[
             TourAllocationEvent(id=e.id, name=e.name, archived=e.id in archived) for e in events
         ],
+        event_id=live[0].id if len(live) == 1 else None,
+    )
+
+
+def started(db: Session) -> list[TourAllocationStarted]:
+    """Active tour plans with recorded work, ordered by the last surviving edit."""
+    hosts: tuple[Destination, ...] = ("melbourne", "sydney", "perth")
+    live: list[tuple[Destination, Event]] = []
+    for host in hosts:
+        events = _events(db, host)
+        if events:
+            today = centre_today(db, events[0].centre_id)
+            live.extend((host, event) for event in events if not _archived(event, today))
+    ids = {event.id for _, event in live}
+    if not ids:
+        return []
+
+    # Aggregate independently: joining raw demands and placements by event
+    # would produce M×N rows, leaking incorrect counts into the catalogue.
+    demand = {
+        key: (count, changed)
+        for key, count, changed in db.exec(
+            select(SevaDemand.event_id, func.count(), func.max(SevaDemand.updated_at))
+            .where(col(SevaDemand.event_id).in_(ids), col(SevaDemand.deleted_at).is_(None))
+            .group_by(SevaDemand.event_id)
+        )
+    }
+    placements = {
+        key: (count, changed)
+        for key, count, changed in db.exec(
+            select(TourAllocation.event_id, func.count(), func.max(TourAllocation.updated_at))
+            .where(col(TourAllocation.event_id).in_(ids))
+            .group_by(TourAllocation.event_id)
+        )
+    }
+    entries: list[tuple[datetime, TourAllocationStarted]] = []
+    for host, event in live:
+        area_count, area_edit = demand.get(event.id, (0, None))
+        placement_count, plan_edit = placements.get(event.id, (0, None))
+        last_work = max((d for d in (area_edit, plan_edit) if d is not None), default=None)
+        if last_work is not None:
+            entries.append(
+                (
+                    last_work,
+                    TourAllocationStarted(
+                        host=host,
+                        event_id=event.id,
+                        event_name=event.name,
+                        placement_count=placement_count,
+                        area_count=area_count,
+                    ),
+                )
+            )
+    entries.sort(
+        key=lambda e: (-e[0].timestamp(), e[1].host, e[1].event_name.casefold(), e[1].event_id)
+    )
+    return [entry for _, entry in entries]
+
+
+def workspace(
+    db: Session, destination: Destination, event_id: str | None
+) -> TourAllocationWorkspace:
+    metadata = setup(db, destination)
+    selected = event_id if event_id is not None else metadata.event_id
+    if selected is not None and selected not in {e.id for e in metadata.events}:
+        raise HTTPException(404, "Active Master Tour event not found for this destination.")
+    event_id = selected
+    result = TourAllocationWorkspace(
+        **metadata.model_dump(exclude={"event_id"}),
         event_id=event_id,
-        candidates=[] if event_id in archived else people,
+        candidates=[],
         targets=[],
         assignments=[],
     )
     if event_id is None:
         return result
+    archived = {e.id for e in metadata.events if e.archived}
+    people = [
+        TourAllocationCandidate.model_validate(person) for person in candidates(db, destination)
+    ]
+    if event_id not in archived:
+        result.candidates = people
     planned = db.execute(
         sa_select(
             TourAllocation,
@@ -352,22 +420,23 @@ def workspace(
             )
     result.targets.sort(key=lambda t: (t.label.casefold(), t.id))
     pool = {p.submission_id: p for p in people}
-    known_kinds: Counter[tuple[str, str]] = Counter()
-    known_targets: Counter[tuple[str, str]] = Counter()
+    # An area may gain a new capacity target after the old one is retired.
+    # Compare the leaf itself, so a draft cannot reserve the same seva twice.
+    areas = {d.id: d.seva_area_id for d in demand}
+    known_areas: Counter[tuple[str, str]] = Counter()
     for plan, sub, *_ in planned:
         known = _known_person(plan, sub)
         person_key = plan.observed_person_hash or (identity_digest_v1(known) if known else None)
-        for key in (person_key, plan.verified_reference_hash):
+        for key in (person_key, plan.verified_reference_hash, f"eoi:{plan.submission_id}"):
             if key:
-                known_kinds[key, plan.kind] += 1
-                known_targets[key, plan.target_id] += 1
+                known_areas[key, areas[plan.target_id]] += 1
     for plan, sub, centre_name, first, last, home_id in planned:
         person = pool.get(plan.submission_id) if _same_applicant(plan, sub) else None
         known = _known_person(plan, sub)
         person_key = plan.observed_person_hash or (identity_digest_v1(known) if known else None)
         collision = any(
-            known_kinds[key, plan.kind] > 1 or known_targets[key, plan.target_id] > 1
-            for key in (person_key, plan.verified_reference_hash)
+            known_areas[key, areas[plan.target_id]] > 1
+            for key in (person_key, plan.verified_reference_hash, f"eoi:{plan.submission_id}")
             if key
         )
         # Preserve a useful history without displaying current identity details
@@ -381,6 +450,8 @@ def workspace(
                 submission_id=plan.submission_id,
                 sevadar_id=known,
                 display_name=person.display_name if person else fallback,
+                source_location_slug=plan.source_location_slug
+                or (person.source_location_slug if person else None),
                 source_centre_name=person.source_centre_name
                 if person
                 else (
@@ -391,7 +462,6 @@ def workspace(
                 eligible=bool(person and not collision),
                 target_id=plan.target_id,
                 target_label=labels[plan.target_id],
-                kind=cast(Kind, plan.kind),
                 notes=plan.notes,
                 version=plan.version,
             )
@@ -437,7 +507,7 @@ def mutation(db: Session, destination: Destination, event_id: str) -> Iterator[E
 
 def _capacity(
     db: Session, event: Event, target_id: str, *, needed: int, exclude: str | None = None
-) -> None:
+) -> str:
     target = db.exec(
         select(SevaDemand)
         .where(
@@ -458,6 +528,7 @@ def _capacity(
     filled = len(db.exec(stmt.with_for_update()).all())
     if filled + needed > target.required_count:
         raise HTTPException(409, "Not enough capacity remaining in this area.")
+    return target.seva_area_id
 
 
 def add(
@@ -466,13 +537,12 @@ def add(
     event: Event,
     ids: list[str],
     target_id: str,
-    kind: Kind,
     notes: str,
     actor_id: str,
 ) -> None:
     if len(set(ids)) != len(ids):
         raise HTTPException(422, "Select each EOI only once.")
-    _capacity(db, event, target_id, needed=len(ids))
+    area_id = _capacity(db, event, target_id, needed=len(ids))
     sources = _source_rows(db, ids)
     pool = {
         p.submission_id: p
@@ -486,16 +556,16 @@ def add(
         source = sources.get(identifier)
         if not person or not source or not _current_source(source, person, destination):
             raise HTTPException(409, "A selected EOI is not eligible for this destination.")
-        if any(p.submission_id == identifier and not _same_applicant(p, source) for p, _ in drafts):
+        if any(
+            p.submission_id == identifier and not _same_applicant(p, source) for p, _, _ in drafts
+        ):
             raise HTTPException(
                 409, "The identity of a planned EOI changed. Review the existing plan."
             )
         reference = verified_reference_v1(
             source.location_slug, source.identity_mode, source.external_reference_id
         )
-        _check_slot(
-            drafts, identifier, person.sevadar_id, kind, target_id, verified_reference=reference
-        )
+        _check_slot(drafts, identifier, person.sevadar_id, area_id, verified_reference=reference)
         if reference:
             if reference in seen_references:
                 raise HTTPException(
@@ -509,7 +579,6 @@ def add(
         plan = TourAllocation(
             event_id=event.id,
             target_id=target_id,
-            kind=kind,
             notes=notes,
             sevadar_id=person.sevadar_id,
             person_pinned=person.sevadar_id is not None,
@@ -555,7 +624,6 @@ def revise(
     plan_id: str,
     version: int,
     target_id: str,
-    kind: Kind,
     notes: str,
     actor_id: str,
 ) -> None:
@@ -570,18 +638,17 @@ def revise(
     ):
         raise HTTPException(409, "This assignment's original EOI is no longer eligible.")
     person = people[0]
+    area_id = _capacity(db, event, target_id, needed=1, exclude=plan.id)
     _check_slot(
         _event_drafts(db, event.id),
         plan.submission_id,
         person.sevadar_id,
-        kind,
-        target_id,
+        area_id,
         verified_reference=plan.verified_reference_hash,
         exclude=plan.id,
     )
-    _capacity(db, event, target_id, needed=1, exclude=plan.id)
     previous = plan.target_id
-    plan.target_id, plan.kind, plan.notes = target_id, kind, notes
+    plan.target_id, plan.notes = target_id, notes
     plan.sevadar_id, plan.person_pinned = person.sevadar_id, person.sevadar_id is not None
     plan.updated_by, plan.updated_at, plan.version = actor_id, utc_now(), version + 1
     db.add(plan)

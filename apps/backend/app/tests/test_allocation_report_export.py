@@ -187,7 +187,7 @@ def test_export_total_matches_summary(authz_client, session: Session) -> None:
     rows = list(csv.reader(io.StringIO(export.content.decode("utf-8"))))
     total = next(r for r in rows if len(r) > 1 and r[1] == "Total")
     # Columns: Event, Centre, Category, Area, Sub-area, Required,
-    # Allocated, Variance, Status
+    # Allocated, Variance, Status, Allocation source
     assert int(total[5]) == report["summary"]["required_count"]
     assert int(total[6]) == report["summary"]["allocated"]
     assert int(total[7]) == report["summary"]["variance"]
@@ -203,7 +203,9 @@ def test_export_total_matches_summary(authz_client, session: Session) -> None:
         "Allocated",
         "Variance",
         "Status",
+        "Allocation source",
     ]
+    assert total[9] == ""
 
 
 def test_export_success_audit_correlates_checksum(authz_client, session: Session) -> None:

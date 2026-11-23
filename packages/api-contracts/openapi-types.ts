@@ -3661,6 +3661,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/allocation/started": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Started Tour Allocations */
+        get: operations["get_started_tour_allocations_api_v1_tour_eoi_allocation_started_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/allocation/{destination}": {
         parameters: {
             query?: never;
@@ -3721,6 +3738,23 @@ export interface paths {
         };
         /** Search Guest People */
         get: operations["search_guest_people_api_v1_tour_eoi_allocation__destination__guests__guest_id__people_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tour Allocation Setup */
+        get: operations["get_tour_allocation_setup_api_v1_tour_eoi_allocation__destination__setup_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4344,6 +4378,12 @@ export interface components {
         AllocationReportRow: {
             /** Allocated */
             allocated: number;
+            /**
+             * Allocation Source
+             * @default operational_seva
+             * @enum {string}
+             */
+            allocation_source: "operational_seva" | "tour_planner";
             /** Area Id */
             area_id?: string | null;
             /** Area Name */
@@ -4354,6 +4394,8 @@ export interface components {
             category_name?: string | null;
             /** Centre Id */
             centre_id: string;
+            /** Demand Id */
+            demand_id?: string | null;
             /** Event Id */
             event_id: string;
             /** Event Name */
@@ -9885,11 +9927,6 @@ export interface components {
         /** TourAllocationBulkCreate */
         TourAllocationBulkCreate: {
             /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "primary" | "secondary";
-            /**
              * Notes
              * @default
              */
@@ -9917,12 +9954,16 @@ export interface components {
              */
             identity_mode: "verified" | "guest";
             last_tour_seva?: components["schemas"]["TourEoiLastTourSevaRead"] | null;
+            /** Photo Url */
+            photo_url?: string | null;
             /** Sevadar Id */
             sevadar_id: string | null;
             /** Source Centre Id */
             source_centre_id: string;
             /** Source Centre Name */
             source_centre_name: string;
+            /** Source Location Slug */
+            source_location_slug?: string | null;
             /** Submission Id */
             submission_id: string;
             /** Unavailable Dates */
@@ -9930,11 +9971,6 @@ export interface components {
         };
         /** TourAllocationCreate */
         TourAllocationCreate: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "primary" | "secondary";
             /**
              * Notes
              * @default
@@ -9966,11 +10002,6 @@ export interface components {
             existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][];
             /** Id */
             id: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "primary" | "secondary";
             last_tour_seva?: components["schemas"]["TourEoiLastTourSevaRead"] | null;
             /** Notes */
             notes: string;
@@ -9978,6 +10009,8 @@ export interface components {
             sevadar_id: string | null;
             /** Source Centre Name */
             source_centre_name: string;
+            /** Source Location Slug */
+            source_location_slug?: string | null;
             /** Submission Id */
             submission_id: string;
             /** Target Id */
@@ -9986,6 +10019,36 @@ export interface components {
             target_label: string;
             /** Version */
             version: number;
+        };
+        /**
+         * TourAllocationSetup
+         * @description Public-to-planners event metadata, without any applicant data.
+         */
+        TourAllocationSetup: {
+            /** Configured Sources */
+            configured_sources: string[];
+            /** Event Id */
+            event_id: string | null;
+            /** Events */
+            events: components["schemas"]["TourAllocationEvent"][];
+            /** Guest Feed Enabled */
+            guest_feed_enabled: boolean;
+        };
+        /** TourAllocationStarted */
+        TourAllocationStarted: {
+            /** Area Count */
+            area_count: number;
+            /** Event Id */
+            event_id: string;
+            /** Event Name */
+            event_name: string;
+            /**
+             * Host
+             * @enum {string}
+             */
+            host: "melbourne" | "sydney" | "perth";
+            /** Placement Count */
+            placement_count: number;
         };
         /** TourAllocationTarget */
         TourAllocationTarget: {
@@ -10000,11 +10063,6 @@ export interface components {
         };
         /** TourAllocationUpdate */
         TourAllocationUpdate: {
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "primary" | "secondary";
             /**
              * Notes
              * @default
@@ -19060,6 +19118,26 @@ export interface operations {
             };
         };
     };
+    get_started_tour_allocations_api_v1_tour_eoi_allocation_started_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourAllocationStarted"][];
+                };
+            };
+        };
+    };
     get_tour_allocation_api_v1_tour_eoi_allocation__destination__get: {
         parameters: {
             query?: {
@@ -19185,6 +19263,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GuestPerson"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tour_allocation_setup_api_v1_tour_eoi_allocation__destination__setup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourAllocationSetup"];
                 };
             };
             /** @description Validation Error */

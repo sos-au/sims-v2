@@ -6,10 +6,39 @@ import type {
   TourAllocationCreate,
   TourAllocationBulkCreate,
   TourAllocationUpdate,
+  TourAllocationSetup,
+  TourAllocationStarted,
   TourAllocationWorkspace,
 } from "@/lib/api-types";
 import type { TourHost } from "@/lib/tour-allocation";
 import { queryKeys } from "@/lib/query-keys";
+
+export function useStartedTourAllocations() {
+  return useQuery({
+    queryKey: queryKeys.tourEoi.startedAllocations,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<TourAllocationStarted[]>(
+          "/api/v1/tour-eoi/allocation/started",
+          { signal },
+        )
+      ).data,
+  });
+}
+
+export function useTourAllocationSetup(host: TourHost | "") {
+  return useQuery({
+    queryKey: [...queryKeys.tourEoi.all, "allocation-setup", host],
+    enabled: !!host,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<TourAllocationSetup>(
+          `/api/v1/tour-eoi/allocation/${host}/setup`,
+          { signal },
+        )
+      ).data,
+  });
+}
 
 export function useTourAllocation(host: TourHost, eventId: string) {
   return useQuery({
@@ -59,8 +88,15 @@ export function useChangeTourAllocation(host: TourHost, eventId: string) {
     // The roster may also have changed on another planner's screen. Re-read on
     // conflicts and unknown outcomes; never optimistically claim the places.
     onSettled: () =>
-      qc.invalidateQueries({
-        queryKey: [...queryKeys.tourEoi.all, "allocation", host],
-      }),
+      Promise.all([
+        qc.invalidateQueries({
+          queryKey: [...queryKeys.tourEoi.all, "allocation", host],
+        }),
+        qc.invalidateQueries({
+          queryKey: queryKeys.tourEoi.startedAllocations,
+        }),
+        // The demand table and its filtered reports read these placements too.
+        qc.invalidateQueries({ queryKey: queryKeys.allocation.reportAll }),
+      ]),
   });
 }

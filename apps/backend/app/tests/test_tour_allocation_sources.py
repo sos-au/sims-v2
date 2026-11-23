@@ -517,7 +517,10 @@ def test_future_hosted_source_does_not_infer_sydney_home_but_regional_keeps_its_
     assert not matching_home_centre_ids(session, "future-centre", host.id)
     a = _mirror(session, host, "sydney-regional", identity_mode="guest", guest_name="A")
     b = _mirror(session, host, "future-centre", identity_mode="guest", guest_name="B")
-    assert {c.submission_id: c.source_centre_name for c in candidates(session, "sydney")} == {
-        a.id: "Sydney Regional",
-        b.id: "Future Centre",
+    assert {
+        c.submission_id: (c.source_location_slug, c.source_centre_name)
+        for c in candidates(session, "sydney")
+    } == {
+        a.id: ("sydney-regional", "Sydney Regional"),
+        b.id: ("future-centre", "Future Centre"),
     }

@@ -464,10 +464,45 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
    planning. If any source is missing, not authorised or malformed, no centre
    is refreshed. A successful but suspiciously empty/shrunken source is flagged;
    retained missing records cannot be allocated.
-4. In **Tour EOIs → Allocation**, select the host and its Master Tour event.
-   Set the required headcount on the event's allocatable areas before assigning.
+4. In **Tour EOIs → Allocation**, current Master Tour events with saved seva
+   demand or placements appear first. Use **Continue allocation** to reopen
+   the event's roster directly, including plans started by another planner.
+   To start a different tour, choose its host and Master Tour event, then
+   select **Next**. You can bookmark
+   the table or use **Change tour or event** to switch. Set the required
+   headcount on the event's allocatable areas before assigning.
    Only a national administrator holding both national `tour_eoi.read` and
    `tour.manage` can use this screen or its API.
+5. The allocation table shows each applicant’s current and previous tour
+   seva beside their placement. Use **Placement status** to see who is assigned
+   or unassigned. The **Attendance (last 12 months)** column counts distinct
+   days attended. Filter by a count or range, or choose **Unavailable** for
+   people without a SIMS attendance count; a recorded zero is not missing.
+   The **Source centre** filter includes each configured source for the host,
+   even when it has **0 eligible** applicants in the local roster. That count
+   is not a count of all EOIs submitted upstream. If a guest-form centre such
+   as Tasmania or Darwin unexpectedly shows zero, open **EOI feed details** and
+   check the guest feed and the last successful sync before assuming nobody applied.
+   Use **Assign area** in the table to open an editor beneath that person, or
+   select checkboxes to assign several people together.
+   Open **Seva area** to browse, or type part of an area or parent name.
+   Each option shows its remaining places. Choose one, use **Add note** if
+   needed, then **Assign seva** to save.
+   Full areas and duplicate placements cannot be selected. A person may serve
+   in multiple distinct areas for the same event; each area counts once per
+   person. The selected area must have a place for everyone in a bulk assignment.
+   To take someone off one area, choose **Remove** beside that area in their
+   **Tour placement** cell, then confirm **Remove placement**. This frees one
+   place and keeps the person's EOI and any other placements.
+   Selecting people does not save a placement. Linked SIMS records can show
+   a profile photo, attendance and seva history; an unavailable photo shows
+   initials instead. Missing local history does not disqualify a visitor.
+
+When upgrading from ranked tour placements, release the frontend and API
+together and refresh any open planner tabs. Migration
+`0153_tour_eoi_unranked` keeps both formerly ranked placements and removes
+only the ranking. To roll back with saved placements, use the pre-upgrade
+backup: the old ranks cannot be inferred from the new records.
 
 | Tour host | Source EOIs |
 | --- | --- |
@@ -483,7 +518,9 @@ sevadar or link someone to a same-numbered record in the host centre. An
 ambiguous match, an initials mismatch, or revoked access is not the same as
 a missing interstate record and does not qualify.
 
-A SIMS link is optional for a guest. If there is a known record in the
+A SIMS link is optional for a guest. To review possible links, choose the host
+on the tour setup screen and open **Match guest records (optional)**. This
+tool is not part of the event allocation roster. If there is a known record in the
 guest's home area, verify independent evidence before linking it. Without
 a link, SIMS attendance and seva history are unknown, not zero. SIMS does
 not import guest phone numbers, emails or free-text answers. Switching off
@@ -493,6 +530,14 @@ Assignments are **SIMS planning drafts**, not live seva assignments. Refreshing
 EOIs cannot overwrite them. Review flagged drafts when someone withdraws or
 loses eligibility. Nothing is published, sent to a sevadar, or written back
 to the EOI service by this workspace.
+
+For national tour planners with allocation-report access, **Allocation** and
+the **Allocation report** count saved tour placements against each Master Tour
+demand row. Assigning, moving, or removing a placement changes **Allocated**,
+**Variance**, and **Status**; it does not change **Required** or create a live
+seva assignment. Ordinary events still count distinct active SIMS sevadars per
+area. Report readers without tour-planning access see operational seva counts,
+not the private tour planning figures.
 
 The host needs outbound HTTPS (TCP 443) to the tour EOI host only, plus name
 resolution for it. With `SIMS_TOUR_EOI_API_URL` set, rerun

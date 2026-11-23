@@ -1,0 +1,194 @@
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "heading heading" "picker actions" "note note";
+  align-items: end;
+  gap: 0.35rem 1rem;
+  padding: 0.7rem 1rem;
+  background: var(--surface-2);
+  border-block-end: 1px solid var(--field-rule);
+  border-inline-start: 3px solid var(--field-teal);
+}
+.heading {
+  grid-area: heading;
+  color: var(--field-ink);
+  font-size: 0.93rem;
+  font-weight: 700;
+  margin: 0;
+  scroll-margin-block-start: 5rem;
+}
+.picker {
+  grid-area: picker;
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.label,
+.note {
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+.inputGroup {
+  display: flex;
+  align-items: center;
+  max-width: 35rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.4rem;
+  background: var(--field-surface);
+  color: var(--field-ink);
+}
+.inputGroup:focus-within {
+  outline: 2px solid var(--field-teal);
+  outline-offset: 1px;
+}
+.input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.trigger {
+  flex: none;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-width: 2.5rem;
+  background: transparent;
+  border: 0;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.positioner {
+  z-index: 60;
+  width: var(--anchor-width);
+  max-width: var(--available-width);
+}
+.popup {
+  background: var(--field-surface, var(--surface));
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.4rem;
+  box-shadow: var(--shadow-md, var(--shadow));
+  overflow: hidden;
+}
+.list {
+  max-height: min(16rem, var(--available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.7rem;
+  min-height: 2.6rem;
+  cursor: pointer;
+  font-size: 0.88rem;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.2;
+}
+.option:last-child {
+  border-bottom: none;
+}
+.option[data-highlighted] {
+  background: var(--field-teal-wash);
+  outline: 1px solid var(--field-teal);
+  outline-offset: -1px;
+}
+.option[data-selected] .optionName strong {
+  color: var(--field-teal-dark);
+}
+.option[aria-disabled="true"] {
+  color: var(--ink-soft);
+  cursor: not-allowed;
+}
+.optionName {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.optionName small,
+.capacity,
+.selectedStatus {
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+.capacity {
+  text-align: end;
+  max-width: 45%;
+}
+.selectedStatus {
+  display: block;
+  margin-top: 0.2rem;
+}
+.noResults:not(:empty) {
+  padding: 0.6rem 0.75rem;
+  color: var(--ink-soft);
+  font-size: 0.86rem;
+}
+.actions,
+.empty {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.actions {
+  grid-area: actions;
+  justify-content: flex-end;
+}
+.empty {
+  margin-block: 0.25rem;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+}
+.note {
+  grid-area: note;
+  display: grid;
+  gap: 0.15rem;
+  max-width: 42rem;
+}
+.note input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.35rem;
+  background: var(--field-surface);
+  color: var(--field-ink);
+  padding: 0.4rem 0.6rem;
+  font: inherit;
+}
+.note input {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+@media (max-width: 850px) {
+  .panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "heading" "picker" "note" "actions";
+    gap: 0.4rem;
+  }
+  .actions {
+    justify-content: flex-start;
+  }
+  .actions button {
+    min-height: 2.5rem;
+  }
+  .input,
+  .option {
+    min-height: 2.75rem;
+  }
+}

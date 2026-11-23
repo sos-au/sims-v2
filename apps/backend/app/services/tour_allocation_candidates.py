@@ -6,7 +6,6 @@ Legacy IDs are never allocation identities; matching belongs to the sync.
 """
 
 from dataclasses import dataclass
-from typing import Literal
 
 from sqlalchemy import and_, case, false, func, literal, or_
 from sqlalchemy import select as sa_select
@@ -17,10 +16,10 @@ from app.core.config import settings
 from app.models.centre import AustralianState, Centre
 from app.models.sangat import Sangat, SangatStatus
 from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.tour_allocation import TourHost as Destination
 from app.models.tour_eoi import TourEoiMatchStatus, TourEoiSubmission
 from app.services.centre_codes import APPROVED_CENTRE_CODES
 
-Destination = Literal["melbourne", "sydney", "perth"]
 _MELBOURNE_SOURCES = frozenset({"melbourne", "adelaide", "tasmania", "darwin"})
 
 
@@ -168,6 +167,7 @@ class AllocationCandidate:
     unavailable_dates: list[str] | None
     external_reference_id: str
     identity_mode: str
+    source_location_slug: str | None = None
 
 
 def _unlinked_candidates(
@@ -271,6 +271,7 @@ def _unlinked_candidates(
                 display_name=(row["guest_name"] or row["initials"]).strip(),
                 source_centre_id=row["centre_id"],
                 source_centre_name=source_label(row["location_slug"], row["source_centre_name"]),
+                source_location_slug=row["location_slug"],
                 availability=row["availability"],
                 unavailable_dates=row["unavailable_dates"],
                 external_reference_id=reference,
@@ -354,6 +355,7 @@ def candidates(
             or row["initials"],
             source_centre_id=row["source_centre_id"],
             source_centre_name=source_label(row["location_slug"], row["source_centre_name"]),
+            source_location_slug=row["location_slug"],
             availability=row["availability"],
             unavailable_dates=row["unavailable_dates"],
             external_reference_id=row["external_reference_id"],

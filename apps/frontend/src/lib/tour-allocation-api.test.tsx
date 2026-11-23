@@ -2,8 +2,11 @@ import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor, cleanup } from "@testing-library/react";
 import { vi, expect, it, afterEach } from "vitest";
+import { useAllocationReport } from "./allocation-api";
 import {
+  useStartedTourAllocations,
   useTourAllocation,
+  useTourAllocationSetup,
   useChangeTourAllocation,
 } from "./tour-allocation-api";
 import {
@@ -19,9 +22,28 @@ const http = vi.hoisted(() => ({
   delete: vi.fn(),
 }));
 vi.mock("@/lib/api", () => ({ default: http }));
+const reader = vi.hoisted(() => ({
+  id: "planner",
+  is_national: true,
+  roles: ["NATIONAL_ADMIN"],
+  national_permissions: [
+    "tour_eoi.read",
+    "tour.manage",
+    "reports.allocation.read",
+  ],
+  permissions_by_centre: {},
+}));
+vi.mock("@/lib/hooks/use-current-user", () => ({
+  useCurrentUser: () => ({ user: reader }),
+}));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  reader.national_permissions = [
+    "tour_eoi.read",
+    "tour.manage",
+    "reports.allocation.read",
+  ];
 });
 function provider() {
   const client = new QueryClient({
@@ -33,6 +55,56 @@ function provider() {
     );
   };
 }
+it("loads just the saved event summaries and refreshes them after a placement changes", async () => {
+  const event = {
+    host: "perth",
+    event_id: "e1",
+    event_name: "Perth tour",
+    area_count: 2,
+    placement_count: 0,
+  };
+  const endpoint = "/api/v1/tour-eoi/allocation/started";
+  http.get
+    .mockResolvedValueOnce({ data: [event] })
+    .mockResolvedValueOnce({ data: [{ ...event, placement_count: 1 }] });
+  const { result } = renderHook(
+    () => ({
+      list: useStartedTourAllocations(),
+      change: useChangeTourAllocation("perth", "e1"),
+    }),
+    { wrapper: provider() },
+  );
+  await waitFor(() => expect(result.current.list.data).toEqual([event]));
+  expect(http.get).toHaveBeenCalledExactlyOnceWith(
+    endpoint,
+    expect.objectContaining({ signal: expect.anything() }),
+  );
+  await result.current.change.mutateAsync({
+    action: "create",
+    body: { submission_id: "person", target_id: "area", notes: "" },
+  });
+  await waitFor(() =>
+    expect(result.current.list.data?.[0].placement_count).toBe(1),
+  );
+  expect(http.get).toHaveBeenCalledTimes(2);
+});
+it("loads event choices only after a host is chosen and never fetches its people", async () => {
+  http.get.mockResolvedValue({ data: { events: [] } });
+  const { result, rerender } = renderHook(
+    ({ host }: { host: "" | "sydney" }) => useTourAllocationSetup(host),
+    {
+      wrapper: provider(),
+      initialProps: { host: "" } as { host: "" | "sydney" },
+    },
+  );
+  expect(http.get).not.toHaveBeenCalled();
+  rerender({ host: "sydney" });
+  await waitFor(() => expect(result.current.data?.events).toEqual([]));
+  expect(http.get).toHaveBeenCalledExactlyOnceWith(
+    "/api/v1/tour-eoi/allocation/sydney/setup",
+    expect.objectContaining({ signal: expect.anything() }),
+  );
+});
 it("keys and fetches the workspace by host and event, without retaining the previous roster", async () => {
   http.get
     .mockResolvedValueOnce({ data: { event_id: "e1" } })
@@ -53,12 +125,71 @@ it("keys and fetches the workspace by host and event, without retaining the prev
     expect.objectContaining({ params: { event_id: "e2" } }),
   );
 });
+it("refreshes both the demand totals and the filtered report for every placement operation", async () => {
+  let allocated = 0;
+  http.get.mockImplementation(async () => ({
+    data: { rows: [], summary: { allocated } },
+  }));
+  const { result } = renderHook(
+    () => ({
+      demand: useAllocationReport({ centreId: "mel" }),
+      report: useAllocationReport({
+        centreId: null,
+        allCentres: true,
+        eventId: "ev",
+      }),
+      change: useChangeTourAllocation("melbourne", "ev"),
+    }),
+    { wrapper: provider() },
+  );
+  function expectBoth(count: number) {
+    expect(result.current.demand.data?.summary.allocated).toBe(count);
+    expect(result.current.report.data?.summary.allocated).toBe(count);
+  }
+  await waitFor(() => expectBoth(0));
+  const operations = [
+    {
+      action: "create",
+      body: { target_id: "a", submission_id: "first", notes: "" },
+    },
+    {
+      action: "bulk",
+      body: { target_id: "a", submission_ids: ["second", "third"], notes: "" },
+    },
+    {
+      action: "update",
+      id: "first-draft",
+      body: { target_id: "b", version: 1, notes: "" },
+    },
+    { action: "delete", id: "first-draft", version: 2 },
+  ] satisfies Parameters<typeof result.current.change.mutateAsync>[0][];
+  for (const [index, op] of operations.entries()) {
+    allocated = [1, 3, 3, 2][index];
+    await result.current.change.mutateAsync(op);
+    await waitFor(() => expectBoth(allocated));
+    expect(http.get).toHaveBeenCalledTimes((index + 2) * 2);
+  }
+});
+it("does not keep cached tour figures on screen when the reader loses the tour grant", async () => {
+  http.get
+    .mockResolvedValueOnce({ data: { rows: [], summary: { allocated: 7 } } })
+    .mockReturnValueOnce(new Promise(() => {}));
+  const { result, rerender } = renderHook(
+    () => useAllocationReport({ centreId: "mel" }),
+    { wrapper: provider() },
+  );
+  await waitFor(() => expect(result.current.data?.summary.allocated).toBe(7));
+  reader.national_permissions = ["reports.allocation.read"];
+  rerender();
+  expect(result.current.data).toBeUndefined();
+  await waitFor(() => expect(http.get).toHaveBeenCalledTimes(2));
+});
 it("sends all placement operations to the selected host/event and preserves revisions", async () => {
   const base = "/api/v1/tour-eoi/allocation/sydney/ev/assignments";
   const { result } = renderHook(() => useChangeTourAllocation("sydney", "ev"), {
     wrapper: provider(),
   });
-  const fields = { target_id: "t", kind: "primary" as const, notes: "" };
+  const fields = { target_id: "t", notes: "" };
   await result.current.mutateAsync({
     action: "create",
     body: { ...fields, submission_id: "sa" },

@@ -214,6 +214,15 @@
             "title": "Allocated",
             "type": "integer"
           },
+          "allocation_source": {
+            "default": "operational_seva",
+            "enum": [
+              "operational_seva",
+              "tour_planner"
+            ],
+            "title": "Allocation Source",
+            "type": "string"
+          },
           "area_id": {
             "anyOf": [
               {
@@ -261,6 +270,17 @@
           "centre_id": {
             "title": "Centre Id",
             "type": "string"
+          },
+          "demand_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Id"
           },
           "event_id": {
             "title": "Event Id",
@@ -19072,14 +19092,6 @@
       "TourAllocationBulkCreate": {
         "additionalProperties": false,
         "properties": {
-          "kind": {
-            "enum": [
-              "primary",
-              "secondary"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
           "notes": {
             "default": "",
             "maxLength": 500,
@@ -19106,7 +19118,6 @@
         },
         "required": [
           "target_id",
-          "kind",
           "submission_ids"
         ],
         "title": "TourAllocationBulkCreate",
@@ -19169,6 +19180,17 @@
               }
             ]
           },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
           "sevadar_id": {
             "anyOf": [
               {
@@ -19187,6 +19209,17 @@
           "source_centre_name": {
             "title": "Source Centre Name",
             "type": "string"
+          },
+          "source_location_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Location Slug"
           },
           "submission_id": {
             "title": "Submission Id",
@@ -19224,14 +19257,6 @@
       "TourAllocationCreate": {
         "additionalProperties": false,
         "properties": {
-          "kind": {
-            "enum": [
-              "primary",
-              "secondary"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
           "notes": {
             "default": "",
             "maxLength": 500,
@@ -19253,7 +19278,6 @@
         },
         "required": [
           "target_id",
-          "kind",
           "submission_id"
         ],
         "title": "TourAllocationCreate",
@@ -19314,14 +19338,6 @@
             "title": "Id",
             "type": "string"
           },
-          "kind": {
-            "enum": [
-              "primary",
-              "secondary"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
           "last_tour_seva": {
             "anyOf": [
               {
@@ -19351,6 +19367,17 @@
             "title": "Source Centre Name",
             "type": "string"
           },
+          "source_location_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Location Slug"
+          },
           "submission_id": {
             "title": "Submission Id",
             "type": "string"
@@ -19376,12 +19403,91 @@
           "source_centre_name",
           "target_id",
           "target_label",
-          "kind",
           "notes",
           "version",
           "eligible"
         ],
         "title": "TourAllocationRead",
+        "type": "object"
+      },
+      "TourAllocationSetup": {
+        "description": "Public-to-planners event metadata, without any applicant data.",
+        "properties": {
+          "configured_sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Configured Sources",
+            "type": "array"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/TourAllocationEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "guest_feed_enabled": {
+            "title": "Guest Feed Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "configured_sources",
+          "guest_feed_enabled",
+          "events",
+          "event_id"
+        ],
+        "title": "TourAllocationSetup",
+        "type": "object"
+      },
+      "TourAllocationStarted": {
+        "properties": {
+          "area_count": {
+            "title": "Area Count",
+            "type": "integer"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "event_name": {
+            "title": "Event Name",
+            "type": "string"
+          },
+          "host": {
+            "enum": [
+              "melbourne",
+              "sydney",
+              "perth"
+            ],
+            "title": "Host",
+            "type": "string"
+          },
+          "placement_count": {
+            "title": "Placement Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "host",
+          "event_id",
+          "event_name",
+          "placement_count",
+          "area_count"
+        ],
+        "title": "TourAllocationStarted",
         "type": "object"
       },
       "TourAllocationTarget": {
@@ -19415,14 +19521,6 @@
       "TourAllocationUpdate": {
         "additionalProperties": false,
         "properties": {
-          "kind": {
-            "enum": [
-              "primary",
-              "secondary"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
           "notes": {
             "default": "",
             "maxLength": 500,
@@ -19443,7 +19541,6 @@
         },
         "required": [
           "target_id",
-          "kind",
           "version"
         ],
         "title": "TourAllocationUpdate",
@@ -37217,6 +37314,31 @@
         ]
       }
     },
+    "/api/v1/tour-eoi/allocation/started": {
+      "get": {
+        "operationId": "get_started_tour_allocations_api_v1_tour_eoi_allocation_started_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TourAllocationStarted"
+                  },
+                  "title": "Response Get Started Tour Allocations Api V1 Tour Eoi Allocation Started Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Started Tour Allocations",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
     "/api/v1/tour-eoi/allocation/{destination}": {
       "get": {
         "operationId": "get_tour_allocation_api_v1_tour_eoi_allocation__destination__get",
@@ -37497,6 +37619,53 @@
           }
         },
         "summary": "Search Guest People",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/allocation/{destination}/setup": {
+      "get": {
+        "operationId": "get_tour_allocation_setup_api_v1_tour_eoi_allocation__destination__setup_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourAllocationSetup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Tour Allocation Setup",
         "tags": [
           "tour-eoi"
         ]

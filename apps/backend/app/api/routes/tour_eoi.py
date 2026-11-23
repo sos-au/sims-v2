@@ -504,13 +504,15 @@ def _last_tour_seva_by_sevadar(
     paths: dict[str, _SevaAreaPath],
     *,
     planning_as_of: date | None = None,
+    exclude_event_id: str | None = None,
+    before_tour: date | None = None,
 ) -> dict[str, TourEoiLastTourSevaRead]:
     """Each sevadar's seva on the most recent master tour they served (any status:
     tour seva is history). Tours are ordered by the tour's own date first, so an
     undated seva on the newer tour still beats a dated one on an older tour."""
     if not sevadar_ids:
         return {}
-    rows = db.execute(
+    statement = (
         sa_select(
             col(Seva.sevadar_id),
             col(Seva.seva_area_id),
@@ -527,20 +529,32 @@ def _last_tour_seva_by_sevadar(
             Seva.sevadar_id.in_(sevadar_ids),
             Seva.deleted_at.is_(None),
         )
-    ).all()
+    )
+    if exclude_event_id is not None:
+        statement = statement.where(Event.id != exclude_event_id)
+    rows = db.execute(statement).all()
     latest: dict[str, tuple[Any, ...]] = {}
     for sevadar_id, area_id, role, seva_start, event_name, event_start, event_end in rows:
         tour = _tour_date(event_start, event_end, event_name) or seva_start
         if planning_as_of is not None and (
             area_id not in paths
-            or (tour and tour > planning_as_of)
+            or tour is None
+            or tour > planning_as_of
             or (seva_start and seva_start > planning_as_of)
+            or (before_tour is not None and tour >= before_tour)
+            or (before_tour is not None and seva_start is not None and seva_start >= before_tour)
         ):
             continue
         rank = (tour or date.min, seva_start or date.min, event_name or "", area_id or "")
         current = latest.get(sevadar_id)
         if current is None or rank > current[0]:
-            latest[sevadar_id] = (rank, area_id, role, event_name, seva_start or tour)
+            latest[sevadar_id] = (
+                rank,
+                area_id,
+                role,
+                event_name,
+                tour if planning_as_of else seva_start or tour,
+            )
     result = {}
     for sevadar_id, (_, area_id, role, event_name, when) in latest.items():
         path = paths.get(area_id) or _SevaAreaPath(None, None, None, False)

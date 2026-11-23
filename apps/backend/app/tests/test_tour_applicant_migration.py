@@ -74,7 +74,9 @@ def test_migrate_existing_placement_then_save_eoi_without_person(tmp_path, monke
                 )
             )
             db.commit()
-        command.upgrade(config, "head")
+        # Exercise this specific transition, not a later migration's downgrade guard.
+        command.upgrade(config, "0152_tour_eoi_applicant_plans")
+        applicant_table = Table("tour_eoi_allocation", MetaData(), autoload_with=engine)
         with Session(engine) as db:
             plan = db.get(TourAllocation, plan_id)
             assert plan and (plan.sevadar_id, plan.submission_id, plan.version, plan.notes) == (
@@ -84,12 +86,23 @@ def test_migrate_existing_placement_then_save_eoi_without_person(tmp_path, monke
                 "Keep this plan",
             )
             assert plan.person_pinned and plan.identity_hash
-            guest_plan = TourAllocation(**dims, submission_id=new_uuid(), kind="primary")
-            db.add(guest_plan)
+            guest_id = new_uuid()
+            db.execute(
+                insert(applicant_table).values(
+                    **dims,
+                    id=guest_id,
+                    submission_id=new_uuid(),
+                    kind="primary",
+                    notes="",
+                    version=1,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
             db.commit()
-            assert guest_plan.sevadar_id is None
+            assert db.get(TourAllocation, guest_id).sevadar_id is None
         # Rolling the schema back cannot silently drop or manufacture a person.
-        with pytest.raises(RuntimeError, match="downgrade"):
+        with pytest.raises(RuntimeError, match="without a SIMS person"):
             command.downgrade(config, "0151_tour_eoi_sources")
         with Session(engine) as db:
             assert db.get(TourAllocation, plan_id)
