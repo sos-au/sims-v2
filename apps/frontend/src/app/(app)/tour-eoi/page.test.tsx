@@ -270,6 +270,11 @@ function signedIn(permissions: string[], roles: string[] = ["NATIONAL_ADMIN"]) {
   const hasRole = (role: string | string[]) =>
     (Array.isArray(role) ? role : [role]).some((r) => roles.includes(r));
   useCurrentUser.mockReturnValue({
+    user: {
+      roles,
+      is_national: roles.includes("NATIONAL_ADMIN"),
+      national_permissions: permissions,
+    },
     can: has,
     canInCentre: has,
     hasRole,
@@ -317,6 +322,18 @@ afterEach(() => {
 });
 
 describe("TourEoiPage", () => {
+  it("links to allocation only for national tour planners", () => {
+    signedIn(["tour_eoi.read", "tour.manage"]);
+    const view = render(<TourEoiPage />);
+    expect(
+      screen.getByRole("link", { name: "Allocate tour seva" }),
+    ).toHaveAttribute("href", "/tour-eoi/allocation");
+    signedIn(["tour_eoi.read", "tour.manage"], ["CENTRE_ADMIN"]);
+    view.rerender(<TourEoiPage />);
+    expect(
+      screen.queryByRole("link", { name: "Allocate tour seva" }),
+    ).toBeNull();
+  });
   it("blocks users without tour_eoi.read and skips the requests", () => {
     signedIn([]);
     render(<TourEoiPage />);

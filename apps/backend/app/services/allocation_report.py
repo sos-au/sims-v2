@@ -1,21 +1,26 @@
 """Allocation-gap report read model (Decision 029 / Plan 25 Package 2).
 
-Compares active ``seva_demand`` required counts to distinct ACTIVE ``seva``
-assignments. Read-only — never mutates demand or seva.
+Compares live demand with operational seva or, for authorized Master Tour
+planners, saved EOI placements. This report never promotes a draft to live seva.
 """
 
 from __future__ import annotations
 
+from typing import Literal
+
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import aliased
-from sqlmodel import Session, SQLModel, select
+from sqlmodel import Session, SQLModel, col, select
 
 from app.models.seva import Seva, SevaStatus
-from app.models.seva_area import Event, SevaArea
+from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
+from app.models.tour_allocation import TourAllocation
+from app.services.auth import EffectiveAccess
 
 
 class AllocationReportRow(SQLModel):
+    demand_id: str | None = None
     event_id: str
     event_name: str
     centre_id: str
@@ -29,6 +34,7 @@ class AllocationReportRow(SQLModel):
     sub_area_name: str | None = None
     required_count: int
     allocated: int
+    allocation_source: Literal["operational_seva", "tour_planner"] = "operational_seva"
     variance: int
     status: str
 
@@ -102,10 +108,33 @@ def _allocated_by_event_area(db: Session, *, event_ids: set[str]) -> dict[tuple[
     return {(event_id, area_id): int(count) for event_id, area_id, count in rows}
 
 
+def _placements_by_demand(db: Session, target_ids: set[str]) -> dict[str, int]:
+    """Count placements, including guests. Retired targets cannot transfer their placements."""
+    if not target_ids:
+        return {}
+    rows = db.exec(
+        select(TourAllocation.target_id, func.count())
+        .join(
+            SevaDemand,
+            and_(
+                col(SevaDemand.id) == col(TourAllocation.target_id),
+                col(SevaDemand.event_id) == col(TourAllocation.event_id),
+            ),
+        )
+        .where(col(SevaDemand.id).in_(target_ids), col(SevaDemand.deleted_at).is_(None))
+        .group_by(TourAllocation.target_id)
+    ).all()
+    return {target_id: count for target_id, count in rows}
+
+
 def build_allocation_report(
     db: Session,
     *,
     allowed_centres: set[str] | None,
+    access: EffectiveAccess | None = None,
+    report_permission: Literal[
+        "reports.allocation.read", "reports.allocation.export"
+    ] = "reports.allocation.read",
     event_id: str | None = None,
     category_id: str | None = None,
     area_id: str | None = None,
@@ -116,8 +145,9 @@ def build_allocation_report(
     leaf = aliased(SevaArea)
     parent = aliased(SevaArea)
     stmt = (
-        select(SevaDemand, Event)
+        select(SevaDemand, Event, EventType.code)
         .join(Event, Event.id == SevaDemand.event_id)
+        .outerjoin(EventType, EventType.id == Event.event_type_id)
         .join(leaf, leaf.id == SevaDemand.seva_area_id)
         .where(SevaDemand.deleted_at.is_(None))
     )
@@ -157,11 +187,24 @@ def build_allocation_report(
     demand_rows = db.exec(stmt.limit(limit + 1)).all()
     if len(demand_rows) > limit:
         raise ValueError(f"Allocation report exceeds {limit} rows; narrow filters")
-    event_ids = {event.id for _demand, event in demand_rows}
-    allocated_map = _allocated_by_event_area(db, event_ids=event_ids)
+    # Centre scope alone is not authority for drafts (including unrestricted
+    # centre scope). Direct service calls with no principal stay operational.
+    tour_targets = {
+        demand.id
+        for demand, event, event_type in demand_rows
+        if access
+        and access.can_plan_tours
+        and event_type == MASTER_TOUR_EVENT_TYPE_CODE
+        and report_permission in access.permissions_for(event.centre_id)
+    }
+    allocated_map = _allocated_by_event_area(
+        db,
+        event_ids={event.id for demand, event, _ in demand_rows if demand.id not in tour_targets},
+    )
+    planned_map = _placements_by_demand(db, tour_targets)
 
     rows: list[AllocationReportRow] = []
-    for demand, event in demand_rows:
+    for demand, event, _ in demand_rows:
         try:
             cat_id, cat_name, ar_id, ar_name, leaf = _area_ancestors(db, demand.seva_area_id)
         except ValueError:
@@ -174,10 +217,16 @@ def build_allocation_report(
             continue
         if sub_area_id is not None and leaf.id != sub_area_id:
             continue
-        allocated = allocated_map.get((demand.event_id, demand.seva_area_id), 0)
+        from_planner = demand.id in tour_targets
+        allocated = (
+            planned_map.get(demand.id, 0)
+            if from_planner
+            else allocated_map.get((demand.event_id, demand.seva_area_id), 0)
+        )
         variance, status_label = variance_status(allocated, demand.required_count)
         rows.append(
             AllocationReportRow(
+                demand_id=demand.id,
                 event_id=event.id,
                 event_name=event.name,
                 centre_id=event.centre_id,
@@ -191,6 +240,7 @@ def build_allocation_report(
                 sub_area_name=leaf.name,
                 required_count=demand.required_count,
                 allocated=allocated,
+                allocation_source="tour_planner" if from_planner else "operational_seva",
                 variance=variance,
                 status=status_label,
             )

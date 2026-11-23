@@ -21,11 +21,21 @@ parallel error files. No Excel as source of truth.
 
 ## Implementation Status
 
-- Implemented today: none. No canonical Tour EOI cycle, no allocation workflow in SIMS. Current process = Google Form + attendance merge + Excel.
-- Specified, not implemented: source bundle/relay ingestion, snapshot freeze, reconciliation queue, eligibility run, capacity planning, versioned allocation publication.
+- The live Tour EOI mirror now supports destination-based **draft** planning for
+  Melbourne, Sydney and Perth: optional guest reconciliation, available local
+  and visiting candidates, individual and bulk placements, and capacity from the host
+  Master Tour event's demand. See the [operator workflow](../../deploy/README.md#enable-national-tour-allocation).
+- This draft board uses current availability and SIMS evidence. It does not
+  declare final eligibility, publish operational seva or notify participants.
+- The signed-bundle/frozen-cycle path, formal attendance eligibility run and
+  versioned allocation publication are distinct from this live-mirror workflow.
 - Specified, not implemented: Prashad allocation/distribution against published tour
   allocation.
-- Gap: no system prove latest source slice or keep all unresolved EOI decisions inside SIMS.
+- Visitors can be placed against their own EOI without a SIMS record. A
+  verified interstate EOI with no local match is not the same as an ambiguous
+  match or an initials mismatch. Only linked sevadars have SIMS history.
+- Guest links can be reviewed and undone; a frozen, reproducible eligibility
+  decision at tour cut-off is still outside the draft board.
 
 ## Scope
 
@@ -57,7 +67,8 @@ parallel error files. No Excel as source of truth.
   distribution is idempotent and cannot issue twice.
 - Prashad corrections/reversals retain original quantity, state, actor and timestamp.
   No inventory, procurement, recipe or dietary/health record scope.
-- Only current, non-superseded `MATCHED` EOI rows enter eligibility. `UNMATCHED`,
+- For **final, frozen eligibility** (not the live draft board), only current,
+  non-superseded `MATCHED` EOI rows enter eligibility. `UNMATCHED`,
   `NEEDS_INFORMATION`, `NOT_A_MATCH`, `REJECTED`, `INVALID`, `DUPLICATE` rows
   excluded and reported.
 - Bulk matching capped 5,000 rows/10 MiB, 10-minute fenced job lease. Chunks max 250 rows/2 MiB/60 seconds per transaction, durable per-row outcomes.

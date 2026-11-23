@@ -163,3 +163,23 @@ In progress on branch `feat/tour-eoi-sevadar-list`: mirror tables, sync,
 `python -m app.cli tour-eoi-sync`, the Tour EOIs routes and page,
 `simsctl tour-eoi-sync`, the systemd timer and the conditional firewall egress
 rule. Unmerged at the time of acceptance.
+
+## Implementation extension: national allocation planning (2026-11-22)
+
+For the requested national planning workflow the same read-only integration
+can now fetch a configured set of sources. The whole set is validated before
+commit; a failed source does not partially update the national mirror.
+The legacy single-source configuration and verified-only API remain supported.
+An explicitly authorised credential and opt-in select a separate upstream
+endpoint that includes guest names for manual identity review. Guest contact
+details and free-text answers are not part of that contract. No guest is
+matched automatically. Linking a guest to SIMS is optional, not a prerequisite
+for a draft allocation. The draft refers to the EOI submission itself. Likewise,
+an interstate participant verified by the source form does not need a sevadar
+profile in the host database. This does not create a SIMS identity or a seva
+assignment and does not bypass ambiguous or conflicting identity evidence.
+
+SIMS owns manual identity decisions and draft tour allocations; neither changes
+the original EOI. The extra endpoint, access requirements, host routing and
+deployment sequence are documented in the [national allocation runbook](../../deploy/README.md#enable-national-tour-allocation).
+This does not implement freeze, publication or Prashad distribution.

@@ -293,6 +293,11 @@ export const queryKeys = {
       areaId: string,
       subAreaId: string,
       limit: number,
+      view: {
+        userId: string;
+        tourPlanner: boolean;
+        readScope: string | string[];
+      } | null,
     ) =>
       [
         "allocation-report",
@@ -302,6 +307,7 @@ export const queryKeys = {
         areaId,
         subAreaId,
         limit,
+        view,
       ] as const,
     reportEvents: (centreId: string | null, includeInactive = false) =>
       ["allocation-events", centreId, includeInactive] as const,
@@ -419,6 +425,7 @@ export const queryKeys = {
 
   tourEoi: {
     all: ["tour-eoi"] as const,
+    startedAllocations: ["tour-eoi", "started-allocations"] as const,
     sevadars: (
       search: string,
       eoi: string,

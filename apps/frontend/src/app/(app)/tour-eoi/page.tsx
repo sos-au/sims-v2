@@ -21,6 +21,7 @@ import { Can } from "@/components/can";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { mayAllocateTour } from "@/lib/tour-allocation";
 import type {
   TourEoiAreaCoverage,
   TourEoiCoverage,
@@ -652,7 +653,7 @@ function EmptyRow({
 }
 
 export default function TourEoiPage() {
-  const { can, isLoading: meLoading } = useCurrentUser();
+  const { user, can, isLoading: meLoading } = useCurrentUser();
   const allowed = can("tour_eoi.read");
   const [view, setView] = React.useState<"list" | "areas">("list");
   const [q, setQ] = React.useState("");
@@ -932,25 +933,32 @@ export default function TourEoiPage() {
             </p>
           )}
         </div>
-        <Can permission="tour_eoi.sync" centreId={eoiCentre?.id ?? null}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => refresh.mutate()}
-            disabled={refresh.isPending || !status?.configured}
-            title={
-              status && !status.configured
-                ? "Tour EOI sync is not configured"
-                : undefined
-            }
-          >
-            <Icon
-              name="refresh"
-              className={refresh.isPending ? "animate-spin" : undefined}
-            />
-            {refresh.isPending ? "Refreshing…" : "Refresh now"}
-          </button>
-        </Can>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          {mayAllocateTour(user) && (
+            <Link className="btn btn-ghost" href="/tour-eoi/allocation">
+              Allocate tour seva
+            </Link>
+          )}
+          <Can permission="tour_eoi.sync" centreId={eoiCentre?.id ?? null}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => refresh.mutate()}
+              disabled={refresh.isPending || !status?.configured}
+              title={
+                status && !status.configured
+                  ? "Tour EOI sync is not configured"
+                  : undefined
+              }
+            >
+              <Icon
+                name="refresh"
+                className={refresh.isPending ? "animate-spin" : undefined}
+              />
+              {refresh.isPending ? "Refreshing…" : "Refresh now"}
+            </button>
+          </Can>
+        </div>
       </div>
 
       {loadFailed && loadForbidden ? (

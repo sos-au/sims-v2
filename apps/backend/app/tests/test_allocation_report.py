@@ -281,6 +281,7 @@ def test_distinct_sevadar_and_inactive_soft_deleted_excluded(
     body = authz_client.get(API).json()
     row = body["rows"][0]
     assert row["allocated"] == 1  # only distinct ACTIVE non-deleted s1
+    assert row["allocation_source"] == "operational_seva"
 
 
 def test_filters_apply_before_summary(authz_client, session: Session) -> None:

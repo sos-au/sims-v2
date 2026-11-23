@@ -1,4 +1,4 @@
-"""HTTP client for the tour-eoi integration API (contract v1, one location).
+"""HTTP client for the tour-eoi integration API (contract v1).
 
 ``GET {TOUR_EOI_API_URL}/api/integrations/v1/submissions?location=<location>``
 with ``Authorization: Bearer <key>`` — the one outbound call SIMS makes
@@ -36,6 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from app.core.config import HTTP_TIMEOUT_SECONDS, settings
 
 SUBMISSIONS_PATH = "/api/integrations/v1/submissions"
+ALLOCATION_SUBMISSIONS_PATH = "/api/integrations/v1/allocation/submissions"
 FORMAT_ERROR = "tour-eoi response did not match the expected format"
 TIMEOUT_ERROR = "sync timed out"
 NOT_CONFIGURED_ERROR = "tour-eoi integration is not configured"
@@ -85,6 +86,9 @@ class RemoteSubmission(BaseModel):
 
     model_config = ConfigDict(strict=True, frozen=True)
 
+    identity_mode: Literal["guest", "verified"] = "verified"
+    guest_name: str | None = Field(default=None, min_length=1, max_length=200)
+
     id: str = Field(min_length=1, max_length=36)
     form_id: str = Field(max_length=36)
     # tour-eoi's own limit. Longer than the 64-char mirror column on purpose: one
@@ -113,7 +117,7 @@ class _SubmissionsResponse(BaseModel):
 
     location: str
     total: int
-    items: list[RemoteSubmission]
+    items: list[RemoteSubmission] = Field(max_length=10_000)
     questions: Optional[list[RemoteQuestion]] = None
 
 
@@ -229,13 +233,18 @@ def _read_body(chunks: Iterable[bytes], deadline: float | None) -> bytes:
     return b"".join(parts)
 
 
-def _get(url: str, key: str, fetch: Fetch, deadline: float | None) -> tuple[int, bytes]:
+def _get(
+    url: str,
+    key: str,
+    location: str,
+    fetch: Fetch,
+    deadline: float | None,
+) -> tuple[int, bytes]:
     headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
-    query = urlencode({"location": settings.tour_eoi_location})
+    query = urlencode({"location": location})
     try:
-        status_code, chunks = fetch(
-            f"{url}{SUBMISSIONS_PATH}?{query}", headers, HTTP_TIMEOUT_SECONDS
-        )
+        path = ALLOCATION_SUBMISSIONS_PATH if settings.TOUR_EOI_INCLUDE_GUESTS else SUBMISSIONS_PATH
+        status_code, chunks = fetch(f"{url}{path}?{query}", headers, HTTP_TIMEOUT_SECONDS)
         return status_code, _read_body(chunks, deadline)
     except TourEoiError:
         raise
@@ -244,17 +253,23 @@ def _get(url: str, key: str, fetch: Fetch, deadline: float | None) -> tuple[int,
         raise TourEoiError(f"tour-eoi unreachable ({type(exc).__name__})") from None
 
 
-def _parse(body: bytes) -> Snapshot:
+def _parse(body: bytes, location: str) -> Snapshot:
     try:
         payload = _SubmissionsResponse.model_validate_json(body)
     except ValidationError:
         raise TourEoiError(FORMAT_ERROR) from None
-    if payload.location != settings.tour_eoi_location or payload.total != len(payload.items):
+    if payload.location != location or payload.total != len(payload.items):
         raise TourEoiError(FORMAT_ERROR)
 
     # Dedupe by id, keeping the most recently updated copy.
     latest: dict[str, RemoteSubmission] = {}
     for item in payload.items:
+        if (item.identity_mode == "guest") != bool(item.guest_name and item.guest_name.strip()):
+            raise TourEoiError(FORMAT_ERROR)
+        if item.identity_mode == "guest" and (
+            not settings.TOUR_EOI_INCLUDE_GUESTS or item.external_reference_id or item.answers
+        ):
+            raise TourEoiError(FORMAT_ERROR)
         current = latest.get(item.id)
         if current is None or item.updated_at > current.updated_at:
             latest[item.id] = item
@@ -262,14 +277,22 @@ def _parse(body: bytes) -> Snapshot:
 
 
 def fetch_submissions(
-    *, fetch: Fetch | None = None, deadline: float | None = None
+    *,
+    location: str | None = None,
+    fetch: Fetch | None = None,
+    deadline: float | None = None,
 ) -> list[RemoteSubmission]:
     """The submissions of :func:`fetch_snapshot`."""
-    return fetch_snapshot(fetch=fetch, deadline=deadline).items
+    return fetch_snapshot(location=location, fetch=fetch, deadline=deadline).items
 
 
-def fetch_snapshot(*, fetch: Fetch | None = None, deadline: float | None = None) -> Snapshot:
-    """Fetch and validate the configured location's full snapshot.
+def fetch_snapshot(
+    *,
+    location: str | None = None,
+    fetch: Fetch | None = None,
+    deadline: float | None = None,
+) -> Snapshot:
+    """Fetch and validate one configured location's full snapshot.
 
     ``fetch`` replaces the urllib transport (tests); ``deadline`` is an optional
     ``time.monotonic()`` instant after which the fetch aborts with "sync timed
@@ -278,13 +301,19 @@ def fetch_snapshot(*, fetch: Fetch | None = None, deadline: float | None = None)
     """
     url = settings.tour_eoi_api_url
     key = settings.tour_eoi_api_key
+    requested_location = location or settings.tour_eoi_location
     try:
-        if not settings.tour_eoi_configured:
+        configured_locations = {slug for slug, _code in settings.tour_eoi_location_centres}
+        if (
+            not settings.tour_eoi_configured
+            or not requested_location
+            or requested_location not in configured_locations
+        ):
             raise TourEoiError(NOT_CONFIGURED_ERROR)
         _check_deadline(deadline)
-        status_code, body = _get(url, key, fetch or urllib_fetch, deadline)
+        status_code, body = _get(url, key, requested_location, fetch or urllib_fetch, deadline)
         if status_code != 200:
             raise TourEoiError(_status_message(status_code, body))
-        return _parse(body)
+        return _parse(body, requested_location)
     except TourEoiError as exc:
         raise TourEoiError(scrub(exc.message)) from None

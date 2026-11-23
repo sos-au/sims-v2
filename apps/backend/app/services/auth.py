@@ -83,6 +83,18 @@ class EffectiveAccess:
             return False
         return centre_id in self.centre_permissions
 
+    @property
+    def can_plan_tours(self) -> bool:
+        """Draft placements are restricted even when a user can read capacity reports."""
+        return (
+            self.is_national
+            and RoleEnum.NATIONAL_ADMIN.value in self.role_names
+            and {
+                "tour_eoi.read",
+                "tour.manage",
+            }.issubset(self.national_permissions)
+        )
+
 
 def _permissions_for_role(db: Session, role: Role) -> set[str]:
     """Permission codes granted by a role, read from the RolePermission matrix."""

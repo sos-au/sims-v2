@@ -446,11 +446,31 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Tour cycle status transition",
         ),
         _action(
+            "tour_eoi.guest_review",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Link or unlink a guest Tour EOI after explicit identity review",
+        ),
+        _action(
             "tour.eoi_key_rotate",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Rotate tour EOI source key id",
+        ),
+        _action(
+            "tour_allocation.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Plan a Tour EOI assignment",
+        ),
+        _action(
+            "tour_allocation.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Revise a Tour EOI assignment",
+        ),
+        _action(
+            "tour_allocation.remove",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Remove a Tour EOI assignment",
         ),
         _action(
             "tour_eoi.sync_manual",
@@ -1497,9 +1517,29 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("tour.cycle_transition",),
     ),
     CoverageEntry(
+        site="app.api.routes.tour_allocation_guests:review_guest",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_eoi.guest_review",),
+    ),
+    CoverageEntry(
         site="app.api.routes.tour:upsert_eoi_source",
         status=CoverageStatus.COVERED,
         action_codes=("tour.eoi_key_rotate",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation:add",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.create",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation:revise",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.update",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation:remove",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.remove",),
     ),
     CoverageEntry(
         site="app.services.tour_eoi_sync:run_sync",

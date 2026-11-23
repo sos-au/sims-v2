@@ -18,11 +18,13 @@ from typing import Any
 from sqlmodel import Session
 
 from app.models.base import new_uuid
+from app.models.user import User
 from app.services import audit_service
 from app.services.allocation_report import (
     AllocationReportResponse,
     build_allocation_report,
 )
+from app.services.auth import get_effective_access
 from app.services.code_labels import classification_text
 from app.services.display_time import export_generated, file_stamp
 from app.services.export_presentation import centre_name, centre_scope, event_name, seva_area_path
@@ -42,6 +44,7 @@ CSV_COLUMNS = (
     "Allocated",
     "Variance",
     "Status",
+    "Allocation source",
 )
 
 
@@ -115,6 +118,7 @@ def render_allocation_csv(
                 row.allocated,
                 row.variance,
                 csv_neutralise(row.status),
+                "Tour planner" if row.allocation_source == "tour_planner" else "Operational seva",
             ]
         )
     summary = report.summary
@@ -129,6 +133,7 @@ def render_allocation_csv(
             summary.allocated,
             summary.variance,
             csv_neutralise(summary.status),
+            "",
         ]
     )
     return buf.getvalue().encode("utf-8")
@@ -160,9 +165,14 @@ def build_allocation_export(
         limit=limit,
     )
     try:
+        # Re-resolve the actor when generating the artifact: request scope is
+        # not proof that a worker may disclose national draft counts.
+        actor = db.get(User, actor_id)
         report = build_allocation_report(
             db,
             allowed_centres=allowed_centres,
+            access=get_effective_access(db, actor_id) if actor and actor.is_active else None,
+            report_permission="reports.allocation.export",
             event_id=event_id,
             category_id=category_id,
             area_id=area_id,

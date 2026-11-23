@@ -12,13 +12,13 @@ from app.core.paths import ENV_FILES, FROZEN, LOCAL_DIR, MEDIA_DIR
 
 # ---------------------------------------------------------------------------
 # Tour EOI integration — fixed behaviour (module constants, NOT settings).
-# SIMS pulls one location's verified tour expressions of interest from the
-# tour-eoi service; only the URL, key, location, centre, on/off switch and
-# interval are configurable (see Settings.TOUR_EOI_*).
+# SIMS pulls configured locations' verified tour expressions of interest from
+# the tour-eoi service; only the URL, key, location-to-centre map, on/off switch
+# and interval are configurable (see Settings.TOUR_EOI_*).
 # ---------------------------------------------------------------------------
 
 HTTP_TIMEOUT_SECONDS = 15
-RUN_DEADLINE_SECONDS = 60
+RUN_DEADLINE_SECONDS = 120
 MANUAL_COOLDOWN_SECONDS = 60
 REMOVAL_GUARD_FRACTION = 0.2
 BACKOFF_BASE_MINUTES = 30
@@ -31,6 +31,7 @@ TOUR_EOI_DEFAULT_INTERVAL_MINUTES = 180
 _TOUR_EOI_KEY_RE = re.compile(r"teoi_[A-Za-z0-9_-]{32,128}")
 # tour-eoi location slugs ("melbourne").
 _TOUR_EOI_LOCATION_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+_TOUR_EOI_CENTRE_CODE_RE = re.compile(r"[A-Z0-9][A-Z0-9-]{0,9}")
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 _TRUE_VALUES = frozenset({"1", "true", "yes"})
 
@@ -115,12 +116,16 @@ class Settings(BaseSettings):
     # chars) — never log it or put it in a URL.
     TOUR_EOI_API_URL: str = ""
     TOUR_EOI_API_KEY: str = Field(default="", repr=False)
+    # Comma-separated ``location:CENTRE`` pairs. When empty, the legacy single
+    # location/code settings below remain authoritative.
+    TOUR_EOI_LOCATION_CENTRES: str = ""
+    TOUR_EOI_INCLUDE_GUESTS: bool = False
     TOUR_EOI_LOCATION: str = "melbourne"
     TOUR_EOI_CENTRE_CODE: str = "MEL"
     TOUR_EOI_SYNC_ENABLED: bool = False
     TOUR_EOI_INTERVAL_MINUTES: int = TOUR_EOI_DEFAULT_INTERVAL_MINUTES
 
-    @field_validator("TOUR_EOI_SYNC_ENABLED", mode="before")
+    @field_validator("TOUR_EOI_SYNC_ENABLED", "TOUR_EOI_INCLUDE_GUESTS", mode="before")
     @classmethod
     def _tour_eoi_sync_enabled(cls, value: Any) -> bool:
         if isinstance(value, bool):
@@ -179,8 +184,45 @@ class Settings(BaseSettings):
         return (self.TOUR_EOI_CENTRE_CODE or "").strip().upper()
 
     @property
+    def tour_eoi_location_centres(self) -> tuple[tuple[str, str], ...]:
+        """Validated ``(tour-eoi location, SIMS centre code)`` pairs.
+
+        The multi-location setting is fail-closed: one malformed or duplicate
+        pair disables the integration instead of silently syncing only part of
+        the configured national snapshot. An empty setting preserves the
+        original ``TOUR_EOI_LOCATION`` / ``TOUR_EOI_CENTRE_CODE`` behaviour.
+        """
+        raw = (self.TOUR_EOI_LOCATION_CENTRES or "").strip()
+        if not raw:
+            location = self.tour_eoi_location
+            centre_code = self.tour_eoi_centre_code
+            if not location or not _TOUR_EOI_CENTRE_CODE_RE.fullmatch(centre_code):
+                return ()
+            return ((location, centre_code),)
+
+        pairs: list[tuple[str, str]] = []
+        locations: set[str] = set()
+        for entry in raw.split(","):
+            parts = entry.strip().split(":")
+            if len(parts) != 2:
+                return ()
+            location = parts[0].strip().lower()
+            centre_code = parts[1].strip().upper()
+            if (
+                not _TOUR_EOI_LOCATION_RE.fullmatch(location)
+                or not _TOUR_EOI_CENTRE_CODE_RE.fullmatch(centre_code)
+                or location in locations
+            ):
+                return ()
+            locations.add(location)
+            pairs.append((location, centre_code))
+        return tuple(pairs)
+
+    @property
     def tour_eoi_configured(self) -> bool:
-        return bool(self.tour_eoi_api_url and self.tour_eoi_api_key and self.tour_eoi_location)
+        return bool(
+            self.tour_eoi_api_url and self.tour_eoi_api_key and self.tour_eoi_location_centres
+        )
 
     @property
     def tour_eoi_sync_enabled(self) -> bool:

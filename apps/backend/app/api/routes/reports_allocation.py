@@ -47,6 +47,7 @@ def get_allocation_report(
         return build_allocation_report(
             db,
             allowed_centres=allowed,
+            access=access,
             event_id=filters.event_id,
             category_id=filters.category_id,
             area_id=filters.area_id,

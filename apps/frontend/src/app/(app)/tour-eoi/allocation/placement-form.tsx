@@ -1,0 +1,261 @@
+"use client";
+
+import { useId, useMemo, useRef, useState, type Ref } from "react";
+import { Combobox } from "@base-ui/react/combobox";
+import { Icon } from "@/components/icon";
+import type { TourAllocationWorkspace } from "@/lib/api-types";
+import styles from "./placement-editor.module.css";
+
+type Placement = TourAllocationWorkspace["assignments"][number];
+type Target = TourAllocationWorkspace["targets"][number];
+
+// The feed separates levels with " / "; a slash inside an area name is literal.
+function areaChoice(
+  t: Target,
+  occupied: Set<string>,
+  count: number,
+  currentId?: string,
+) {
+  const parts = t.label
+    .split(" / ")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .filter((part, i, path) => i === 0 || part !== path[i - 1]);
+  const free = t.required_count - t.assigned_count;
+  const keeping = currentId === t.id;
+  const usable = !occupied.has(t.id) && free + (keeping ? 1 : 0) >= count;
+  const status = occupied.has(t.id)
+    ? count === 1
+      ? "Already assigned"
+      : "Already assigned to someone selected"
+    : keeping && usable
+      ? "Current placement"
+      : free <= 0
+        ? "Full"
+        : free < count
+          ? `${free} left · needs ${count} places`
+          : `${free} ${free === 1 ? "place" : "places"} left`;
+  return {
+    id: t.id,
+    path: parts.join(" / ") || t.label,
+    name: parts.at(-1) || t.label,
+    parent: parts.slice(0, -1).join(" / "),
+    usable,
+    status,
+  };
+}
+type AreaChoice = ReturnType<typeof areaChoice>;
+function filterArea(area: AreaChoice, query: string) {
+  const path = area.path.toLocaleLowerCase();
+  return query
+    .toLocaleLowerCase()
+    .trim()
+    .split(/\s+/)
+    .every((word) => path.includes(word));
+}
+
+export function PlacementForm({
+  targets,
+  count,
+  personName,
+  headingRef,
+  current,
+  placements,
+  pending,
+  onSave,
+  onCancel,
+}: {
+  targets: Target[];
+  count: number;
+  personName?: string;
+  headingRef?: Ref<HTMLHeadingElement>;
+  current?: Placement;
+  placements: Placement[];
+  pending: boolean;
+  onSave: (target: string, notes: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const uid = useId();
+  const [{ target, notes }, update] = useState({
+    target: current?.target_id ?? "",
+    notes: current?.notes ?? "",
+  });
+  const [noteOpen, setNoteOpen] = useState(Boolean(notes));
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const noteInput = useRef<HTMLInputElement>(null);
+  const options = useMemo(() => {
+    const occupied = new Set(placements.map((p) => p.target_id));
+    return targets
+      .map((t) => areaChoice(t, occupied, count, current?.target_id))
+      .sort(
+        (a, b) =>
+          Number(b.usable) - Number(a.usable) ||
+          a.name.localeCompare(b.name) ||
+          a.path.localeCompare(b.path),
+      );
+  }, [placements, targets, count, current?.target_id]);
+  const selected = options.find((t) => t.id === target) ?? null;
+  const canSave = !pending && !pickerOpen && !!selected?.usable;
+
+  return (
+    <form
+      className={styles.panel}
+      aria-labelledby={uid + "-heading"}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (canSave) void onSave(target, notes);
+      }}
+      onKeyDown={(e) => {
+        // Enter in the input browses or picks; only the explicit save action assigns.
+        if (
+          e.key === "Enter" &&
+          e.target instanceof HTMLElement &&
+          e.target.getAttribute("role") === "combobox"
+        ) {
+          e.preventDefault();
+        }
+        if (
+          e.key === "Escape" &&
+          !pickerOpen &&
+          !pending &&
+          !e.defaultPrevented
+        ) {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
+    >
+      <h3
+        id={uid + "-heading"}
+        tabIndex={-1}
+        ref={headingRef}
+        className={styles.heading}
+      >
+        {current
+          ? `Edit placement for ${current.display_name}`
+          : personName
+            ? `Assign seva to ${personName}`
+            : `Assign seva to ${count} selected`}
+      </h3>
+      <div className={styles.picker}>
+        <label className={styles.label} htmlFor={uid + "-area"}>
+          Seva area
+        </label>
+        <Combobox.Root<AreaChoice>
+          items={options}
+          value={selected}
+          disabled={pending}
+          autoHighlight
+          filter={filterArea}
+          itemToStringLabel={(area) => area.path}
+          itemToStringValue={(area) => area.id}
+          isItemEqualToValue={(a, b) => a.id === b.id}
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
+          onValueChange={(area) => {
+            if (!area || area.usable)
+              update((previous) => ({ ...previous, target: area?.id ?? "" }));
+          }}
+        >
+          <Combobox.InputGroup className={styles.inputGroup}>
+            <Combobox.Input
+              id={uid + "-area"}
+              aria-label="Seva area"
+              placeholder="Search or choose an area…"
+              className={styles.input}
+            />
+            <Combobox.Trigger
+              type="button"
+              aria-label="Show seva areas"
+              className={styles.trigger}
+            >
+              <Icon name="chevDown" width={16} height={16} />
+            </Combobox.Trigger>
+          </Combobox.InputGroup>
+          <Combobox.Portal>
+            <Combobox.Positioner
+              sideOffset={4}
+              align="start"
+              className={styles.positioner}
+            >
+              <Combobox.Popup className={styles.popup}>
+                <Combobox.Empty className={styles.noResults}>
+                  No matching areas.
+                </Combobox.Empty>
+                <Combobox.List className={styles.list} aria-label="Seva areas">
+                  {(area: AreaChoice) => (
+                    <Combobox.Item
+                      key={area.id}
+                      value={area}
+                      disabled={!area.usable}
+                      className={styles.option}
+                    >
+                      <span className={styles.optionName}>
+                        <strong>{area.name}</strong>
+                        {area.parent && <small>{area.parent}</small>}
+                      </span>
+                      <span className={styles.capacity}>{area.status}</span>
+                    </Combobox.Item>
+                  )}
+                </Combobox.List>
+              </Combobox.Popup>
+            </Combobox.Positioner>
+          </Combobox.Portal>
+        </Combobox.Root>
+        {selected && !pickerOpen && (
+          <small className={styles.selectedStatus}>{selected.status}</small>
+        )}
+        {!options.some((t) => t.usable) && (
+          <p className={styles.empty} role="status">
+            {count === 1
+              ? "No other area has a place available for this person."
+              : "No area has available places for everyone selected. Try a smaller selection."}
+          </p>
+        )}
+      </div>
+      {noteOpen && (
+        <label className={styles.note} htmlFor={uid + "-note"}>
+          Allocation notes (optional)
+          <input
+            id={uid + "-note"}
+            ref={noteInput}
+            value={notes}
+            disabled={pending}
+            maxLength={500}
+            onChange={(e) => update({ target, notes: e.target.value })}
+          />
+        </label>
+      )}
+      <div className={styles.actions}>
+        {!noteOpen && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={pending}
+            onClick={() => {
+              setNoteOpen(true);
+              requestAnimationFrame(() => noteInput.current?.focus());
+            }}
+          >
+            Add note
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          disabled={pending}
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          className="btn btn-primary btn-sm"
+          disabled={!canSave}
+        >
+          {pending ? "Saving…" : current ? "Save changes" : "Assign seva"}
+        </button>
+      </div>
+    </form>
+  );
+}

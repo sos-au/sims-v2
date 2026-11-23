@@ -207,6 +207,104 @@ def test_same_snapshot_twice_is_a_no_op(session, mel):
     assert _snapshot(session) == before
 
 
+def test_one_run_fetches_and_mirrors_every_configured_location(session, mel, monkeypatch):
+    syd = make_centre(session, "SYD", "Sydney")
+    mel_person = make_sevadar(session, mel, 101, "Asha", "Rao")
+    # SIMS v1 identifiers are NOT unique across centre databases.
+    syd_person = make_sevadar(session, syd, 101, "Sam", "Young")
+    monkeypatch.setattr(
+        settings,
+        "TOUR_EOI_LOCATION_CENTRES",
+        "melbourne:MEL,sydney:SYD",
+    )
+
+    mel_item = item(1, "101", "A.R.")
+    syd_item = item(2, "101", "S.Y.")
+    bodies = {
+        "melbourne": payload([mel_item]),
+        "sydney": {**payload([syd_item]), "location": "sydney"},
+    }
+
+    def fetch(url, headers, timeout):
+        location = url.rsplit("=", 1)[-1]
+        return transport_for(bodies[location])(url, headers, timeout)
+
+    run = _sync(session, fetch=fetch)
+
+    assert (run.fetched, run.created, run.updated, run.removed) == (2, 2, 0, 0)
+    rows = _rows(session)
+    assert rows[mel_item["id"]].centre_id == mel.id
+    assert rows[mel_item["id"]].sevadar_id == mel_person.id
+    assert rows[syd_item["id"]].centre_id == syd.id
+    assert rows[syd_item["id"]].sevadar_id == syd_person.id
+
+
+def test_regional_guest_review_survives_resync_not_changed_evidence(session, mel, monkeypatch):
+    syd = make_centre(session, "SYD", "Sydney")
+    person = make_sevadar(session, syd, 102, "Sample", "Person")
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "sydney:SYD,sydney-regional:SYD")
+    monkeypatch.setattr(settings, "TOUR_EOI_INCLUDE_GUESTS", True)
+    # Deliberately reuse remote ids between two feeds mapped to the same local DB.
+    verified = item(1, "102", "SP")
+    guest = {**item(1, "", ""), "identity_mode": "guest", "guest_name": "Sample Person"}
+    sources = {"sydney": [verified], "sydney-regional": [guest]}
+
+    def fetch(url, headers, timeout):
+        assert "/allocation/submissions?" in url
+        slug = url.rsplit("=", 1)[-1]
+        return transport_for({**payload(sources[slug]), "location": slug})(url, headers, timeout)
+
+    def sync():
+        result = _sync(session, fetch=fetch)
+        assert result.status == "SUCCEEDED", result.error
+        return {r.location_slug: r for r in session.exec(select(TourEoiSubmission))}
+
+    rows = sync()
+    reviewed = rows["sydney-regional"]
+    assert reviewed.sevadar_id is None and rows["sydney"].sevadar_id == person.id
+    reviewed.sevadar_id, reviewed.match_status, reviewed.guest_match_version = (
+        person.id,
+        "MATCHED",
+        1,
+    )
+    session.commit()
+    assert sync()["sydney-regional"].sevadar_id == person.id
+    guest["guest_name"] = "Corrected Name"
+    assert sync()["sydney-regional"].sevadar_id is None
+    assert reviewed.guest_match_version == 2
+    sources["sydney-regional"] = []
+    rows = sync()
+    assert rows["sydney"].snapshot_present and not rows["sydney-regional"].snapshot_present
+
+
+def test_legacy_mirror_adopted_only_by_original_source_even_when_synced_last(
+    session, mel, monkeypatch
+):
+    original = item(1, "101", "AR")
+    q = _question("shared", "Original question", "yes_no", 1)
+    assert _sync(session, feed([original], [q])).status == "SUCCEEDED"
+    old_sub = session.exec(select(TourEoiSubmission)).one()
+    old_question = session.exec(select(TourEoiQuestion)).one()
+    old_sub.location_slug = old_question.location_slug = None  # pre-0151 data
+    session.commit()
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "another:MEL,melbourne:MEL")
+
+    def fetch(url, headers, timeout):
+        slug = url.rsplit("=", 1)[-1]
+        source = (
+            feed([original], [q])
+            if slug == "melbourne"
+            else feed([item(1, "202", "JB")], [{**q, "prompt": "Other question"}])
+        )
+        return transport_for({**source, "location": slug})(url, headers, timeout)
+
+    assert _sync(session, fetch=fetch).status == "SUCCEEDED"
+    assert old_sub.location_slug == old_question.location_slug == "melbourne"
+    assert old_sub.external_reference_id == "101" and old_question.prompt == "Original question"
+    assert len(session.exec(select(TourEoiSubmission)).all()) == 2
+    assert len(session.exec(select(TourEoiQuestion)).all()) == 2
+
+
 def test_changed_field_counts_as_update(session, mel):
     _sync(session, fixture_payload())
     changed = fixture_payload()

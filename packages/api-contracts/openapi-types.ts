@@ -3661,6 +3661,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/allocation/started": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Started Tour Allocations */
+        get: operations["get_started_tour_allocations_api_v1_tour_eoi_allocation_started_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tour Allocation */
+        get: operations["get_tour_allocation_api_v1_tour_eoi_allocation__destination__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Guests */
+        get: operations["list_guests_api_v1_tour_eoi_allocation__destination__guests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/guests/{guest_id}/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Review Guest */
+        put: operations["review_guest_api_v1_tour_eoi_allocation__destination__guests__guest_id__match_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/guests/{guest_id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Guest People */
+        get: operations["search_guest_people_api_v1_tour_eoi_allocation__destination__guests__guest_id__people_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tour Allocation Setup */
+        get: operations["get_tour_allocation_setup_api_v1_tour_eoi_allocation__destination__setup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Tour Allocation */
+        post: operations["create_tour_allocation_api_v1_tour_eoi_allocation__destination___event_id__assignments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/assignments/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Create Tour Allocations */
+        post: operations["bulk_create_tour_allocations_api_v1_tour_eoi_allocation__destination___event_id__assignments_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/assignments/{assignment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Tour Allocation */
+        put: operations["update_tour_allocation_api_v1_tour_eoi_allocation__destination___event_id__assignments__assignment_id__put"];
+        post?: never;
+        /** Delete Tour Allocation */
+        delete: operations["delete_tour_allocation_api_v1_tour_eoi_allocation__destination___event_id__assignments__assignment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/coverage": {
         parameters: {
             query?: never;
@@ -4224,6 +4378,12 @@ export interface components {
         AllocationReportRow: {
             /** Allocated */
             allocated: number;
+            /**
+             * Allocation Source
+             * @default operational_seva
+             * @enum {string}
+             */
+            allocation_source: "operational_seva" | "tour_planner";
             /** Area Id */
             area_id?: string | null;
             /** Area Name */
@@ -4234,6 +4394,8 @@ export interface components {
             category_name?: string | null;
             /** Centre Id */
             centre_id: string;
+            /** Demand Id */
+            demand_id?: string | null;
             /** Event Id */
             event_id: string;
             /** Event Name */
@@ -6593,6 +6755,24 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** GuestPage */
+        GuestPage: {
+            /** Items */
+            items: components["schemas"]["ReviewedGuest"][];
+            /** Total */
+            total: number;
+        };
+        /** GuestPerson */
+        GuestPerson: {
+            /** Display Name */
+            display_name: string;
+            /** Legacy Sevadar Id */
+            legacy_sevadar_id: number | null;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /** Source Centre Name */
+            source_centre_name: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -7929,6 +8109,13 @@ export interface components {
          * @enum {string}
          */
         ReprintReason: "DAMAGED" | "OTHER";
+        /** ReviewGuest */
+        ReviewGuest: {
+            /** Revision */
+            revision: string;
+            /** Sevadar Id */
+            sevadar_id: string | null;
+        };
         /** ReviewResolution */
         ReviewResolution: {
             /**
@@ -7947,6 +8134,23 @@ export interface components {
          * @enum {string}
          */
         ReviewStatus: "PENDING" | "APPROVED" | "REJECTED";
+        /** ReviewedGuest */
+        ReviewedGuest: {
+            /** Display Name */
+            display_name: string | null;
+            /** Guest Name */
+            guest_name: string | null;
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: string;
+            /** Sevadar Id */
+            sevadar_id: string | null;
+            /** Source Centre Name */
+            source_centre_name: string;
+            /** Source Location */
+            source_location: string;
+        };
         /** RoleArchive */
         RoleArchive: {
             /** Reason */
@@ -9719,6 +9923,172 @@ export interface components {
             display_name: string;
             /** Target Id */
             target_id: string;
+        };
+        /** TourAllocationBulkCreate */
+        TourAllocationBulkCreate: {
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Submission Ids */
+            submission_ids: string[];
+            /** Target Id */
+            target_id: string;
+        };
+        /** TourAllocationCandidate */
+        TourAllocationCandidate: {
+            /** Attendance 12M */
+            attendance_12m?: number | null;
+            /** Availability */
+            availability: string;
+            /** Display Name */
+            display_name: string;
+            /** Existing Seva */
+            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][];
+            /** External Reference Id */
+            external_reference_id: string | null;
+            /**
+             * Identity Mode
+             * @enum {string}
+             */
+            identity_mode: "verified" | "guest";
+            last_tour_seva?: components["schemas"]["TourEoiLastTourSevaRead"] | null;
+            /** Photo Url */
+            photo_url?: string | null;
+            /** Sevadar Id */
+            sevadar_id: string | null;
+            /** Source Centre Id */
+            source_centre_id: string;
+            /** Source Centre Name */
+            source_centre_name: string;
+            /** Source Location Slug */
+            source_location_slug?: string | null;
+            /** Submission Id */
+            submission_id: string;
+            /** Unavailable Dates */
+            unavailable_dates: string[] | null;
+        };
+        /** TourAllocationCreate */
+        TourAllocationCreate: {
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Submission Id */
+            submission_id: string;
+            /** Target Id */
+            target_id: string;
+        };
+        /** TourAllocationEvent */
+        TourAllocationEvent: {
+            /** Archived */
+            archived: boolean;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** TourAllocationRead */
+        TourAllocationRead: {
+            /** Attendance 12M */
+            attendance_12m?: number | null;
+            /** Display Name */
+            display_name: string;
+            /** Eligible */
+            eligible: boolean;
+            /** Existing Seva */
+            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][];
+            /** Id */
+            id: string;
+            last_tour_seva?: components["schemas"]["TourEoiLastTourSevaRead"] | null;
+            /** Notes */
+            notes: string;
+            /** Sevadar Id */
+            sevadar_id: string | null;
+            /** Source Centre Name */
+            source_centre_name: string;
+            /** Source Location Slug */
+            source_location_slug?: string | null;
+            /** Submission Id */
+            submission_id: string;
+            /** Target Id */
+            target_id: string;
+            /** Target Label */
+            target_label: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * TourAllocationSetup
+         * @description Public-to-planners event metadata, without any applicant data.
+         */
+        TourAllocationSetup: {
+            /** Configured Sources */
+            configured_sources: string[];
+            /** Event Id */
+            event_id: string | null;
+            /** Events */
+            events: components["schemas"]["TourAllocationEvent"][];
+            /** Guest Feed Enabled */
+            guest_feed_enabled: boolean;
+        };
+        /** TourAllocationStarted */
+        TourAllocationStarted: {
+            /** Area Count */
+            area_count: number;
+            /** Event Id */
+            event_id: string;
+            /** Event Name */
+            event_name: string;
+            /**
+             * Host
+             * @enum {string}
+             */
+            host: "melbourne" | "sydney" | "perth";
+            /** Placement Count */
+            placement_count: number;
+        };
+        /** TourAllocationTarget */
+        TourAllocationTarget: {
+            /** Assigned Count */
+            assigned_count: number;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Required Count */
+            required_count: number;
+        };
+        /** TourAllocationUpdate */
+        TourAllocationUpdate: {
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /** Target Id */
+            target_id: string;
+            /** Version */
+            version: number;
+        };
+        /** TourAllocationWorkspace */
+        TourAllocationWorkspace: {
+            /** Assignments */
+            assignments: components["schemas"]["TourAllocationRead"][];
+            /** Candidates */
+            candidates: components["schemas"]["TourAllocationCandidate"][];
+            /** Configured Sources */
+            configured_sources: string[];
+            /** Event Id */
+            event_id: string | null;
+            /** Events */
+            events: components["schemas"]["TourAllocationEvent"][];
+            /** Guest Feed Enabled */
+            guest_feed_enabled: boolean;
+            /** Targets */
+            targets: components["schemas"]["TourAllocationTarget"][];
         };
         /**
          * TourCanonicalisationVersion
@@ -18736,6 +19106,331 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TemporaryCardIssueResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_started_tour_allocations_api_v1_tour_eoi_allocation_started_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourAllocationStarted"][];
+                };
+            };
+        };
+    };
+    get_tour_allocation_api_v1_tour_eoi_allocation__destination__get: {
+        parameters: {
+            query?: {
+                event_id?: string | null;
+            };
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourAllocationWorkspace"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_guests_api_v1_tour_eoi_allocation__destination__guests_get: {
+        parameters: {
+            query?: {
+                status?: "matched" | "unmatched" | "all";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_guest_api_v1_tour_eoi_allocation__destination__guests__guest_id__match_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+                guest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewGuest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewedGuest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_guest_people_api_v1_tour_eoi_allocation__destination__guests__guest_id__people_get: {
+        parameters: {
+            query: {
+                search: string;
+            };
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+                guest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestPerson"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_tour_allocation_setup_api_v1_tour_eoi_allocation__destination__setup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourAllocationSetup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tour_allocation_api_v1_tour_eoi_allocation__destination___event_id__assignments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourAllocationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_create_tour_allocations_api_v1_tour_eoi_allocation__destination___event_id__assignments_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourAllocationBulkCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tour_allocation_api_v1_tour_eoi_allocation__destination___event_id__assignments__assignment_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourAllocationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_tour_allocation_api_v1_tour_eoi_allocation__destination___event_id__assignments__assignment_id__delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
