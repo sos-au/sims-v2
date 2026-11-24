@@ -27,3 +27,19 @@ describe("landingPath", () => {
     expect(landingPath(permissions([]))).toBe("/settings");
   });
 });
+
+describe("landingPath for the attendance import", () => {
+  it("lands on the import only with its permission on the database centre", () => {
+    const anywhere = permissions(["attendance_import.read"]);
+    expect(landingPath(anywhere, false, permissions([]))).toBe("/settings");
+    expect(landingPath(permissions([]), false, anywhere)).toBe(
+      "/attendance-intake",
+    );
+  });
+});
+
+describe("landingPath for QR-only users", () => {
+  it("returns the check-in screen when the user is QR-only", () => {
+    expect(landingPath(permissions(["attendance.qr"]), true)).toBe("/check-in");
+  });
+});

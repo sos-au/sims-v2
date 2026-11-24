@@ -55,6 +55,7 @@ def configure(
 ) -> None:
     monkeypatch.setattr(settings, "TOUR_EOI_API_URL", url)
     monkeypatch.setattr(settings, "TOUR_EOI_API_KEY", key)
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "")
     monkeypatch.setattr(settings, "TOUR_EOI_LOCATION", "melbourne")
     monkeypatch.setattr(settings, "TOUR_EOI_CENTRE_CODE", "MEL")
     monkeypatch.setattr(settings, "TOUR_EOI_SYNC_ENABLED", enabled)

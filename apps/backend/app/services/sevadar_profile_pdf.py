@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
+from app.services.display_time import display_date, display_date_long, display_datetime
 from app.services.pdf_fonts import ensure_latin_pdf_text, register_pdf_fonts
 
 EMPTY = ""
@@ -43,6 +44,9 @@ ROLE_LABEL: dict[str, str] = {
     "CHAIRMAN": "Chairman",
     "REPRESENTATIVE": "Representative",
     "THIRD_INCHARGE": "Third Incharge",
+    "SECONDARY": "Secondary",
+    "SECONDARY_BEFORE": "Secondary (Before)",
+    "SECONDARY_AFTER": "Secondary (After)",
 }
 
 STATE_LABEL: dict[str, str] = {
@@ -127,8 +131,7 @@ def _format_date_long(iso: str | None) -> str:
     if not iso:
         return EMPTY
     try:
-        d = date.fromisoformat(iso[:10])
-        return f"{d.day} {d.strftime('%B %Y')}"
+        return display_date_long(date.fromisoformat(iso[:10]))
     except ValueError:
         return iso
 
@@ -323,10 +326,20 @@ def _render_personal(
     pdf.set_y(max(fields_bottom, photo_bottom) + 4.0)
 
 
+def _expiry_text(iso: str) -> str:
+    try:
+        return display_date(date.fromisoformat(iso[:10]))
+    except ValueError:
+        return iso
+
+
 def _format_certificate(cert: ProfileCertItem) -> str:
     details = [
         value
-        for value in (cert.status, f"Expires: {cert.expiry_date}" if cert.expiry_date else None)
+        for value in (
+            cert.status,
+            f"Expires: {_expiry_text(cert.expiry_date)}" if cert.expiry_date else None,
+        )
         if value
     ]
     return f"{cert.name} ({'; '.join(details)})" if details else cert.name
@@ -484,12 +497,9 @@ def render_sevadar_profile_pdf(
         open_ended_end=False,
     )
 
-    local = generated_at.astimezone(display_timezone)
-    hour_12 = local.strftime("%I").lstrip("0") or "0"
-    ampm = local.strftime("%p").lower()
     footer = (
-        f"This document is auto generated from SIMS on "
-        f"{local.day} {local.strftime('%B %Y')}, {hour_12}:{local.strftime('%M')} {ampm}"
+        "This document is auto generated from SIMS on "
+        f"{display_datetime(generated_at, display_timezone)}"
     )
     pdf.set_font(pdf.profile_font, "I", 10)
     pdf.set_text_color(*TEXT_BLACK)
@@ -499,7 +509,9 @@ def render_sevadar_profile_pdf(
     raw_bytes = bytes(raw) if isinstance(raw, (bytes, bytearray)) else str(raw).encode("latin1")
     statuses = ", ".join(cert.status for cert in data.certificates if cert.status)
     expiry_dates = ", ".join(
-        f"{cert.name}: {cert.expiry_date}" for cert in data.certificates if cert.expiry_date
+        f"{cert.name}: {_expiry_text(cert.expiry_date)}"
+        for cert in data.certificates
+        if cert.expiry_date
     )
     metadata = []
     if statuses:

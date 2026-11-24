@@ -9,11 +9,12 @@ on:
 permissions:
   contents: read
 
-# A newer commit on the same PR or branch makes the older run's result moot.
-# Push runs below test every job, so cancelling a superseded develop run still
-# leaves the latest run covering everything merged before it.
+# A newer commit on the same PR makes the older run's result moot. Push runs
+# are grouped per commit and never cancelled: a push run can skip as already
+# tested (see the changes job), so a cancelled earlier push run would leave the
+# code it merged untested.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -23,15 +24,21 @@ env:
   NPM_VERSION: "12.0.1"
 
 jobs:
-  # Pull requests run only the jobs whose inputs changed. Pushes and manual
-  # runs test everything, because a push diff covers only its own commits and
-  # cannot see what a cancelled earlier run left untested.
+  # Pull requests run only the jobs whose inputs changed. Manual runs test
+  # everything. A push runs nothing when its tree is byte-identical to a merge
+  # tree a successful PR run already tested (the PR was up to date when it
+  # merged); otherwise it tests everything, because a push diff covers only its
+  # own commits.
   changes:
     # Remote runner minutes are temporarily constrained. Re-enable all jobs
     # by setting repository Actions variable RUN_REMOTE_CI=true.
     if: ${{ vars.RUN_REMOTE_CI == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the tested-tree artifact of earlier PR runs.
+      actions: read
     outputs:
       backend: ${{ steps.classify.outputs.backend }}
       frontend: ${{ steps.classify.outputs.frontend }}
@@ -42,16 +49,61 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The PR run checks out the PR merged into the current base. Its tree is
+      # what a push of that merge must match to skip.
+      - name: Record tested tree
+        if: ${{ github.event_name == 'pull_request' }}
+        run: git rev-parse 'HEAD^{tree}' > tested-tree.txt
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          name: tested-tree
+          path: tested-tree.txt
+          retention-days: 30
+
+      # A merge commit's second parent is the PR head. Any lookup failure,
+      # missing artifact or tree mismatch falls through to a full run.
+      - name: Check push tree was already tested
+        id: tested
+        if: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          if ! pr_head="$(git rev-parse --verify --quiet 'HEAD^2')"; then
+            echo "Not a merge commit; running everything."
+            exit 0
+          fi
+          runs="$(timeout 30 gh api \
+            "repos/${REPO}/actions/workflows/app-ci.yml/runs?event=pull_request&status=success&head_sha=${pr_head}&per_page=10" \
+            --jq '.workflow_runs[].id')" || runs=""
+          for run_id in $runs; do
+            dir="${RUNNER_TEMP}/tested-tree-${run_id}"
+            if timeout 60 gh run download "$run_id" -R "$REPO" -n tested-tree -D "$dir" \
+              && [ "$(cat "${dir}/tested-tree.txt")" = "$tree" ]; then
+              echo "Tree ${tree} already passed in PR run ${run_id}; skipping."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No successful PR run tested tree ${tree}; running everything."
+
       - name: Classify changed paths
         id: classify
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ALREADY_TESTED: ${{ steps.tested.outputs.skip }}
         run: |
           changed="${RUNNER_TEMP}/changed-files.txt"
+          : > "$changed"
           run_all=true
-          if [ "$EVENT_NAME" = "pull_request" ] \
+          if [ "$ALREADY_TESTED" = "true" ]; then
+            run_all=false
+          elif [ "$EVENT_NAME" = "pull_request" ] \
             && git cat-file -e "${BASE_SHA}^{commit}" \
             && git cat-file -e "${HEAD_SHA}^{commit}"; then
             git diff --name-only "${BASE_SHA}...${HEAD_SHA}" > "$changed"
@@ -76,6 +128,9 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
+    # Successful runs take up to ~13 min and grow as tests are added; the
+    # default 6-hour limit let a hung job burn its whole allowance.
+    timeout-minutes: 25
     env:
       SQLITE_VERSION: "3530400"
       SQLITE_SHA256: "0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c"
@@ -208,6 +263,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/frontend
@@ -266,6 +322,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.browser == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/frontend
@@ -309,6 +366,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.repository == 'true' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 

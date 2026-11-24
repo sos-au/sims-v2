@@ -290,6 +290,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Record an attendance reconciliation decision",
         ),
         _action(
+            "attendance.import.tag",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Mark or clear the likely contractor tag on an import row",
+        ),
+        _action(
             "attendance.import.publish",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Publish an intake record to attendance",
@@ -441,11 +446,31 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Tour cycle status transition",
         ),
         _action(
+            "tour_eoi.guest_review",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Link or unlink a guest Tour EOI after explicit identity review",
+        ),
+        _action(
             "tour.eoi_key_rotate",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Rotate tour EOI source key id",
+        ),
+        _action(
+            "tour_allocation.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Plan a Tour EOI assignment",
+        ),
+        _action(
+            "tour_allocation.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Revise a Tour EOI assignment",
+        ),
+        _action(
+            "tour_allocation.remove",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Remove a Tour EOI assignment",
         ),
         _action(
             "tour_eoi.sync_manual",
@@ -662,19 +687,6 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Denied seva assignment changelist CSV export attempt",
         ),
         _action(
-            "id_cards.export",
-            event_class=AuditEventClass.ACCESS_ACTIVITY,
-            retention_class=AuditRetentionClass.SECURITY_V1,
-            description="Successful ID-card register changelist CSV export",
-        ),
-        _action(
-            "id_cards.export.denied",
-            event_class=AuditEventClass.SECURITY_DECISION,
-            redaction_policy="security-v2",
-            retention_class=AuditRetentionClass.SECURITY_V1,
-            description="Denied ID-card register changelist CSV export attempt",
-        ),
-        _action(
             "reports.seva.export.failed",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -691,6 +703,36 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             event_class=AuditEventClass.DOMAIN_CHANGE,
             retention_class=AuditRetentionClass.OPERATIONAL_V1,
             description="Physical ID card status transition",
+        ),
+        _action(
+            "id_card.comment",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Comment added to a physical ID card",
+        ),
+        _action(
+            "id_card.qr_reset",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Physical ID card closed and replaced by a QR code reset",
+        ),
+        _action(
+            "id_card.qr_reset_undo",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="QR code reset undone; newer ID card cancelled",
+        ),
+        _action(
+            "id_card.reinstate",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Revoked ID card reinstated with its original QR code",
+        ),
+        _action(
+            "id_card.issue_new",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="New ID card issued after a revoked or returned card",
         ),
         _action(
             "id_card.revoke",
@@ -1027,6 +1069,31 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Correct sevadar attendance via superseding row",
         ),
         _action(
+            "attendance.review.submit",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Send a manual attendance entry for approval",
+        ),
+        _action(
+            "attendance.review.approve",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Approve a queued manual attendance entry and write the record",
+        ),
+        _action(
+            "attendance.review.reject",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Reject a queued manual attendance entry",
+        ),
+        _action(
+            "attendance.backdated.record_direct",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Approver saves own back-dated manual attendance",
+        ),
+        _action(
+            "attendance.review_settings.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Change manual attendance approval limits",
+        ),
+        _action(
             "sangat_attendance.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Create congregation headcount row",
@@ -1277,6 +1344,16 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("user.role_grant", "user.role_grant.denied"),
     ),
     CoverageEntry(
+        site="app.api.routes.users:set_role_centres",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "user.role_grant",
+            "user.role_grant.denied",
+            "user.role_revoke",
+            "user.role_revoke.denied",
+        ),
+    ),
+    CoverageEntry(
         site="app.api.routes.users:revoke_role",
         status=CoverageStatus.COVERED,
         action_codes=("user.role_revoke", "user.role_revoke.denied"),
@@ -1440,9 +1517,29 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("tour.cycle_transition",),
     ),
     CoverageEntry(
+        site="app.api.routes.tour_allocation_guests:review_guest",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_eoi.guest_review",),
+    ),
+    CoverageEntry(
         site="app.api.routes.tour:upsert_eoi_source",
         status=CoverageStatus.COVERED,
         action_codes=("tour.eoi_key_rotate",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation:add",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.create",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation:revise",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.update",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation:remove",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.remove",),
     ),
     CoverageEntry(
         site="app.services.tour_eoi_sync:run_sync",
@@ -1565,17 +1662,29 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         ),
     ),
     CoverageEntry(
-        site="app.services.id_card_list_export:build_id_card_list_export",
-        status=CoverageStatus.COVERED,
-        action_codes=(
-            "id_cards.export",
-            "id_cards.export.denied",
-        ),
-    ),
-    CoverageEntry(
-        site="app.services.id_cards:issue_id_card",
+        site="app.services.id_cards:create_initial_card",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.issue",),
+    ),
+    CoverageEntry(
+        site="app.services.card_lifecycle:reset_card_qr",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.qr_reset",),
+    ),
+    CoverageEntry(
+        site="app.services.card_lifecycle:undo_card_qr_reset",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.qr_reset_undo",),
+    ),
+    CoverageEntry(
+        site="app.services.card_revocation:reinstate_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.reinstate",),
+    ),
+    CoverageEntry(
+        site="app.services.card_revocation:issue_new_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.issue_new",),
     ),
     CoverageEntry(
         site="app.services.id_cards:transition_id_card",
@@ -1583,9 +1692,9 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("id_card.transition", "id_card.revoke"),
     ),
     CoverageEntry(
-        site="app.services.id_cards:replace_id_card",
+        site="app.services.card_comments:_write_comment",
         status=CoverageStatus.COVERED,
-        action_codes=("id_card.issue", "id_card.revoke"),
+        action_codes=("id_card.comment",),
     ),
     CoverageEntry(
         site="app.services.id_card_paper_print:render_paper_print",
@@ -1857,9 +1966,49 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("temp.attendance.check_in",),
     ),
     CoverageEntry(
-        site="app.api.routes.attendance:record_attendance",
+        site="app.services.attendance_write:insert_manual_attendance",
         status=CoverageStatus.COVERED,
         action_codes=("attendance.record",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_write:insert_qr_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.record",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.attendance:record_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.record", "attendance.backdated.record_direct"),
+    ),
+    CoverageEntry(
+        site="app.api.routes.attendance:submit_attendance_review",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.submit",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:submit_review_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.submit",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:approve_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.approve",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:reject_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.reject",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:record_direct_backdated",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.backdated.record_direct",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:set_review_settings",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review_settings.update",),
     ),
     CoverageEntry(
         site="app.api.routes.attendance:checkout_attendance",

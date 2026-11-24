@@ -42,6 +42,9 @@ const ROLE_OPTIONS: { value: SevaRole; label: string }[] = [
   { value: "CHAIRMAN", label: "Chairman" },
   { value: "REPRESENTATIVE", label: "Representative" },
   { value: "THIRD_INCHARGE", label: "Third Incharge" },
+  { value: "SECONDARY", label: "Secondary" },
+  { value: "SECONDARY_BEFORE", label: "Secondary (Before)" },
+  { value: "SECONDARY_AFTER", label: "Secondary (After)" },
 ];
 
 export type BulkAssignInitialSevadar = { id: string; label: string };
@@ -82,7 +85,7 @@ function BulkAssignBody({
   onAssigned?: () => void;
 }) {
   const qc = useQueryClient();
-  const { centre, centreId, isAllCentres } = useCentre();
+  const { centreId, isAllCentres } = useCentre();
   const { data: tree = [] } = useSevaAreaFullTree(undefined, centreId);
   const { data: events = [] } = useEvents(
     centreId,
@@ -92,7 +95,7 @@ function BulkAssignBody({
     500,
     isAllCentres,
   );
-  const today = getTodayIsoDate(centre?.timezone);
+  const today = getTodayIsoDate();
 
   const [eventId, setEventId] = React.useState("");
   const [categoryId, setCategoryId] = React.useState("");

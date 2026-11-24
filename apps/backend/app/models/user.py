@@ -4,6 +4,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Optional
 
+import sqlalchemy as sa
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -182,6 +183,11 @@ class UserCentreRole(AuditBase, table=True):
     revoked_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
     revoked_by: Optional[str] = Field(default=None, foreign_key="user.id", max_length=36)
     grant_source: str = Field(default="ADMIN", max_length=32, nullable=False)
+    # A non-national grant with no centre: applies at every active centre at
+    # request time, so centres added later are covered.
+    all_centres: bool = Field(
+        default=False, nullable=False, sa_column_kwargs={"server_default": sa.false()}
+    )
 
     # Relationships
     user: Optional[User] = Relationship(

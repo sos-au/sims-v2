@@ -652,10 +652,7 @@ def _preflight(
             if previous != source_id:
                 mark(source_id, "legacy displayed identifier collides")
                 mark(previous, "legacy displayed identifier collides")
-            if (
-                session.exec(select(Sevadar).where(Sevadar.simsv1_card_id == card_id)).first()
-                is not None
-            ):
+            if session.exec(select(Sevadar).where(Sevadar.card_id == card_id)).first() is not None:
                 mark(source_id, "legacy displayed identifier already exists")
             token = _token(values)
             if token is not None:
@@ -665,7 +662,7 @@ def _preflight(
                     mark(previous, "global QR token collides")
                 if (
                     session.exec(
-                        select(QrCredential).where(QrCredential.token_digest == token)
+                        select(QrCredential).where(QrCredential.id_qr_code == token)
                     ).first()
                     is not None
                 ):
@@ -995,7 +992,7 @@ def migrate_sevadars(
                             "id": target_id,
                             "sangat_id": sangat_id,
                             "simsv1_sevadar_id": source_id,
-                            "simsv1_card_id": _card_identifier(database_centre_state, source_id),
+                            "card_id": _card_identifier(database_centre_state, source_id),
                             "status": bundle.code(
                                 "Status",
                                 str(values["status_id"]),
@@ -1064,7 +1061,7 @@ def migrate_sevadars(
                                 id=str(context.target_id("qr_credential", source_id)),
                                 sevadar_id=target_id,
                                 centre_id=sangat.centre_id,
-                                token_digest=token,
+                                id_qr_code=token,
                                 kind=QrCredentialKind.LEGACY,
                                 status=QrCredentialStatus.ACTIVE,
                                 issued_at=created_at,

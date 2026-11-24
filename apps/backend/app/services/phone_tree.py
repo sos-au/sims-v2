@@ -254,6 +254,13 @@ def _style_header(ws, row: int, columns: int) -> None:
         cell.border = _BORDER
 
 
+def _yes_no_cell(value: bool | None) -> str | None:
+    """Preserve the three workbook states: Yes, No, and unanswered."""
+    if value is None:
+        return None
+    return "Yes" if value else "No"
+
+
 def _caller_workbook(
     campaign: PhoneTreeCampaign,
     team: PhoneTreeTeam,
@@ -301,8 +308,8 @@ def _caller_workbook(
                 team.team_leader_name,
                 caller.name,
                 assignment.phone_call_status,
-                "Yes" if assignment.management_response_required else None,
-                "Yes" if assignment.language_callback_required else None,
+                _yes_no_cell(assignment.management_response_required),
+                _yes_no_cell(assignment.language_callback_required),
                 assignment.additional_comments,
             ]
         )

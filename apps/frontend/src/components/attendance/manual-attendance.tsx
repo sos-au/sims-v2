@@ -16,6 +16,7 @@ import { Avatar } from "@/components/primitives";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { fileUrl } from "@/lib/api";
 import { useRecordAttendance } from "@/lib/attendance-api";
+import { useApprovalFlow } from "@/components/attendance/approval-needed-dialog";
 import { useSevadars } from "@/lib/people-api";
 import type { Sevadar } from "@/lib/api-types";
 import { getTodayIsoDate } from "@/lib/utils";
@@ -73,13 +74,7 @@ function Detail({
   );
 }
 
-export function ManualAttendance({
-  centreId,
-  timeZone,
-}: {
-  centreId: string | null;
-  timeZone?: string;
-}) {
+export function ManualAttendance({ centreId }: { centreId: string | null }) {
   const [search, setSearch] = React.useState("");
   const [selected, setSelected] = React.useState<Sevadar | null>(null);
   const [inDate, setInDate] = React.useState("");
@@ -88,7 +83,7 @@ export function ManualAttendance({
   const [outTime, setOutTime] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
 
-  const today = getTodayIsoDate(timeZone);
+  const today = getTodayIsoDate();
   const trimmed = search.trim();
   const { data, isFetching } = useSevadars({
     centreId,
@@ -143,6 +138,9 @@ export function ManualAttendance({
     setError(null);
   };
 
+  const approval = useApprovalFlow(selected?.id ?? "", reset);
+  const addRef = React.useRef<HTMLButtonElement>(null);
+
   const add = () => {
     const reason = validate();
     if (reason) {
@@ -150,25 +148,24 @@ export function ManualAttendance({
       feedback.error(reason);
       return;
     }
-    record.mutate(
-      {
-        start_time: `${checkIn}:00`,
-        ...(checkOut ? { end_time: `${checkOut}:00` } : {}),
+    const body = {
+      start_time: `${checkIn}:00`,
+      ...(checkOut ? { end_time: `${checkOut}:00` } : {}),
+    };
+    record.mutate(body, {
+      onSuccess: () => {
+        feedback.success(`Attendance added for ${fullName(selected!)}`);
+        reset();
       },
-      {
-        onSuccess: () => {
-          feedback.success(`Attendance added for ${fullName(selected!)}`);
-          reset();
-        },
-        onError: (e: unknown) => {
-          const normalized = feedback.errorFrom(e, {
-            title: "Could not add attendance",
-            description: "Try again.",
-          });
-          setError(normalized.description);
-        },
+      onError: (e: unknown) => {
+        if (approval.intercept(e, body, addRef)) return;
+        const normalized = feedback.errorFrom(e, {
+          title: "Could not add attendance",
+          description: "Try again.",
+        });
+        setError(normalized.description);
       },
-    );
+    });
   };
 
   const control: React.CSSProperties = {
@@ -340,6 +337,7 @@ export function ManualAttendance({
           style={{ ...control, width: 110 }}
         />
         <button
+          ref={addRef}
           className="btn btn-ghost btn-sm"
           onClick={add}
           disabled={record.isPending}
@@ -357,6 +355,7 @@ export function ManualAttendance({
           description={error}
         />
       )}
+      {approval.dialog}
     </div>
   );
 }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { auditLogHref, displayCorrelation } from "@/lib/audit-display";
+import {
+  auditLogHref,
+  displayCorrelation,
+  displayCell,
+} from "@/lib/audit-display";
 
 describe("audit display values", () => {
   it("hides canonical UUID correlation values", () => {
@@ -22,5 +26,13 @@ describe("audit display values", () => {
     expect(auditLogHref("user")).toBe(
       "/settings/activity-log?entity_type=user",
     );
+  });
+});
+
+describe("audit cell text", () => {
+  it("shows server text, or a dash when it is empty", () => {
+    expect(displayCell("Not printed")).toBe("Not printed");
+    expect(displayCell("")).toBe("—");
+    expect(displayCell(null)).toBe("—");
   });
 });

@@ -16,6 +16,8 @@ interface SettingsCard {
   desc: string;
   perm: string | string[] | null;
   centreScoped?: boolean;
+  /** Needs a national role holding this permission. */
+  nationalPerm?: string;
 }
 
 const CARDS: SettingsCard[] = [
@@ -46,6 +48,14 @@ const CARDS: SettingsCard[] = [
     title: "Roles & Permissions",
     desc: "Assign and revoke roles per user, scoped to a centre.",
     perm: ["role.read", "role.assign", "role.manage"],
+  },
+  {
+    href: "/settings/attendance-approvals",
+    icon: "attendance",
+    title: "Attendance approvals",
+    desc: "Set how old, or how many, manual attendance records need an approver.",
+    perm: null,
+    nationalPerm: "role.manage",
   },
   {
     href: "/settings/activity-log",
@@ -94,29 +104,35 @@ const CARDS: SettingsCard[] = [
     href: "/settings/check-in",
     icon: "id",
     title: "Check-in Policy",
-    desc: "Set certificate and Tour gates for attendance check-in.",
+    desc: "Set certificate, Tour and active seva rules for check-in.",
     perm: "check_in_policy.manage",
     centreScoped: true,
   },
 ];
 
 export default function SettingsPage() {
-  const { can, canInCentre, isLoading } = useCurrentUser();
+  const { can, canInCentre, isLoading, isNational, user } = useCurrentUser();
   const { centreId } = useCentre();
 
   if (isLoading) return null;
 
-  const visible = CARDS.filter(
-    (card) =>
+  const visible = CARDS.filter((card) => {
+    if (card.nationalPerm) {
+      return (
+        isNational &&
+        (user?.national_permissions ?? []).includes(card.nationalPerm)
+      );
+    }
+    return (
       card.perm === null ||
-      (card.centreScoped ? canInCentre(card.perm, centreId) : can(card.perm)),
-  );
+      (card.centreScoped ? canInCentre(card.perm, centreId) : can(card.perm))
+    );
+  });
 
   return (
-    <div className="page fade-in field-sheet field-sheet-list">
+    <div className="page fade-in field-sheet field-sheet-list settings-hub-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Admin</div>
           <h1 className="title">Settings</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
             Roles, activity and system configuration

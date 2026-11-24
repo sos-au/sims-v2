@@ -197,16 +197,16 @@ def seed_demo() -> int:
 
 def purge_attendance_intake() -> int:
     if Settings().APP_ENV != "production":
-        raise CliError("attendance intake purge requires APP_ENV=production")
+        raise CliError("temporary card purge requires APP_ENV=production")
     if not (os.getenv("DB_URL") or os.getenv("DATABASE_URL")):
-        raise CliError("attendance intake purge requires explicit DB_URL or DATABASE_URL")
+        raise CliError("temporary card purge requires explicit DB_URL or DATABASE_URL")
     engine = create_cli_engine(current_db_url())
     try:
         with Session(engine) as session:
             purged = purge_expired_intake_data(session)
     finally:
         engine.dispose()
-    print(f"PASS: purged attendance intake records: {purged}")
+    print(f"PASS: purged expired temporary card records: {purged}")
     return 0
 
 

@@ -5,6 +5,8 @@ from fastapi import APIRouter
 from app.api.routes import (
     attendance,
     attendance_intake,
+    attendance_intake_people,
+    attendance_review,
     audit,
     auth,
     bulk_operations,
@@ -39,6 +41,8 @@ from app.api.routes import (
     suburbs,
     temporary_subjects,
     tour,
+    tour_allocation,
+    tour_allocation_guests,
     tour_eoi,
     users,
     waitlist,
@@ -58,7 +62,10 @@ api_router.include_router(hosted_guests.router)
 api_router.include_router(temporary_subjects.router)
 api_router.include_router(attendance.router)
 api_router.include_router(attendance.dashboard_router)
+api_router.include_router(attendance_review.router)
+api_router.include_router(attendance_review.settings_router)
 api_router.include_router(attendance_intake.router)
+api_router.include_router(attendance_intake_people.router)
 api_router.include_router(seva_areas.router)
 api_router.include_router(seva.router)
 api_router.include_router(seva_demand.router)
@@ -86,4 +93,6 @@ api_router.include_router(certificate_types.router)
 api_router.include_router(check_in_policy.router)
 api_router.include_router(tour.router)
 api_router.include_router(tour_eoi.router)
+api_router.include_router(tour_allocation.router)
+api_router.include_router(tour_allocation_guests.router)
 api_router.include_router(person_deletion.router)

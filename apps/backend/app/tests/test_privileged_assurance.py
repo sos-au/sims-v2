@@ -47,11 +47,10 @@ def test_privileged_matrix_covers_user_role_and_export(monkeypatch):
         "family.export",
         "waitlist.export",
         "seva.export",
-        "id_cards.export",
         "attendance.export",
         "rotation.export",
         "sangat_attendance.export",
-        "qr_credential.write",
+        "qr_credential.reset",
     }
     assert expected <= PRIVILEGED_PERMISSIONS
     assert not any_permission_requires_totp(PRIVILEGED_PERMISSIONS)

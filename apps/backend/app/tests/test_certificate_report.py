@@ -17,7 +17,7 @@ from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import CertificateType, Sevadar, SevadarCertificate, SevadarStatus
 from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import assert_no_uuid_in_download, assert_plain_words
 
 API = "/api/v1/reports/certificates"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
@@ -46,7 +46,12 @@ def _assign(session: Session, user: User, centre_id: str, role: Role = Role.CENT
 
 
 def _make_sevadar(
-    session: Session, centre_id: str, first_name: str, *, mobile: str | None = None
+    session: Session,
+    centre_id: str,
+    first_name: str,
+    *,
+    mobile: str | None = None,
+    card_id: str | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
@@ -57,7 +62,7 @@ def _make_sevadar(
     )
     session.add(sangat)
     session.flush()
-    sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE)
+    sd = Sevadar(sangat_id=sangat.id, status=SevadarStatus.ACTIVE, card_id=card_id)
     session.add(sd)
     session.commit()
     session.refresh(sd)
@@ -261,6 +266,7 @@ def test_certificate_export_uses_public_labels(authz_client, session: Session) -
     assert_no_uuid_in_download(response)
     rows = list(csv.reader(io.StringIO(response.text)))
     assert rows[0][3] == "Centre"
+    assert_plain_words(rows, classification=None, heading_first_cell="Sevadar")
     assert "Melbourne Regional Centre" in response.text
     assert "Working With Children Check" in response.text
     assert centre.id not in response.text
@@ -270,3 +276,25 @@ def test_certificate_export_uses_public_labels(authz_client, session: Session) -
     assert scope["selected_centre"] == "Melbourne Regional Centre"
     assert scope["certificate_type"] == "Working With Children Check"
     assert not any(key.endswith("_id") for key in scope)
+
+
+def test_certificate_report_shows_new_card_id(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "CER5")
+    user = _make_user(session, "certificate-card-id")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    _make_sevadar(session, centre.id, "Newcomer", card_id="3000425")
+    certificate_type = CertificateType(
+        centre_id=centre.id, name="Working With Children Certificate", code="WWCC"
+    )
+    session.add(certificate_type)
+    session.commit()
+    params = {"centre_id": centre.id, "certificate_type_id": certificate_type.id}
+
+    body = authz_client.get(API, params=params).json()
+    assert body["rows"][0]["card_id"] == "3000425"
+    assert "simsv1_card_id" not in body["rows"][0]
+
+    export = authz_client.get(f"{API}/export", params=params)
+    assert "Card ID" in export.text
+    assert "3000425" in export.text

@@ -144,10 +144,7 @@ export default function PhoneTreePage() {
                     {campaign.completed_count.toLocaleString()} · {percentage}%
                   </td>
                   <td>{campaign.caller_count}</td>
-                  <td>
-                    {formatDisplayDate(campaign.created_at, centre?.timezone) ??
-                      "—"}
-                  </td>
+                  <td>{formatDisplayDate(campaign.created_at) ?? "—"}</td>
                   <td style={{ textAlign: "right" }}>
                     <div
                       className="row"

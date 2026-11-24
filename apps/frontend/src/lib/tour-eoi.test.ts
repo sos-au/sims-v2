@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { setDisplayTimeZone } from "@/lib/utils";
 import type {
   TourEoiQuestion,
   TourEoiRun,
@@ -6,7 +7,11 @@ import type {
   TourEoiStatus,
 } from "@/lib/api-types";
 import {
+  ageApplied,
   ageGenderLabel,
+  ageParams,
+  attendancePeriodParams,
+  attendancePeriodText,
   answerEntries,
   answerFilterOptions,
   answerParams,
@@ -95,6 +100,8 @@ function row(overrides: Partial<TourEoiSevadarRow> = {}): TourEoiSevadarRow {
   };
 }
 
+afterEach(() => setDisplayTimeZone(null));
+
 describe("attendanceBounds", () => {
   it("filters nothing without an operator or a number", () => {
     expect(attendanceBounds("", "5", "")).toEqual({});
@@ -170,21 +177,19 @@ describe("datetimes", () => {
     expect(parseUtc(null)).toBeNull();
   });
 
-  it("formats in the EOI centre's zone, defaulting to Melbourne", () => {
-    const melbourne = formatCentreDateTime("2026-10-18T03:00:00Z");
-    expect(melbourne).toMatch(/^18 Oct 2026, 2:00\s?pm AEDT$/);
-    expect(
-      formatCentreDateTime("2026-10-18T03:00:00Z", "Australia/Perth"),
-    ).toMatch(/^18 Oct 2026, 11:00\s?am AWST$/);
-    expect(formatCentreDate("2026-10-17T14:30:00Z")).toBe("18 Oct 2026");
-    expect(formatCentreDate("2026-10-17T14:30:00Z", "Australia/Perth")).toBe(
-      "17 Oct 2026",
+  it("formats in the database centre zone with the shared written-month format", () => {
+    setDisplayTimeZone("Australia/Melbourne");
+    expect(formatCentreDateTime("2026-10-18T03:00:00Z")).toBe(
+      "18 Oct 2026, 02:00 pm",
     );
+    expect(formatCentreDate("2026-10-17T14:30:00Z")).toBe("18 Oct 2026");
+    expect(formatCentreDate("2026-10-05T00:00:00Z")).toBe("05 Oct 2026");
   });
 
-  it("falls back to Melbourne for an unknown zone and dashes empty values", () => {
-    expect(formatCentreDateTime("2026-10-18T03:00:00Z", "Not/AZone")).toBe(
-      formatCentreDateTime("2026-10-18T03:00:00Z"),
+  it("reads an offset-less value as UTC and dashes empty values", () => {
+    setDisplayTimeZone("Australia/Melbourne");
+    expect(formatCentreDateTime("2026-10-18T03:00:00")).toBe(
+      "18 Oct 2026, 02:00 pm",
     );
     expect(formatCentreDateTime(null)).toBe("—");
     expect(formatCentreDate(undefined)).toBe("—");
@@ -414,5 +419,110 @@ describe("row labels", () => {
     expect(
       coveragePercent({ area: "Hall", total: 0, submitted: 0, missing: 0 }),
     ).toBe(0);
+  });
+});
+
+describe("ageParams", () => {
+  it("sends a fixed band alone and ignores typed bounds", () => {
+    expect(ageParams("", "30", "40")).toEqual({});
+    expect(ageParams("50_60", "30", "40")).toEqual({ ageBand: "50_60" });
+    expect(ageApplied("over_70", "", "")).toBe(true);
+    expect(ageApplied("", "", "")).toBe(false);
+  });
+
+  it("filters a custom range once a bound is typed", () => {
+    expect(ageParams("custom", "", "")).toEqual({});
+    expect(ageApplied("custom", "", "")).toBe(false);
+    expect(ageParams("custom", "30", "")).toEqual({
+      ageBand: "custom",
+      ageMin: 30,
+      ageMax: undefined,
+    });
+    expect(ageParams("custom", "", "45")).toEqual({
+      ageBand: "custom",
+      ageMin: undefined,
+      ageMax: 45,
+    });
+    expect(ageParams("custom", "30", "45")).toEqual({
+      ageBand: "custom",
+      ageMin: 30,
+      ageMax: 45,
+    });
+  });
+
+  it("orders a reversed pair, keeps zero and caps at 120", () => {
+    expect(ageParams("custom", "45", "30")).toEqual({
+      ageBand: "custom",
+      ageMin: 30,
+      ageMax: 45,
+    });
+    expect(ageParams("custom", "0", "5")).toMatchObject({ ageMin: 0 });
+    expect(ageParams("custom", "500", "")).toMatchObject({ ageMin: 120 });
+    expect(ageParams("custom", "abc", "")).toEqual({});
+  });
+});
+
+describe("attendancePeriodParams", () => {
+  it("defaults to twelve months", () => {
+    expect(attendancePeriodParams("", "", "")).toEqual({
+      attendancePeriod: "12m",
+    });
+    expect(attendancePeriodParams("bogus", "", "")).toEqual({
+      attendancePeriod: "12m",
+    });
+  });
+
+  it("sends the presets without dates", () => {
+    expect(attendancePeriodParams("6m", "2026-01-01", "2026-02-01")).toEqual({
+      attendancePeriod: "6m",
+    });
+    expect(attendancePeriodParams("1m", "", "")).toEqual({
+      attendancePeriod: "1m",
+    });
+  });
+
+  it("needs both dates for a custom range and orders them", () => {
+    expect(attendancePeriodParams("custom", "2026-01-01", "")).toEqual({
+      attendancePeriod: "12m",
+    });
+    expect(
+      attendancePeriodParams("custom", "2026-01-01", "2026-02-01"),
+    ).toEqual({
+      attendancePeriod: "custom",
+      attendanceFrom: "2026-01-01",
+      attendanceTo: "2026-02-01",
+    });
+    expect(
+      attendancePeriodParams("custom", "2026-02-01", "2026-01-01"),
+    ).toEqual({
+      attendancePeriod: "custom",
+      attendanceFrom: "2026-01-01",
+      attendanceTo: "2026-02-01",
+    });
+    expect(
+      attendancePeriodParams("custom", "2026-01-01", "2026-01-01"),
+    ).toEqual({
+      attendancePeriod: "custom",
+      attendanceFrom: "2026-01-01",
+      attendanceTo: "2026-01-01",
+    });
+    expect(
+      attendancePeriodParams("custom", "01/02/2026", "2026-02-01"),
+    ).toEqual({
+      attendancePeriod: "12m",
+    });
+  });
+});
+
+describe("attendancePeriodText", () => {
+  it("names the window the API counted", () => {
+    expect(attendancePeriodText(undefined, null, null)).toBe("12m");
+    expect(attendancePeriodText("12m", "2025-11-16", null)).toBe("12m");
+    expect(attendancePeriodText("6m", "2026-05-16", null)).toBe("6m");
+    expect(attendancePeriodText("1m", "2026-10-16", null)).toBe("1m");
+    expect(attendancePeriodText("custom", "2026-01-15", "2026-03-01")).toMatch(
+      /2026.*–.*2026/,
+    );
+    expect(attendancePeriodText("custom", null, null)).toBe("custom");
   });
 });

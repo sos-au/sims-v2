@@ -16,8 +16,7 @@
 | Attendance         | `apps/frontend/src/app/(app)/attendance-intake/page.tsx`              | Success/error toasts                                                                            | `feedback` adapter; inline validation                        |
 | Attendance         | `apps/frontend/src/app/(app)/attendance/page.tsx`                     | Export and attendance success/error toasts                                                      | `feedback` adapter; structured API errors                    |
 | ID cards           | `apps/frontend/src/app/(app)/id-cards/page.tsx`                       | Download/void success/error toasts                                                              | `feedback` adapter; `ConfirmDialog` for destructive actions  |
-| ID cards           | `apps/frontend/src/app/(app)/id-cards/[id]/page.tsx`                  | Transition/replacement success/error; native replacement confirmation                           | `feedback` adapter + `ConfirmDialog`                         |
-| ID cards           | `apps/frontend/src/app/(app)/id-cards/print/page.tsx`                 | Export success/error; local `errorDetail` helper                                                | `feedback` adapter + structured API errors                   |
+| ID cards           | `apps/frontend/src/components/sevadars/id-card-panel.tsx`             | Profile ID section: single-card status steps, reinstate and new card success/error              | `feedback` adapter + dialogs                                 |
 | Allocation/reports | `apps/frontend/src/app/(app)/reports/allocation/page.tsx`             | Export success/error                                                                            | `feedback` adapter                                           |
 | Allocation/reports | `apps/frontend/src/app/(app)/reports/attendance/page.tsx`             | Export success/error                                                                            | `feedback` adapter                                           |
 | Allocation/reports | `apps/frontend/src/app/(app)/reports/certificates/page.tsx`           | Export success/error                                                                            | `feedback` adapter                                           |
@@ -69,7 +68,7 @@
 
 | Owner      | File                                                           | Operation                                     | Target                                             |
 | ---------- | -------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------- |
-| ID cards   | `apps/frontend/src/app/(app)/id-cards/[id]/page.tsx`           | Replace existing card                         | `ConfirmDialog`                                    |
+| ID cards   | `apps/frontend/src/components/sevadars/id-card-panel.tsx`      | Revoke, reinstate or issue a new card         | Dialog with a typed reason                         |
 | Rotation   | `apps/frontend/src/app/(app)/rotation/page.tsx`                | Delete rotation                               | `ConfirmDialog`                                    |
 | Rotation   | `apps/frontend/src/app/(app)/rotation/[cycleId]/page.tsx`      | Finalise remaining proposals                  | `ConfirmDialog`                                    |
 | Rotation   | `apps/frontend/src/app/(app)/rotation/[cycleId]/page.tsx`      | Remove allocated waitlist entries             | `ConfirmDialog`                                    |
@@ -107,7 +106,6 @@ These files must migrate before the final cleanup removes legacy classes:
 ## Ad hoc error extraction inventory
 
 - `apps/frontend/src/app/(app)/allocation/page.tsx`: inline response-detail reads.
-- `apps/frontend/src/app/(app)/id-cards/print/page.tsx`: `errorDetail`.
 - `apps/frontend/src/app/(app)/rotation/new/page.tsx`: `errMsg`.
 - `apps/frontend/src/app/(app)/sangat-attendance/page.tsx`: inline response-detail read.
 - `apps/frontend/src/app/(app)/sangat/[sangatId]/edit/page.tsx`: `formatApiError`.

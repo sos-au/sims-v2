@@ -4,6 +4,7 @@ Status: Accepted
 Date: 2026-07-26
 Owner: Lead developer
 Approvers: Security, Product, QA
+Superseded in part by: Decision 040 (2026-11-08)
 Approval evidence: User approved the proposed opaque QR credential contract on 2026-07-30; operational HTTPS details remain governed by Decision 015.
 
 ## Decision Requested

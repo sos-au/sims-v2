@@ -5,23 +5,22 @@ GET  /tour-eoi/coverage — Satsang-area completion + filter catalog
 GET  /tour-eoi/status   — sync status only (tour_eoi.read)
 POST /tour-eoi/sync     — refresh now, synchronously (tour_eoi.sync)
 
-All endpoints require both the built-in ``NATIONAL_ADMIN`` role and the
-appropriate dedicated Tour EOI permission. They are scoped to the EOI centre
-(``TOUR_EOI_CENTRE_CODE``, Melbourne by default), where the permission must be
-held for that centre itself.
+All endpoints require the appropriate dedicated Tour EOI permission, held for
+the EOI centre (``TOUR_EOI_CENTRE_CODE``, Melbourne by default).
 
 Datetimes are UTC and serialised with a trailing ``Z``.
 """
 
 from __future__ import annotations
 
+import calendar
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import String, func, literal_column, or_, type_coerce
+from sqlalchemy import String, false, func, literal_column, or_, type_coerce
 from sqlalchemy import select as sa_select
 from sqlmodel import Session, col, select
 
@@ -31,14 +30,12 @@ from app.api.deps import (
     SessionDep,
     assert_centre_permission,
     require_permission,
-    verify_roles,
 )
 from app.core.config import MANUAL_COOLDOWN_SECONDS, settings
 from app.core.sql import iso_weekday_expr
 from app.core.time import centre_today, utc_now
 from app.models.attendance import SevadarAttendance
 from app.models.centre import Centre
-from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
@@ -58,6 +55,7 @@ from app.models.tour_eoi import (
     TourEoiSevadarCountsRead,
     TourEoiSevadarListResponse,
     TourEoiSevadarRowRead,
+    TourEoiSevaSubAreaOptionRead,
     TourEoiStatusRead,
     TourEoiSubmission,
     TourEoiSyncRun,
@@ -65,6 +63,7 @@ from app.models.tour_eoi import (
 )
 from app.services import tour_eoi_sync
 from app.services.auth import EffectiveAccess
+from app.services.tour_allocation_candidates import source_uses_host
 from app.services.tour_eoi_schedule import next_due_at
 
 router = APIRouter(prefix="/tour-eoi", tags=["tour-eoi"])
@@ -77,21 +76,30 @@ AttendanceDay = Literal["all", "saturday", "sunday"]
 SevaCategoryFilter = Literal["Satsang", "Property"]
 EoiFilter = Literal["all", "submitted", "not_submitted"]
 SortKey = Literal["name", "attendance", "submitted"]
-AgeBand = Literal["under_18", "18_50", "over_50"]
+AgeBand = Literal["under_18", "18_40", "40_50", "50_60", "60_70", "over_70", "custom"]
+AttendancePeriod = Literal["12m", "6m", "1m", "custom"]
 GenderFilter = Literal["M", "F"]
-# Inclusive (min, max) age per band; None = unbounded.
+# Inclusive (min, max) age per band; None = unbounded. Each band starts the year
+# after the previous one ends, so a person is in exactly one band ("18–40" ends
+# at 40, "40–50" starts at 41). "custom" takes its bounds from age_min/age_max.
 _AGE_BANDS: dict[str, tuple[int | None, int | None]] = {
     "under_18": (None, 17),
-    "18_50": (18, 50),
-    "over_50": (51, None),
+    "18_40": (18, 40),
+    "40_50": (41, 50),
+    "50_60": (51, 60),
+    "60_70": (61, 70),
+    "over_70": (71, None),
 }
+_MAX_AGE = 120
+# Calendar months counted back from today for each attendance preset.
+_ATTENDANCE_PERIOD_MONTHS = {"12m": 12, "6m": 6, "1m": 1}
 # ISO weekday (Monday = 1 … Sunday = 7) of the centre-local business day.
 _ISO_WEEKDAY = {"saturday": 6, "sunday": 7}
 _GENDER_CODES = {GenderEnum.MALE.value: "M", GenderEnum.FEMALE.value: "F"}
-EXCLUDED_SEVA_AREA_NAMES = {"attendance register", "pool"}
+# Attendance Register is admin noise; Pool is a real Property team and is listed.
+EXCLUDED_SEVA_AREA_NAMES = {"attendance register"}
 TOUR_EOI_SEVA_CATEGORIES = ("Satsang", "Property")
 _YEAR_IN_NAME = re.compile(r"\b(?:19|20)\d{2}\b")
-_ATTENDANCE_WINDOW_DAYS = 365
 # Sorts rows without an EOI after every submission date.
 _NO_SUBMISSION = datetime.min.replace(tzinfo=UTC)
 
@@ -107,10 +115,20 @@ def _eoi_centre_for(db: Session, access: EffectiveAccess, permission: str) -> Ce
     if centre is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=tour_eoi_sync.centre_not_found_message(),
+            detail=tour_eoi_sync.centre_not_found_message(
+                [settings.tour_eoi_location_centres[0][1]]
+                if settings.tour_eoi_location_centres
+                else None
+            ),
         )
     assert_centre_permission(access, permission, centre.id)
     return centre
+
+
+def _report_source(model: type[TourEoiQuestion] | type[TourEoiSubmission]):
+    # The existing reporting screen displays the first source, not a union of
+    # different forms that happen to share a SIMS centre.
+    return tour_eoi_sync.mirror_source(model, settings.tour_eoi_location_centres[0][0])
 
 
 def _centre_read(centre: Centre) -> TourEoiCentreRead:
@@ -215,6 +233,7 @@ def _matching_seva_area_ids(
     paths: dict[str, _SevaAreaPath],
     category: SevaCategoryFilter | None,
     area: str | None,
+    sub_area: str | None = None,
 ) -> set[str] | None:
     """Taxonomy node IDs matching a logical category/area filter.
 
@@ -222,16 +241,18 @@ def _matching_seva_area_ids(
     node under more than one event type, but operational reporting should treat
     those as one area.
     """
-    if category is None and area is None:
+    if category is None and area is None and sub_area is None:
         return None
     category_key = _name_key(category) if category else None
     area_key = _name_key(area) if area else None
+    sub_area_key = _name_key(sub_area) if sub_area else None
     return {
         area_id
         for area_id, path in paths.items()
         if not path.excluded
         and (category_key is None or _name_key(path.category) == category_key)
         and (area_key is None or _name_key(path.area) == area_key)
+        and (sub_area_key is None or _name_key(path.sub_area) == sub_area_key)
     }
 
 
@@ -243,10 +264,59 @@ def _active_seva_filters(today: date) -> list[Any]:
     ]
 
 
-def _attendance_12m_by_sevadar(
-    db: Session, sevadar_ids: set[str], day: AttendanceDay, today: date
+def _months_before(today: date, months: int) -> date:
+    """The same day-of-month *months* earlier, clamped to the month's last day."""
+    index = today.year * 12 + (today.month - 1) - months
+    year, month = divmod(index, 12)
+    month += 1
+    return date(year, month, min(today.day, calendar.monthrange(year, month)[1]))
+
+
+def _invalid(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
+
+
+def _attendance_window(
+    period: AttendancePeriod,
+    start: date | None,
+    end: date | None,
+    today: date,
+) -> tuple[date, date | None]:
+    """Inclusive [start, end] business days to count; end is None for the presets
+    (everything from the start up to now). A custom range needs both dates."""
+    if period != "custom":
+        if start is not None or end is not None:
+            raise _invalid("attendance_from and attendance_to need attendance_period=custom.")
+        return _months_before(today, _ATTENDANCE_PERIOD_MONTHS[period]), None
+    if start is None or end is None:
+        raise _invalid("A custom attendance period needs attendance_from and attendance_to.")
+    if start > end:
+        raise _invalid("attendance_from must not be after attendance_to.")
+    return start, end
+
+
+def _age_range(
+    band: AgeBand | None, age_min: int | None, age_max: int | None
+) -> tuple[int | None, int | None] | None:
+    """Inclusive (min, max) age for the age filter; None when no age filter is set."""
+    if band != "custom":
+        if age_min is not None or age_max is not None:
+            raise _invalid("age_min and age_max need age_band=custom.")
+        return None if band is None else _AGE_BANDS[band]
+    if age_min is None and age_max is None:
+        raise _invalid("A custom age range needs age_min or age_max.")
+    if age_min is not None and age_max is not None and age_min > age_max:
+        raise _invalid("age_min must not be above age_max.")
+    return age_min, age_max
+
+
+def _attendance_by_sevadar(
+    db: Session,
+    sevadar_ids: set[str],
+    day: AttendanceDay,
+    window: tuple[date, date | None],
 ) -> dict[str, int]:
-    """Distinct business days attended in the trailing 12 months.
+    """Distinct business days attended within the attendance window.
 
     ``business_day`` is already the centre-local calendar day; *day* narrows the
     count to Saturdays or Sundays."""
@@ -263,7 +333,8 @@ def _attendance_12m_by_sevadar(
             SevadarAttendance.sevadar_id.in_(sevadar_ids),
             SevadarAttendance.deleted_at.is_(None),
             SevadarAttendance.business_day.is_not(None),
-            SevadarAttendance.business_day >= today - timedelta(days=_ATTENDANCE_WINDOW_DAYS),
+            SevadarAttendance.business_day >= window[0],
+            *([SevadarAttendance.business_day <= window[1]] if window[1] is not None else []),
             *day_filters,
         )
         .group_by(SevadarAttendance.sevadar_id)
@@ -272,15 +343,27 @@ def _attendance_12m_by_sevadar(
 
 
 def _existing_seva_by_sevadar(
-    db: Session, sevadar_ids: set[str], paths: dict[str, _SevaAreaPath], today: date
+    db: Session,
+    sevadar_ids: set[str],
+    paths: dict[str, _SevaAreaPath],
+    today: date,
+    *,
+    started_only: bool = False,
 ) -> dict[str, list[TourEoiExistingSevaRead]]:
-    """Active assignments, excluding Pool/Attendance Register anywhere in the area path."""
+    """Active assignments, excluding Attendance Register anywhere in the area path."""
     if not sevadar_ids:
         return {}
 
     assignments = db.exec(
         select(Seva.sevadar_id, Seva.seva_area_id, type_coerce(Seva.role, String))
         .where(Seva.sevadar_id.in_(sevadar_ids), *_active_seva_filters(today))
+        .where(
+            *(
+                [or_(col(Seva.start_date).is_(None), Seva.start_date <= today)]
+                if started_only
+                else []
+            )
+        )
         .order_by(Seva.start_date.desc(), Seva.id)
     ).all()
     result: dict[str, list[TourEoiExistingSevaRead]] = {}
@@ -416,14 +499,20 @@ def _tour_date(start: date | None, end: date | None, name: str | None) -> date |
 
 
 def _last_tour_seva_by_sevadar(
-    db: Session, sevadar_ids: set[str], paths: dict[str, _SevaAreaPath]
+    db: Session,
+    sevadar_ids: set[str],
+    paths: dict[str, _SevaAreaPath],
+    *,
+    planning_as_of: date | None = None,
+    exclude_event_id: str | None = None,
+    before_tour: date | None = None,
 ) -> dict[str, TourEoiLastTourSevaRead]:
     """Each sevadar's seva on the most recent master tour they served (any status:
     tour seva is history). Tours are ordered by the tour's own date first, so an
     undated seva on the newer tour still beats a dated one on an older tour."""
     if not sevadar_ids:
         return {}
-    rows = db.execute(
+    statement = (
         sa_select(
             col(Seva.sevadar_id),
             col(Seva.seva_area_id),
@@ -440,14 +529,32 @@ def _last_tour_seva_by_sevadar(
             Seva.sevadar_id.in_(sevadar_ids),
             Seva.deleted_at.is_(None),
         )
-    ).all()
+    )
+    if exclude_event_id is not None:
+        statement = statement.where(Event.id != exclude_event_id)
+    rows = db.execute(statement).all()
     latest: dict[str, tuple[Any, ...]] = {}
     for sevadar_id, area_id, role, seva_start, event_name, event_start, event_end in rows:
         tour = _tour_date(event_start, event_end, event_name) or seva_start
+        if planning_as_of is not None and (
+            area_id not in paths
+            or tour is None
+            or tour > planning_as_of
+            or (seva_start and seva_start > planning_as_of)
+            or (before_tour is not None and tour >= before_tour)
+            or (before_tour is not None and seva_start is not None and seva_start >= before_tour)
+        ):
+            continue
         rank = (tour or date.min, seva_start or date.min, event_name or "", area_id or "")
         current = latest.get(sevadar_id)
         if current is None or rank > current[0]:
-            latest[sevadar_id] = (rank, area_id, role, event_name, seva_start or tour)
+            latest[sevadar_id] = (
+                rank,
+                area_id,
+                role,
+                event_name,
+                tour if planning_as_of else seva_start or tour,
+            )
     result = {}
     for sevadar_id, (_, area_id, role, event_name, when) in latest.items():
         path = paths.get(area_id) or _SevaAreaPath(None, None, None, False)
@@ -478,6 +585,11 @@ def _ordered_answers(
 
 def _eligible_filters(centre_id: str) -> list[Any]:
     """An active sevadar of the EOI centre: active person and active sevadar."""
+    if source_uses_host(settings.tour_eoi_location_centres[0][0]):
+        # The selected interstate form is stored here; host people are not its
+        # invited population. In particular a same-numbered host sevadar must
+        # never appear to have submitted a visitor's EOI in coverage reports.
+        return [false()]
     return [
         Sangat.centre_id == centre_id,
         Sangat.status == SangatStatus.ACTIVE,
@@ -494,7 +606,6 @@ def _eligible_filters(centre_id: str) -> list[Any]:
     "/sevadars",
     response_model=TourEoiSevadarListResponse,
     dependencies=[
-        Depends(verify_roles(Role.NATIONAL_ADMIN.value)),
         Depends(require_permission("tour_eoi.read")),
     ],
 )
@@ -509,11 +620,17 @@ def list_tour_eoi_sevadars(
     availability: AvailabilityFilter | None = Query(default=None),
     seva_category: SevaCategoryFilter | None = Query(default=None),
     seva_area: str | None = Query(default=None, max_length=100),
+    seva_sub_area: str | None = Query(default=None, max_length=100),
     attendance_day: AttendanceDay = Query(default="all"),
+    attendance_period: AttendancePeriod = Query(default="12m"),
+    attendance_from: date | None = Query(default=None),
+    attendance_to: date | None = Query(default=None),
     attendance_min: int | None = Query(default=None, ge=0, le=1000),
     attendance_max: int | None = Query(default=None, ge=0, le=1000),
     last_tour: str | None = Query(default=None, max_length=100),
     age_band: AgeBand | None = Query(default=None),
+    age_min: int | None = Query(default=None, ge=0, le=_MAX_AGE),
+    age_max: int | None = Query(default=None, ge=0, le=_MAX_AGE),
     gender: GenderFilter | None = Query(default=None),
     answer: list[str] = Query(default=[], max_length=20),
     sort: SortKey = Query(default="name"),
@@ -579,7 +696,11 @@ def list_tour_eoi_sevadars(
         )
         .outerjoin(Sevadar, Sevadar.id == TourEoiSubmission.sevadar_id)
         .outerjoin(Sangat, Sangat.id == Sevadar.sangat_id)
-        .where(TourEoiSubmission.centre_id == centre.id)
+        .where(
+            TourEoiSubmission.centre_id == centre.id,
+            TourEoiSubmission.identity_mode == "verified",
+            _report_source(TourEoiSubmission),
+        )
         # Newest first, so a sevadar linked to two EOIs shows the latest one.
         .order_by(TourEoiSubmission.remote_submitted_at.desc(), TourEoiSubmission.remote_id)
     ).all()
@@ -622,10 +743,12 @@ def list_tour_eoi_sevadars(
 
     visible_ids = {row.sevadar_id for row in all_rows if row.visible and row.sevadar_id}
     paths = _seva_area_paths(db)
-    attendance_12m = _attendance_12m_by_sevadar(db, visible_ids, attendance_day, today)
+    attendance_window = _attendance_window(attendance_period, attendance_from, attendance_to, today)
+    age_range = _age_range(age_band, age_min, age_max)
+    attendance_12m = _attendance_by_sevadar(db, visible_ids, attendance_day, attendance_window)
     tour_seva = _last_tour_seva_by_sevadar(db, visible_ids, paths)
 
-    matching_area_ids = _matching_seva_area_ids(paths, seva_category, seva_area)
+    matching_area_ids = _matching_seva_area_ids(paths, seva_category, seva_area, seva_sub_area)
     active_areas = (
         _active_areas_by_sevadar(db, visible_ids, today) if matching_area_ids is not None else {}
     )
@@ -669,9 +792,9 @@ def list_tour_eoi_sevadars(
                 return False
         if gender is not None and (not row.visible or _gender(row.gender) != gender):
             return False
-        if age_band is not None:
+        if age_range is not None:
             age = _age(row.birth_year, today.year) if row.visible else None
-            low, high = _AGE_BANDS[age_band]
+            low, high = age_range
             if age is None or (low is not None and age < low) or (high is not None and age > high):
                 return False
         if last_tour_key is not None:
@@ -728,7 +851,7 @@ def list_tour_eoi_sevadars(
 
     questions = db.exec(
         select(TourEoiQuestion)
-        .where(TourEoiQuestion.centre_id == centre.id)
+        .where(TourEoiQuestion.centre_id == centre.id, _report_source(TourEoiQuestion))
         .order_by(TourEoiQuestion.position, TourEoiQuestion.remote_id)
     ).all()
     positions = {q.remote_id: (q.position, q.remote_id) for q in questions}
@@ -785,6 +908,9 @@ def list_tour_eoi_sevadars(
         total=len(kept),
         counts=counts,
         attendance_day=attendance_day,
+        attendance_period=attendance_period,
+        attendance_from=attendance_window[0],
+        attendance_to=attendance_window[1],
         questions=[
             TourEoiQuestionRead(
                 id=q.remote_id,
@@ -805,7 +931,6 @@ def list_tour_eoi_sevadars(
     "/coverage",
     response_model=TourEoiCoverageResponse,
     dependencies=[
-        Depends(verify_roles(Role.NATIONAL_ADMIN.value)),
         Depends(require_permission("tour_eoi.read")),
     ],
 )
@@ -842,7 +967,9 @@ def get_tour_eoi_coverage(
     if eligible_ids:
         submission_rows = db.exec(
             select(TourEoiSubmission.sevadar_id, TourEoiSubmission.legacy_sevadar_id).where(
-                TourEoiSubmission.centre_id == centre.id
+                TourEoiSubmission.centre_id == centre.id,
+                TourEoiSubmission.identity_mode == "verified",
+                _report_source(TourEoiSubmission),
             )
         ).all()
         for sevadar_id, legacy_id in submission_rows:
@@ -855,6 +982,8 @@ def get_tour_eoi_coverage(
     # seva_area filter matches them; display_names keeps one readable name each.
     memberships: dict[tuple[str, str], set[str]] = {}
     spellings: dict[tuple[str, str], dict[str, int]] = {}
+    # Sub-areas (the actual teams) offered by the sub-area filter, per area.
+    sub_area_spellings: dict[tuple[str, str, str], dict[str, int]] = {}
     if eligible_ids:
         assignments = db.exec(
             select(Seva.sevadar_id, Seva.seva_area_id).where(
@@ -877,6 +1006,10 @@ def get_tour_eoi_coverage(
             counts = spellings.setdefault(key, {})
             counts[spelling] = counts.get(spelling, 0) + 1
             memberships.setdefault(key, set()).add(sevadar_id)
+            if path.sub_area:
+                sub_spelling = " ".join(path.sub_area.split())
+                sub_counts = sub_area_spellings.setdefault((*key, _name_key(path.sub_area)), {})
+                sub_counts[sub_spelling] = sub_counts.get(sub_spelling, 0) + 1
 
     # Most-used spelling of each area, ties broken alphabetically (deterministic).
     display_names = {
@@ -892,6 +1025,14 @@ def get_tour_eoi_coverage(
     areas = [
         TourEoiSevaAreaOptionRead(category=key[0], area=display_names[key])
         for key in sorted(memberships)
+    ]
+    sub_areas = [
+        TourEoiSevaSubAreaOptionRead(
+            category=key[0],
+            area=display_names[(key[0], key[1])],
+            sub_area=min(counts, key=lambda name: (-counts[name], name)),
+        )
+        for key, counts in sorted(sub_area_spellings.items())
     ]
     satsang_areas = []
     for key, sevadar_ids in sorted(memberships.items()):
@@ -914,6 +1055,7 @@ def get_tour_eoi_coverage(
         status=_status(db),
         categories=categories,
         areas=areas,
+        sub_areas=sub_areas,
         satsang_areas=satsang_areas,
     )
 
@@ -922,7 +1064,6 @@ def get_tour_eoi_coverage(
     "/status",
     response_model=TourEoiStatusRead,
     dependencies=[
-        Depends(verify_roles(Role.NATIONAL_ADMIN.value)),
         Depends(require_permission("tour_eoi.read")),
     ],
 )
@@ -940,7 +1081,6 @@ def get_tour_eoi_status(
     "/sync",
     response_model=TourEoiRunRead,
     dependencies=[
-        Depends(verify_roles(Role.NATIONAL_ADMIN.value)),
         Depends(require_permission("tour_eoi.sync")),
     ],
 )
@@ -953,6 +1093,14 @@ def sync_tour_eoi(
     """Refresh now. Runs in the request's worker thread; a FAILED run is still a
     200 so the UI can show its error."""
     _eoi_centre_for(db, access, "tour_eoi.sync")
+    # Refresh is atomic across every configured source; a grant for the
+    # first centre alone must never allow an operator to refresh the others.
+    try:
+        targets = tour_eoi_sync.eoi_location_centres(db)
+    except tour_eoi_sync.TourEoiError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    for target in targets:
+        assert_centre_permission(access, "tour_eoi.sync", target.centre.id)
     if not settings.tour_eoi_configured:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

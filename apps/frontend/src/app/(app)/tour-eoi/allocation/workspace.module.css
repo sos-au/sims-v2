@@ -1,0 +1,415 @@
+.controls,
+.toolbar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.controls > * {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.controls label,
+.editor label {
+  min-width: 0;
+}
+.editor {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem;
+  margin-block: 0.75rem;
+  background: var(--surface-2, var(--surface));
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+}
+.scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  margin-block: 0.75rem;
+}
+.scroll table {
+  min-width: 42rem;
+}
+.subtle {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.section {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.section h2 {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.workspace {
+  min-width: 0;
+  overflow: clip;
+}
+.filterPanel {
+  padding: 0.7rem 1rem 0.85rem;
+}
+.filterTitle .filterToggle {
+  display: none;
+}
+@media (max-width: 760px) {
+  .filterTitle .filterToggle {
+    display: inline-flex;
+  }
+  .filterGrid[data-expanded="false"] > :not(:first-child) {
+    display: none;
+  }
+  .filterGrid[data-expanded="false"] > :first-child {
+    grid-column: 1/-1;
+  }
+}
+.rosterHead,
+.selectBand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 1rem;
+}
+.rosterHead {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--field-rule);
+}
+.rosterHead > div:first-child {
+  display: flex;
+  gap: 0.4rem 0.85rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.selectBand {
+  justify-content: flex-start;
+  border-bottom: 1px solid var(--field-rule);
+  font-size: 0.84rem;
+}
+.selectBand label {
+  cursor: pointer;
+  font-weight: 600;
+}
+.selectBand input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--field-teal);
+}
+.workspace > p,
+.workspace > .actions {
+  margin: 0.6rem 1rem;
+}
+.workspace > .editor {
+  margin: 0.75rem 1rem;
+}
+.paging:not(:empty) {
+  padding: 0.65rem 1rem;
+  border-top: 1px solid var(--field-rule);
+}
+.editorRow > td {
+  padding: 0;
+}
+.editorRow .editor {
+  margin: 0;
+  border: 0;
+  border-block: 1px solid var(--field-rule);
+  border-inline-start: 3px solid var(--field-teal);
+  border-radius: 0;
+}
+.assignButton {
+  display: inline-flex;
+  white-space: nowrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.81rem;
+  padding: 0.25rem 0.55rem;
+  min-height: 1.85rem;
+  border: 1px solid var(--field-rule);
+  border-radius: 0.35rem;
+  color: var(--field-teal-dark);
+  background: var(--field-surface);
+  cursor: pointer;
+}
+.assignButton:not(:disabled):hover,
+.assignButton[aria-expanded="true"] {
+  background: var(--field-teal-wash);
+  border-color: var(--field-teal);
+}
+.assignButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.nameLink {
+  font-weight: 700;
+  color: var(--field-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.personMeta {
+  line-height: 1.25;
+}
+.section summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.filters,
+.filterGrid {
+  display: grid;
+  gap: 0.85rem;
+}
+.filterTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.filterGrid {
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.4rem), 1fr));
+  gap: 0.55rem 0.75rem;
+}
+.attendanceFilter {
+  min-width: 0;
+}
+.countBounds {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+  color: var(--ink-soft);
+  font-size: 0.79rem;
+}
+.countBounds input {
+  flex: 0 1 4.5rem;
+  min-width: 0;
+}
+.countBounds span {
+  flex: none;
+  white-space: nowrap;
+}
+.attendanceCell > :last-child {
+  white-space: nowrap;
+}
+.filterGrid label,
+.filterGrid :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.reviewContainer {
+  container-type: inline-size;
+  margin: 0;
+  min-width: 0;
+}
+.reviewTable {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.865rem;
+  text-align: left;
+  line-height: 1.4;
+}
+.reviewTable thead th {
+  background: var(--field-teal-wash);
+  color: var(--field-teal-dark);
+  border-bottom: 1px solid var(--field-rule);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  padding: 0.65rem 0.55rem;
+  vertical-align: middle;
+}
+.reviewTable th:first-child {
+  width: 2.5rem;
+}
+.reviewRow td {
+  padding: 0.56rem 0.55rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.reviewRow[data-selected="true"] {
+  background: var(--field-teal-wash);
+}
+.reviewRow:hover:not([data-selected="true"]) {
+  background: var(--surface-2);
+}
+.reviewRow .checkCell {
+  text-align: center;
+}
+.reviewRow small {
+  display: block;
+  color: var(--ink-mute);
+  font-size: 0.76rem;
+  margin-top: 0.15rem;
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.person > div:first-child {
+  flex: none;
+}
+.person strong {
+  color: var(--ink);
+}
+.personCell {
+  min-width: 9rem;
+}
+.personCell > small {
+  margin-top: 0.45rem;
+}
+.reviewTable input[type="checkbox"] {
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: var(--brand);
+}
+.sevaItem + .sevaItem {
+  margin-top: 0.45rem;
+}
+.savedPlacement {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.55rem;
+}
+.savedPlacement + .savedPlacement {
+  margin-top: 0.35rem;
+}
+.removePlacement {
+  flex: none;
+  min-height: 1.75rem;
+  padding-inline: 0.35rem;
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--danger);
+  background: transparent;
+  border: 0;
+  border-radius: 0.25rem;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+.removePlacement:not(:disabled):hover {
+  background: var(--danger-tint);
+}
+.removePlacement:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+@media (pointer: coarse) {
+  .removePlacement {
+    min-height: 44px;
+  }
+}
+.placementCell .assignButton {
+  margin-top: 0.4rem;
+}
+.mobileLabel {
+  display: none;
+}
+.editor h3 {
+  font-weight: 700;
+  font-size: 1.05rem;
+  scroll-margin-block-start: 5rem;
+}
+@container (max-width: 54rem) {
+  .reviewTable,
+  .reviewTable thead,
+  .reviewTable tbody,
+  .reviewTable thead tr {
+    display: block;
+  }
+  .reviewTable thead tr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .reviewTable thead th:first-child {
+    display: block;
+    width: auto;
+    padding: 0;
+  }
+  .reviewTable thead th:not(:first-child) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+    padding: 0;
+  }
+  .reviewTable tbody {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.6rem;
+  }
+  .reviewRow {
+    display: grid;
+    grid-template-columns: 1.4rem minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "check person person" ". attendance avail" ". current last" ". place place";
+    gap: 0.65rem 0.6rem;
+    padding: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.55rem;
+  }
+  .reviewRow td {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .editorRow,
+  .editorRow td {
+    display: block;
+    width: 100%;
+  }
+  .checkCell {
+    grid-area: check;
+    align-self: start;
+  }
+  .personCell {
+    grid-area: person;
+  }
+  .availabilityCell {
+    grid-area: avail;
+  }
+  .attendanceCell {
+    grid-area: attendance;
+  }
+  .placementCell {
+    grid-area: place;
+  }
+  .historyCell {
+    grid-area: current;
+  }
+  .lastCell {
+    grid-area: last;
+  }
+  .mobileLabel {
+    display: block;
+    margin-bottom: 0.17rem;
+    font-size: 0.69rem;
+    font-weight: 700;
+    color: var(--ink-mute);
+  }
+}
+@container (max-width: 25rem) {
+  .reviewRow {
+    grid-template-columns: 1.4rem minmax(0, 1fr);
+    grid-template-areas: "check person" ". attendance" ". avail" ". current" ". last" ". place";
+  }
+}

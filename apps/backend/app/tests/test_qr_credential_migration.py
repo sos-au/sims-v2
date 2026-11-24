@@ -92,7 +92,7 @@ def test_qr_migration_hashes_current_and_legacy_tokens(
         event.listen(engine, "connect", configure_sqlite_connection)
         with Session(engine) as session:
             rows = session.execute(
-                text("SELECT kind, status, token_digest, replacement_for_id FROM qr_credential")
+                text("SELECT kind, status, id_qr_code, replacement_for_id FROM qr_credential")
             ).all()
             columns = {row[1] for row in session.execute(text("PRAGMA table_info('sevadar')"))}
             aliases = session.execute(
@@ -124,10 +124,7 @@ def test_qr_migration_hashes_current_and_legacy_tokens(
     assert current[3] is not None
     assert "qr_code" not in columns
     assert "previous_qr_code" not in columns
-    assert aliases == [
-        ("CARD_CODE", "current-token"),
-        ("CARD_CODE_DIGEST", _legacy_migration_digest("current-token")),
-    ]
+    assert aliases == []
     assert {
         "trg_sevadar_updated_at",
         "trg_sevadar_updated_at_not_null",

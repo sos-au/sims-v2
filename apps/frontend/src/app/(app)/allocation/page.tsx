@@ -5,7 +5,7 @@
  * allocation-gap read-through (Spec 10) inlined per row, matching the design's
  * single combined screen. The read-only, export-friendly breakdown with KPI
  * tiles still lives at /reports/allocation; this page is the operational one
- * (create/edit/soft-delete demand), just enriched with each row's live
+ * (create/edit/soft-delete demand), just enriched with each row's reported
  * Allocated/Variance/Status from the same report data source.
  */
 import * as React from "react";
@@ -14,10 +14,12 @@ import { feedback } from "@/lib/feedback";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { normalizeApiError } from "@/lib/api-error";
 import { Can } from "@/components/can";
+import { AllocatedCount } from "@/components/allocation/allocated-count";
 import { Icon } from "@/components/icon";
 import { Badge, Field, inputStyle } from "@/components/primitives";
 import type { BadgeKind } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
+import { centreScopeEnabled } from "@/lib/centre-scope";
 import { useSevaAreaFullTree } from "@/lib/areas-api";
 import {
   useAllocationReport,
@@ -72,26 +74,27 @@ export default function AllocationDemandPage() {
   const updateDemand = useUpdateSevaDemand(centreId);
   const deleteDemand = useSoftDeleteSevaDemand(centreId);
 
-  // Live Allocated/Variance/Status per (event, seva area) — same source as
-  // /reports/allocation, joined onto each demand row below.
-  const { data: reportData } = useAllocationReport(
+  const report = useAllocationReport(
     { centreId, allCentres: isAllCentres },
-    canReadReport,
+    canRead && canReadReport,
   );
-  const gapByKey = React.useMemo(() => {
-    const m = new Map<
-      string,
-      { allocated: number; variance: number; status: string }
-    >();
-    for (const r of reportData?.rows ?? []) {
-      m.set(`${r.event_id}:${r.seva_area_id}`, {
-        allocated: r.allocated,
-        variance: r.variance,
-        status: r.status,
-      });
-    }
-    return m;
-  }, [reportData]);
+  const reportData =
+    canReadReport &&
+    centreScopeEnabled(centreId, isAllCentres) &&
+    !report.isError &&
+    !report.isLoading
+      ? report.data
+      : undefined;
+  const gapByKey = React.useMemo(
+    () =>
+      new Map(
+        reportData?.rows.map((r) => [
+          r.demand_id ?? `legacy:${r.event_id}:${r.seva_area_id}`,
+          r,
+        ]),
+      ),
+    [reportData],
+  );
 
   const [showAddDemand, setShowAddDemand] = React.useState(false);
   const [demandEventId, setDemandEventId] = React.useState("");
@@ -256,6 +259,8 @@ export default function AllocationDemandPage() {
     }
     return true;
   });
+  const showRows =
+    !demandList.isLoading && !demandList.isError && rows.length > 0;
 
   if (meLoading) {
     return <div className="page fade-in empty">Loading…</div>;
@@ -279,8 +284,10 @@ export default function AllocationDemandPage() {
           <div className="eyebrow">{centre?.name ?? "…"} · Allocation</div>
           <h1 className="title">Allocation</h1>
           <p className="subtitle">
-            Required vs allocated sevadars, by event and sub-area.{" "}
-            <Link href="/reports/allocation">Open allocation report</Link>
+            Required and allocated places by event and sub-area.{" "}
+            {canReadReport && (
+              <Link href="/reports/allocation">Open allocation report</Link>
+            )}
           </p>
         </div>
         <Can permission="seva_demand.write">
@@ -412,9 +419,11 @@ export default function AllocationDemandPage() {
         >
           Clear All
         </button>
-        <span className="muted list-toolbar-results">
-          {rows.length.toLocaleString()} results
-        </span>
+        {!demandList.isLoading && !demandList.isError && (
+          <span className="muted list-toolbar-results">
+            {rows.length.toLocaleString()} results
+          </span>
+        )}
       </div>
 
       {demandList.isError && (
@@ -439,7 +448,30 @@ export default function AllocationDemandPage() {
         </div>
       )}
 
-      {!demandList.isLoading && rows.length > 0 && (
+      {showRows &&
+        (!canReadReport ? (
+          <p role="note">
+            Allocation counts require report access. You can still view demand.
+          </p>
+        ) : report.isError ? (
+          <p role="alert">
+            Could not load allocation counts.{" "}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => void report.refetch()}
+            >
+              Retry report
+            </button>
+          </p>
+        ) : report.isLoading ? (
+          <p role="status">Loading allocation counts…</p>
+        ) : !reportData ? (
+          <p role="note">
+            Allocation counts are unavailable for this selection.
+          </p>
+        ) : null)}
+      {showRows && (
         <div className="card" style={{ overflow: "auto" }}>
           <table className="tbl">
             <thead>
@@ -459,14 +491,9 @@ export default function AllocationDemandPage() {
                 const leaf = leaves.find((l) => l.id === d.seva_area_id);
                 const closed = isEventClosed(d.event_id);
                 const editing = editingId === d.id && !closed;
-                const gap = gapByKey.get(`${d.event_id}:${d.seva_area_id}`);
-                const allocated = gap?.allocated ?? 0;
-                const variance = gap?.variance ?? allocated - d.required_count;
-                const status =
-                  gap?.status ??
-                  (d.required_count === 0
-                    ? "Met"
-                    : `Short (${d.required_count})`);
+                const gap =
+                  gapByKey.get(d.id) ??
+                  gapByKey.get(`legacy:${d.event_id}:${d.seva_area_id}`);
                 const eventName =
                   eventNameById.get(d.event_id) ?? "Unknown event";
                 return (
@@ -497,11 +524,15 @@ export default function AllocationDemandPage() {
                         d.required_count
                       )}
                     </td>
-                    <td>{canReadReport ? allocated : "—"}</td>
-                    <td>{canReadReport ? variance : "—"}</td>
+                    <td>{gap ? <AllocatedCount row={gap} /> : "—"}</td>
+                    <td>{gap?.variance ?? "—"}</td>
                     <td>
-                      {canReadReport ? (
-                        <Badge kind={statusBadgeKind(status)}>{status}</Badge>
+                      {gap ? (
+                        <Badge kind={statusBadgeKind(gap.status)}>
+                          {gap.status}
+                        </Badge>
+                      ) : reportData ? (
+                        "Not in report"
                       ) : (
                         "—"
                       )}

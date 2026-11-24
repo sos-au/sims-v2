@@ -3,17 +3,25 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 from typing import Any
 
+from fastapi import HTTPException, status
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.core.time import centre_today, utc_now_naive
 from app.models.base import new_uuid
+from app.models.id_card import IdCardEventSource
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.services import audit_service
+from app.services.card_ids import assign_card_id_for_request
+from app.services.card_messages import full_name, refusal
+from app.services.display_time import database_today
+from app.services.id_cards import create_initial_card
+from app.services.identifiers import allocate_human_reference_for_request
+from app.services.qr_credentials import issue_qr_credential
 
 
 class PipelineError(ValueError):
@@ -122,13 +130,15 @@ def _activate_default_waitlist(
 ) -> str:
     existing = db.execute(
         text(
-            "SELECT id, deleted_at FROM waitlist_entry "
+            "SELECT id, deleted_at, status FROM waitlist_entry "
             "WHERE sangat_id = :sid AND waitlist_type_id = :tid LIMIT 1"
         ),
         {"sid": sangat_id, "tid": waitlist_type_id},
     ).first()
     if existing is not None:
-        if existing[1] is not None:
+        # Removed on the waitlist screen (status only) or soft-deleted by the
+        # tick-box: either way revive at the back of the queue.
+        if existing[1] is not None or existing[2] == "REMOVED":
             db.execute(
                 text(
                     "UPDATE waitlist_entry SET deleted_at = NULL, removed_at = NULL, "
@@ -218,6 +228,26 @@ def _clear_default_waitlist(
     return active[0][0]
 
 
+def _issue_qr_code_for_request(
+    db: Session, *, sevadar_id: str, centre_id: str, actor_id: str, name: str
+) -> None:
+    try:
+        issue_qr_credential(db, sevadar_id=sevadar_id, centre_id=centre_id, actor_id=actor_id)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=refusal(
+                "Add to seva waitlist",
+                (
+                    "another change was saved at the same moment while the QR code for "
+                    f"{name} was being made"
+                ),
+                "Save again.",
+            ),
+        ) from exc
+
+
 def create_pipeline_for_sangat(
     db: Session,
     sangat_id: str,
@@ -243,6 +273,29 @@ def create_pipeline_for_sangat(
         )
         db.add(sevadar)
         db.flush()
+        _issue_qr_code_for_request(
+            db,
+            sevadar_id=sevadar.id,
+            centre_id=centre_id,
+            actor_id=actor_id,
+            name=full_name(sangat.first_name, sangat.last_name),
+        )
+        allocate_human_reference_for_request(
+            db,
+            entity_type="sevadar",
+            entity_uuid=sevadar.id,
+            centre_id=centre_id,
+            writer_id=f"api:{actor_id}",
+            created_by=actor_id,
+        )
+        assign_card_id_for_request(db, sevadar=sevadar)
+        create_initial_card(
+            db,
+            sevadar=sevadar,
+            centre_id=centre_id,
+            actor_id=actor_id,
+            source=IdCardEventSource.API,
+        )
         return sevadar
     if sevadar.status is SevadarStatus.BLOCKED:
         raise BlockedSevadarError("Blocked Sevadar cannot be converted to Pipeline.")
@@ -321,8 +374,9 @@ def apply_waitlist_checkbox(
     return WaitlistResult(True, entry_id, sevadar, outcome)
 
 
-# The approved UAT scope for a direct Active creation, a Pipeline conversion and
-# a promotion to Active. Order is the order operators see on the form.
+# Fields required for a direct Active creation, a Pipeline conversion and a
+# promotion to Active. Order is the order operators see on the form. Email and
+# current occupation are optional (issue #361) and are deliberately absent.
 APPLICATION_FIELD_LABELS: tuple[tuple[str, str], ...] = (
     ("s.centre_id", "Centre"),
     ("s.title", "Title"),
@@ -331,8 +385,6 @@ APPLICATION_FIELD_LABELS: tuple[tuple[str, str], ...] = (
     ("s.last_name", "Family name"),
     ("s.mobile", "Mobile"),
     ("d.birth_year", "Birth year"),
-    ("d.current_occupation", "Current occupation"),
-    ("d.email", "Email"),
 )
 
 GUARDIAN_CONTACT_LABEL = "Parent or guardian emergency contact"
@@ -367,7 +419,7 @@ def missing_application_fields(db: Session, sevadar_id: str) -> list[str]:
             missing.append("Birth year")
         return missing
 
-    if date.today().year - birth_year < 14:
+    if database_today(db).year - birth_year < 14:
         parent = db.execute(
             text(
                 "SELECT 1 FROM emergency_contact WHERE sevadar_id = :sid "

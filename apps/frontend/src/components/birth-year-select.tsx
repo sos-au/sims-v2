@@ -8,7 +8,6 @@ const DEFAULT_MIN_YEAR = 1900;
 type BirthYearSelectProps = {
   value: number | null | undefined;
   onChange: (value: number | null) => void;
-  timeZone?: string;
   minYear?: number;
   style?: React.CSSProperties;
 };
@@ -16,11 +15,10 @@ type BirthYearSelectProps = {
 export function BirthYearSelect({
   value,
   onChange,
-  timeZone,
   minYear = DEFAULT_MIN_YEAR,
   style,
 }: BirthYearSelectProps) {
-  const currentYear = Number(getTodayIsoDate(timeZone).slice(0, 4));
+  const currentYear = Number(getTodayIsoDate().slice(0, 4));
   const years = Array.from(
     { length: Math.max(0, currentYear - minYear + 1) },
     (_, index) => currentYear - index,

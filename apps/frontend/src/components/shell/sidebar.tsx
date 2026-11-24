@@ -12,7 +12,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/icon";
 import { Avatar } from "@/components/primitives";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 import { logout } from "@/lib/api";
+import { useReviewCount, useReviewQueueOn } from "@/lib/attendance-review-api";
 
 const RELEASE_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "dev";
 const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || "local";
@@ -24,8 +26,12 @@ interface NavItem {
   badge?: "live" | number;
   /** Permission required to see this item; omitted → always visible. */
   perm?: string | string[];
+  /** Permission required on the database centre, for features that work on that centre only. */
+  homeCentrePerm?: string;
   /** Role required in addition to the permission; omitted → any role. */
   role?: string | string[];
+  /** Hidden by runtime state, whatever the permissions say. */
+  hidden?: boolean;
 }
 
 interface NavSection {
@@ -45,7 +51,13 @@ export function Sidebar({
   const pathname = usePathname();
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
-  const { can, hasRole, fullName, highestRoleLabel } = useCurrentUser();
+  const { can, hasRole, fullName, highestRoleLabel, isQrOnly } =
+    useCurrentUser();
+  const canImport = useImportCan();
+  const isApprover = !isQrOnly && can("attendance.approve");
+  const waiting = useReviewCount(isApprover).data ?? 0;
+  const isManualOnly = !isQrOnly && !isApprover && can("attendance.manual");
+  const queueOn = useReviewQueueOn(isManualOnly).data === true;
 
   async function handleLogout() {
     if (isLoggingOut) return;
@@ -54,6 +66,13 @@ export function Sidebar({
     router.push("/sign-in");
     router.refresh();
   }
+
+  const QR_NAV: NavSection[] = [
+    {
+      section: "Attendance",
+      items: [{ href: "/check-in", label: "QR check-in", icon: "qr" }],
+    },
+  ];
 
   const NAV: NavSection[] = [
     {
@@ -107,10 +126,24 @@ export function Sidebar({
           perm: "sevadar.read",
         },
         {
+          href: "/attendance/approvals",
+          label: "Attendance Approvals",
+          icon: "attendance",
+          perm: ["attendance.approve", "attendance.manual"],
+          hidden: !isApprover && !queueOn,
+          badge: isApprover ? waiting : undefined,
+        },
+        {
           href: "/attendance-intake",
           label: "Attendance Import",
           icon: "attendance",
-          perm: "attendance.read",
+          homeCentrePerm: "attendance_import.read",
+        },
+        {
+          href: "/temporary-cards",
+          label: "Temporary cards",
+          icon: "id",
+          perm: "attendance.import",
         },
       ],
     },
@@ -119,7 +152,7 @@ export function Sidebar({
       items: [
         {
           href: "/seva",
-          label: "Seva Assignments",
+          label: "Seva",
           icon: "demand",
           perm: "sevadar.read",
         },
@@ -134,7 +167,6 @@ export function Sidebar({
           label: "Tour EOIs",
           icon: "tour",
           perm: "tour_eoi.read",
-          role: "NATIONAL_ADMIN",
         },
       ],
     },
@@ -176,21 +208,32 @@ export function Sidebar({
 
   // Drop items unless every configured authorization dimension passes, then
   // drop now-empty sections. The backend independently enforces the same rule.
-  const visibleNav = NAV.map((grp) => ({
-    ...grp,
-    items: grp.items.filter(
-      (it) => (!it.perm || can(it.perm)) && (!it.role || hasRole(it.role)),
-    ),
-  })).filter((grp) => grp.items.length > 0);
+  const visibleNav = (isQrOnly ? QR_NAV : NAV)
+    .map((grp) => ({
+      ...grp,
+      items: grp.items.filter(
+        (it) =>
+          !it.hidden &&
+          (!it.perm || can(it.perm)) &&
+          (!it.homeCentrePerm || canImport(it.homeCentrePerm)) &&
+          (!it.role || hasRole(it.role)),
+      ),
+    }))
+    .filter((grp) => grp.items.length > 0);
 
-  const isActive = (href: string) => {
+  const matches = (href: string) => {
     if (href === "/") return pathname === "/";
-    // Hub path: exact only so /reports/allocation activates report nav, not Reports hub.
-    if (href === "/reports") return pathname === "/reports";
-    if (href === "/id-cards")
-      return pathname === "/id-cards" || pathname.startsWith("/id-cards/");
+    // Hub paths match exactly so /reports/allocation activates report nav, not Reports hub.
+    if (href === "/reports" || href === "/id-cards") return pathname === href;
     return pathname === href || pathname.startsWith(href + "/");
   };
+  // The longest matching href wins, so /attendance/approvals does not also
+  // light up /attendance.
+  const activeHref = visibleNav
+    .flatMap((grp) => grp.items.map((it) => it.href))
+    .filter(matches)
+    .sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => href === activeHref;
 
   return (
     <aside className="sidebar">
@@ -233,6 +276,11 @@ export function Sidebar({
                   className={"nav-item" + (active ? " active" : "")}
                   onClick={onNavigate}
                   title={it.label}
+                  aria-label={
+                    typeof it.badge === "number" && it.badge > 0
+                      ? `${it.label}, ${it.badge} waiting`
+                      : undefined
+                  }
                 >
                   <Icon name={it.icon} />
                   <span className="nav-text">{it.label}</span>
@@ -249,9 +297,11 @@ export function Sidebar({
                       }}
                     />
                   )}
-                  {typeof it.badge === "number" &&
-                    it.badge > 0 &&
-                    !collapsed && <span className="nav-badge">{it.badge}</span>}
+                  {typeof it.badge === "number" && it.badge > 0 && (
+                    <span className="nav-badge" aria-hidden="true">
+                      {it.badge}
+                    </span>
+                  )}
                 </Link>
               );
             })}

@@ -765,7 +765,7 @@ def test_preview_outcomes_put_no_card_last_then_sort_by_name(
     beta = world.sevadar("Beta", world.pool, mobile="0412 000 202")
     alpha = world.sevadar("Alpha", world.pool, mobile="0412 000 203")
     for sevadar in (beta, alpha):
-        sevadar.simsv1_card_id = None
+        sevadar.card_id = None
         session.add(sevadar)
     session.commit()
     audience = _create(authz_client, world, attendance_enabled=False)

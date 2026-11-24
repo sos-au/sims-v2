@@ -235,6 +235,27 @@ def test_replace_certificates_preserves_manual_verification(authz_client, sessio
     assert cert_row["manually_verified_at"]
 
 
+def test_certificate_comment_round_trips_and_blank_clears(authz_client, session: Session) -> None:
+    centre = _make_centre(session, "CMT")
+    user = _make_user(session, "cert-comment")
+    _assign(session, user, centre.id)
+    authz_client.set_user(user)
+    sd = _make_sevadar(session, centre.id, "Comment")
+    cert = _make_certificate(session, centre.id, sd.id)
+    type_id = cert.certificate_type_id
+
+    def patch(comment):
+        resp = authz_client.patch(
+            f"{API}/sevadars/{sd.id}",
+            json={"certificates": [{"certificate_type_id": type_id, "comment": comment}]},
+        )
+        assert resp.status_code == 200, resp.text
+        return authz_client.get(f"{API}/sevadars/{sd.id}").json()["certificates"][0]["comment"]
+
+    assert patch("  Class HR  ") == "Class HR"
+    assert patch("   ") is None
+
+
 def test_replace_certificates_does_not_copy_verification_between_duplicate_types(
     authz_client, session: Session
 ) -> None:

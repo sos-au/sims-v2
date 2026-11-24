@@ -24,6 +24,19 @@ describe("proxy", () => {
     );
   });
 
+  it("opens the kiosk pages without a session so a kiosk never shows sign-in", () => {
+    for (const path of ["/kiosk", "/kiosk/check-in?token=abc"]) {
+      const response = proxy(request(path));
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+    }
+  });
+
+  it("does not treat a page path that only starts with kiosk as a kiosk page", () => {
+    const response = proxy(request("/kiosks"));
+    expect(response.headers.get("location")).toContain("/sign-in");
+  });
+
   it("does not treat a page path that only starts with api as an API call", () => {
     const response = proxy(request("/apiary"));
     expect(response.headers.get("location")).toContain("/sign-in");

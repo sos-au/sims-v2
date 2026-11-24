@@ -10,7 +10,6 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
-import { useCentre } from "@/components/centre-context";
 import { auditLogHref } from "@/lib/audit-display";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import {
@@ -76,7 +75,6 @@ const TRANSPORT_LABEL: Record<string, string> = {
 
 export default function WaitlistDetailPage() {
   const params = useParams<{ entryId: string }>();
-  const { centre } = useCentre();
   const { data: w, isLoading, isError } = useWaitlistEntry(params.entryId);
   const update = useUpdateWaitlistEntry(params.entryId);
   const { canInCentre } = useCurrentUser();
@@ -118,7 +116,7 @@ export default function WaitlistDetailPage() {
   const name = fullName(w.first_name, w.last_name);
   const closed = w.status === "REMOVED";
   const age = w.birth_year
-    ? Number(getTodayIsoDate(centre?.timezone).slice(0, 4)) - w.birth_year
+    ? Number(getTodayIsoDate().slice(0, 4)) - w.birth_year
     : null;
 
   return (
@@ -187,11 +185,7 @@ export default function WaitlistDetailPage() {
                   <>
                     <span>·</span>
                     <span>
-                      Added{" "}
-                      {formatDisplayDate(
-                        w.original_waitlisted_at,
-                        centre?.timezone,
-                      ) ?? "—"}
+                      Added {formatDisplayDate(w.original_waitlisted_at) ?? "—"}
                     </span>
                   </>
                 )}
@@ -199,8 +193,7 @@ export default function WaitlistDetailPage() {
                   <>
                     <span>·</span>
                     <span>
-                      Removed{" "}
-                      {formatDisplayDate(w.removed_at, centre?.timezone) ?? "—"}
+                      Removed {formatDisplayDate(w.removed_at) ?? "—"}
                     </span>
                   </>
                 )}
@@ -243,7 +236,9 @@ export default function WaitlistDetailPage() {
                 <Icon name="user" style={{ width: 15, height: 15 }} /> View
                 sangat profile
               </Link>
-              {w.is_sevadar && w.sevadar_id && (
+              {/* is_sevadar excludes only Pipeline, so a linked record that
+                  does not count as a sevadar is the waitlist Pipeline profile. */}
+              {w.sevadar_id && (
                 <Link
                   href={`/sevadars/${w.sevadar_id}?from=${encodeURIComponent(
                     `/waitlist/${w.id}`,
@@ -251,7 +246,7 @@ export default function WaitlistDetailPage() {
                   className="btn btn-sm wl-detail-action"
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
-                  Sevadar profile
+                  {w.is_sevadar ? "Sevadar profile" : "Pipeline profile"}
                 </Link>
               )}
               {!closed ? (
@@ -279,7 +274,7 @@ export default function WaitlistDetailPage() {
       </div>
 
       {/* summary grid — editable inline */}
-      <EditableSummary w={w} timeZone={centre?.timezone} />
+      <EditableSummary w={w} />
 
       {/* two-column body: caller + log form on the left, timeline on the right */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 28 }}>
@@ -288,10 +283,7 @@ export default function WaitlistDetailPage() {
           <LogAttempt entryId={w.id} />
         </div>
         <div>
-          <ContactLog
-            attempts={w.contact_attempts}
-            timeZone={centre?.timezone}
-          />
+          <ContactLog attempts={w.contact_attempts} />
         </div>
       </div>
       <ConfirmDialog
@@ -424,13 +416,7 @@ function YesNo({
 }
 
 /** Summary fields, editable inline — each control PATCHes the entry directly. */
-function EditableSummary({
-  w,
-  timeZone,
-}: {
-  w: WaitlistDetail;
-  timeZone?: string;
-}) {
+function EditableSummary({ w }: { w: WaitlistDetail }) {
   const update = useUpdateWaitlistEntry(w.id);
   const patch = (body: WaitlistPatch) => update.mutate(body);
 
@@ -503,7 +489,7 @@ function EditableSummary({
       </EditCell>
       <KV
         label="Added date"
-        value={formatDisplayDate(w.original_waitlisted_at, timeZone) ?? "—"}
+        value={formatDisplayDate(w.original_waitlisted_at) ?? "—"}
       />
     </div>
   );
@@ -637,13 +623,7 @@ function LogAttempt({ entryId }: { entryId: string }) {
   );
 }
 
-function ContactLog({
-  attempts,
-  timeZone,
-}: {
-  attempts: ContactAttempt[];
-  timeZone?: string;
-}) {
+function ContactLog({ attempts }: { attempts: ContactAttempt[] }) {
   return (
     <div>
       <SectionTitle>
@@ -697,7 +677,7 @@ function ContactLog({
                     {a.by_name ?? "Unknown"}
                   </span>
                   <span className="faint" style={{ fontSize: 12 }}>
-                    {formatDisplayDate(a.attempted_at, timeZone) ?? "—"}
+                    {formatDisplayDate(a.attempted_at) ?? "—"}
                   </span>
                 </div>
                 {a.notes ? (

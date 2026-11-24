@@ -9,20 +9,19 @@
  * attendance, last tour seva, gender, age and the EOI answers; a row expands to
  * show every answer. "By area" is the Satsang-area completion breakdown. EOIs
  * are pulled from the tour EOI system by the backend on a schedule (plus a
- * manual "Refresh now" for `tour_eoi.sync` holders). Gated by both the
- * `NATIONAL_ADMIN` role and `tour_eoi.read`; the backend enforces the same AND
- * rule and requires the permission for the EOI centre. The EOI centre is fixed
- * by the backend, so the centre switcher does not apply.
+ * manual "Refresh now" for `tour_eoi.sync` holders). Gated by `tour_eoi.read`
+ * for the EOI centre. The EOI centre is fixed by the backend, so the centre
+ * switcher does not apply.
  */
 import * as React from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { Badge, roleLabel } from "@/components/primitives";
 import { Can } from "@/components/can";
-import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { mayAllocateTour } from "@/lib/tour-allocation";
 import type {
   TourEoiAreaCoverage,
   TourEoiCoverage,
@@ -37,7 +36,6 @@ import {
   useRefreshTourEoi,
   useTourEoiCoverage,
   useTourEoiSevadars,
-  type TourEoiAgeBand,
   type TourEoiAttendanceDay,
   type TourEoiEoiFilter,
   type TourEoiGender,
@@ -46,24 +44,29 @@ import {
 } from "@/lib/tour-eoi-api";
 import {
   AGE_BAND_OPTS,
+  AGE_MAX,
   ATTENDANCE_DAY_OPTS,
   ATTENDANCE_MAX,
   ATTENDANCE_OP_OPTS,
+  ATTENDANCE_PERIOD_OPTS,
   AVAILABILITY_OPTS,
   DEFAULT_CENTRE_NAME,
-  DEFAULT_TIME_ZONE,
   EOI_SEGMENTS,
   GENDER_OPTS,
   MATCH_OPTS,
   SEVA_CATEGORY_OPTS,
   SORT_OPTS,
+  ageApplied,
   ageGenderLabel,
+  ageParams,
   answerEntries,
   answerFilterOptions,
   answerParams,
   attendanceApplied,
   attendanceBounds,
   attendanceParams,
+  attendancePeriodParams,
+  attendancePeriodText,
   attendanceUnit,
   autoSyncLabel,
   coveragePercent,
@@ -92,13 +95,7 @@ const DANGER_INK = "oklch(0.46 0.14 25)";
 const WARN_INK = "oklch(0.46 0.12 60)";
 
 /** One compact line under the page title; errors and warnings get their own line. */
-function SyncLine({
-  status,
-  timeZone,
-}: {
-  status: TourEoiStatus;
-  timeZone: string;
-}) {
+function SyncLine({ status }: { status: TourEoiStatus }) {
   const badge = syncBadge(status);
   const run = status.last_run;
   return (
@@ -111,7 +108,7 @@ function SyncLine({
         <Badge kind={badge.kind}>{badge.label}</Badge>
         <span className="muted">
           {status.last_success_at
-            ? `Last synced ${formatCentreDateTime(status.last_success_at, timeZone)}`
+            ? `Last synced ${formatCentreDateTime(status.last_success_at)}`
             : "No successful sync yet"}
           {" · "}
           {autoSyncLabel(status)}
@@ -121,8 +118,7 @@ function SyncLine({
       {run && run.status === "FAILED" && (
         <div style={{ fontSize: 12.5, color: DANGER_INK }}>
           Last attempt ({runTriggerLabel(run)},{" "}
-          {formatCentreDateTime(run.finished_at ?? run.started_at, timeZone)})
-          failed
+          {formatCentreDateTime(run.finished_at ?? run.started_at)}) failed
           {status.consecutive_failures > 1 &&
             ` — ${status.consecutive_failures} failures in a row`}
           {run.error && (
@@ -346,6 +342,35 @@ function Availability({ sub }: { sub: TourEoiRowSubmission }) {
   );
 }
 
+function DateBox({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+}) {
+  return (
+    <input
+      type="date"
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      style={{
+        border: "1px solid var(--line)",
+        borderRadius: 8,
+        padding: "5px 8px",
+        fontSize: 12.5,
+        fontWeight: 600,
+        background: "var(--filter-surface, var(--paper-2))",
+        color: "var(--ink)",
+        outline: "none",
+      }}
+    />
+  );
+}
+
 function Attendance12Months({
   count,
   day,
@@ -420,26 +445,20 @@ function LastTourSeva({
   );
 }
 
-function EoiCell({
-  sub,
-  timeZone,
-}: {
-  sub: TourEoiRowSubmission | null | undefined;
-  timeZone: string;
-}) {
+function EoiCell({ sub }: { sub: TourEoiRowSubmission | null | undefined }) {
   if (!sub) return <Badge kind="warn">Not submitted</Badge>;
   const match = matchMeta(sub.match_status);
   return (
     <div className="col" style={{ gap: 3, alignItems: "flex-start" }}>
       <span
-        title={`Submitted ${formatCentreDateTime(sub.remote_submitted_at, timeZone)}`}
+        title={`Submitted ${formatCentreDateTime(sub.remote_submitted_at)}`}
       >
         <Badge kind="ok">
           <Icon name="check" /> Submitted
         </Badge>
       </span>
       <span className="faint" style={{ fontSize: 11.5, whiteSpace: "nowrap" }}>
-        {formatCentreDate(sub.remote_submitted_at, timeZone)}
+        {formatCentreDate(sub.remote_submitted_at)}
         {wasEdited(sub) && " · edited"}
       </span>
       {sub.match_status !== "MATCHED" && (
@@ -573,17 +592,19 @@ function NumberBox({
   value,
   onChange,
   label,
+  max = ATTENDANCE_MAX,
 }: {
   value: string;
   onChange: (v: string) => void;
   label: string;
+  max?: number;
 }) {
   return (
     <input
       type="number"
       inputMode="numeric"
       min={0}
-      max={ATTENDANCE_MAX}
+      max={max}
       aria-label={label}
       value={value}
       onChange={(e) =>
@@ -632,9 +653,8 @@ function EmptyRow({
 }
 
 export default function TourEoiPage() {
-  const { can, hasRole, isLoading: meLoading } = useCurrentUser();
-  const { centres } = useCentre();
-  const allowed = hasRole("NATIONAL_ADMIN") && can("tour_eoi.read");
+  const { user, can, isLoading: meLoading } = useCurrentUser();
+  const allowed = can("tour_eoi.read");
   const [view, setView] = React.useState<"list" | "areas">("list");
   const [q, setQ] = React.useState("");
   const [eoi, setEoi] = React.useState<TourEoiEoiFilter>("all");
@@ -644,13 +664,19 @@ export default function TourEoiPage() {
     "" | TourEoiSevaCategory
   >("");
   const [sevaArea, setSevaArea] = React.useState("");
+  const [sevaSubArea, setSevaSubArea] = React.useState("");
   const [attendanceDay, setAttendanceDay] = React.useState("");
+  const [attendancePeriod, setAttendancePeriod] = React.useState("");
+  const [attendanceFrom, setAttendanceFrom] = React.useState("");
+  const [attendanceTo, setAttendanceTo] = React.useState("");
   const [attendanceOp, setAttendanceOp] = React.useState<AttendanceOp>("");
   const [attendanceA, setAttendanceA] = React.useState("");
   const [attendanceB, setAttendanceB] = React.useState("");
   const [lastTour, setLastTour] = React.useState("");
   const [gender, setGender] = React.useState("");
   const [ageBand, setAgeBand] = React.useState("");
+  const [ageFrom, setAgeFrom] = React.useState("");
+  const [ageTo, setAgeTo] = React.useState("");
   const [answerFilters, setAnswerFilters] = React.useState<
     Record<string, string>
   >({});
@@ -660,19 +686,22 @@ export default function TourEoiPage() {
   const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set());
 
   // Typed inputs (search, attendance numbers) settle before they hit the API.
-  const typed = JSON.stringify([q, attendanceA, attendanceB]);
+  const typed = JSON.stringify([q, attendanceA, attendanceB, ageFrom, ageTo]);
   const [debouncedTyped, setDebouncedTyped] = React.useState(typed);
   React.useEffect(() => {
     const t = setTimeout(() => setDebouncedTyped(typed), 300);
     return () => clearTimeout(t);
   }, [typed]);
-  const [search, debouncedA, debouncedB] = JSON.parse(debouncedTyped) as [
-    string,
-    string,
-    string,
-  ];
+  const [search, debouncedA, debouncedB, debouncedAgeFrom, debouncedAgeTo] =
+    JSON.parse(debouncedTyped) as [string, string, string, string, string];
 
   const bounds = attendanceBounds(attendanceOp, debouncedA, debouncedB);
+  const period = attendancePeriodParams(
+    attendancePeriod,
+    attendanceFrom,
+    attendanceTo,
+  );
+  const age = ageParams(ageBand, debouncedAgeFrom, debouncedAgeTo);
   const answers = answerParams(answerFilters);
 
   // Adjusting state during render (React-sanctioned pattern) instead of an
@@ -684,11 +713,13 @@ export default function TourEoiPage() {
     availability,
     sevaCategory,
     sevaArea,
+    sevaSubArea,
     attendanceDay,
+    period,
     bounds,
     lastTour,
     gender,
-    ageBand,
+    age,
     answers,
     sort,
   ]);
@@ -705,11 +736,13 @@ export default function TourEoiPage() {
     availability: availability || undefined,
     sevaCategory: sevaCategory || undefined,
     sevaArea: sevaArea || undefined,
+    sevaSubArea: sevaSubArea || undefined,
     attendanceDay: (attendanceDay || "all") as TourEoiAttendanceDay,
+    ...period,
     ...attendanceParams(bounds),
     lastTour: lastTour || undefined,
     gender: (gender || undefined) as TourEoiGender | undefined,
-    ageBand: (ageBand || undefined) as TourEoiAgeBand | undefined,
+    ...age,
     answers,
     sort,
     offset: page * PAGE_SIZE,
@@ -742,11 +775,9 @@ export default function TourEoiPage() {
   );
   const filterQuestions = questions.filter((question) => question.active);
   const neverSynced = !!status && !status.last_success_at;
-  // The backend fixes the EOI centre; show its own name and wall-clock time.
+  // The backend fixes the EOI centre; show its own name.
   const eoiCentre = shown?.centre ?? coverage.data?.centre;
   const centreName = eoiCentre?.name ?? DEFAULT_CENTRE_NAME;
-  const timeZone =
-    centres.find((c) => c.id === eoiCentre?.id)?.timezone ?? DEFAULT_TIME_ZONE;
 
   const areaOptions = React.useMemo(
     () =>
@@ -754,6 +785,16 @@ export default function TourEoiPage() {
         .filter((option) => option.category === sevaCategory)
         .map((option) => ({ value: option.area, label: option.area })),
     [coverage.data?.areas, sevaCategory],
+  );
+  const subAreaOptions = React.useMemo(
+    () =>
+      (coverage.data?.sub_areas ?? [])
+        .filter(
+          (option) =>
+            option.category === sevaCategory && option.area === sevaArea,
+        )
+        .map((option) => ({ value: option.sub_area, label: option.sub_area })),
+    [coverage.data?.sub_areas, sevaCategory, sevaArea],
   );
   // An area drops out of the catalog once its last active seva ends; clear the
   // filter rather than keep applying one the dropdown can no longer show.
@@ -763,6 +804,13 @@ export default function TourEoiPage() {
     !areaOptions.some((option) => option.value === sevaArea)
   ) {
     setSevaArea("");
+  }
+  if (
+    coverage.data &&
+    sevaSubArea &&
+    !subAreaOptions.some((option) => option.value === sevaSubArea)
+  ) {
+    setSevaSubArea("");
   }
   const lastTourOptions = React.useMemo(
     () => [
@@ -797,8 +845,8 @@ export default function TourEoiPage() {
           Not authorized
         </h1>
         <p className="faint" style={{ marginTop: 6 }}>
-          You need the National administrator role and the{" "}
-          <code>tour_eoi.read</code> permission to view {centreName} tour EOIs.
+          You need the <code>tour_eoi.read</code> permission to view{" "}
+          {centreName} tour EOIs.
         </p>
       </div>
     );
@@ -812,13 +860,16 @@ export default function TourEoiPage() {
     availability ||
     sevaCategory ||
     sevaArea ||
+    sevaSubArea ||
     attendanceApplied(bounds) ||
+    period.attendancePeriod !== "12m" ||
     lastTour ||
     gender ||
-    ageBand ||
+    ageApplied(ageBand, debouncedAgeFrom, debouncedAgeTo) ||
     activeAnswerFilters
   );
-  const anyControlSet = filtersActive || !!q || !!attendanceOp;
+  const anyControlSet =
+    filtersActive || !!q || !!attendanceOp || !!attendancePeriod || !!ageBand;
   const clearFilters = () => {
     setQ("");
     setEoi("all");
@@ -826,17 +877,28 @@ export default function TourEoiPage() {
     setAvailability("");
     setSevaCategory("");
     setSevaArea("");
+    setSevaSubArea("");
     setAttendanceOp("");
     setAttendanceA("");
     setAttendanceB("");
+    setAttendancePeriod("");
+    setAttendanceFrom("");
+    setAttendanceTo("");
     setLastTour("");
     setGender("");
     setAgeBand("");
+    setAgeFrom("");
+    setAgeTo("");
     setAnswerFilters({});
   };
   const selectSevaCategory = (value: string) => {
     setSevaCategory(value as "" | TourEoiSevaCategory);
     setSevaArea("");
+    setSevaSubArea("");
+  };
+  const selectSevaArea = (value: string) => {
+    setSevaArea(value);
+    setSevaSubArea("");
   };
   const viewArea = (area: string, eoiFilter: TourEoiEoiFilter) => {
     clearFilters();
@@ -864,32 +926,39 @@ export default function TourEoiPage() {
           <div className="eyebrow">{centreName} · Tour EOIs</div>
           <h1 className="title">{centreName} tour EOIs</h1>
           {status ? (
-            <SyncLine status={status} timeZone={timeZone} />
+            <SyncLine status={status} />
           ) : (
             <p className="subtitle">
               Sevadars and their tour expressions of interest
             </p>
           )}
         </div>
-        <Can permission="tour_eoi.sync" centreId={eoiCentre?.id ?? null}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => refresh.mutate()}
-            disabled={refresh.isPending || !status?.configured}
-            title={
-              status && !status.configured
-                ? "Tour EOI sync is not configured"
-                : undefined
-            }
-          >
-            <Icon
-              name="refresh"
-              className={refresh.isPending ? "animate-spin" : undefined}
-            />
-            {refresh.isPending ? "Refreshing…" : "Refresh now"}
-          </button>
-        </Can>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          {mayAllocateTour(user) && (
+            <Link className="btn btn-ghost" href="/tour-eoi/allocation">
+              Allocate tour seva
+            </Link>
+          )}
+          <Can permission="tour_eoi.sync" centreId={eoiCentre?.id ?? null}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => refresh.mutate()}
+              disabled={refresh.isPending || !status?.configured}
+              title={
+                status && !status.configured
+                  ? "Tour EOI sync is not configured"
+                  : undefined
+              }
+            >
+              <Icon
+                name="refresh"
+                className={refresh.isPending ? "animate-spin" : undefined}
+              />
+              {refresh.isPending ? "Refreshing…" : "Refresh now"}
+            </button>
+          </Can>
+        </div>
       </div>
 
       {loadFailed && loadForbidden ? (
@@ -937,7 +1006,7 @@ export default function TourEoiPage() {
                 }}
               />
               {status.last_success_at
-                ? `Data may be out of date — last successful sync ${formatCentreDateTime(status.last_success_at, timeZone)}`
+                ? `Data may be out of date — last successful sync ${formatCentreDateTime(status.last_success_at)}`
                 : "Data may be out of date — no successful sync yet"}
             </div>
           )}
@@ -1046,7 +1115,7 @@ export default function TourEoiPage() {
                   <FilterSelect
                     label="Area"
                     value={sevaArea}
-                    onChange={setSevaArea}
+                    onChange={selectSevaArea}
                     options={areaOptions}
                     allLabel={
                       sevaCategory
@@ -1054,6 +1123,18 @@ export default function TourEoiPage() {
                         : "Choose seva first"
                     }
                     disabled={!sevaCategory || coverage.isLoading}
+                  />
+                  <FilterSelect
+                    label="Sub area"
+                    value={sevaSubArea}
+                    onChange={setSevaSubArea}
+                    options={subAreaOptions}
+                    allLabel={
+                      sevaArea
+                        ? `All ${sevaArea} sub areas`
+                        : "Choose area first"
+                    }
+                    disabled={!sevaArea || coverage.isLoading}
                   />
                   <FilterSelect
                     label="Last tour seva"
@@ -1079,12 +1160,6 @@ export default function TourEoiPage() {
                     onChange={setGender}
                     options={GENDER_OPTS}
                   />
-                  <FilterSelect
-                    label="Age"
-                    value={ageBand}
-                    onChange={setAgeBand}
-                    options={AGE_BAND_OPTS}
-                  />
                 </div>
 
                 <div
@@ -1092,7 +1167,56 @@ export default function TourEoiPage() {
                   style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}
                 >
                   <FilterSelect
-                    label="Attendance (12m)"
+                    label="Age"
+                    value={ageBand}
+                    onChange={setAgeBand}
+                    options={AGE_BAND_OPTS}
+                  />
+                  {ageBand === "custom" && (
+                    <>
+                      <NumberBox
+                        value={ageFrom}
+                        onChange={setAgeFrom}
+                        label="Age from"
+                        max={AGE_MAX}
+                      />
+                      <span className="muted" style={{ fontSize: 12.5 }}>
+                        to
+                      </span>
+                      <NumberBox
+                        value={ageTo}
+                        onChange={setAgeTo}
+                        label="Age to"
+                        max={AGE_MAX}
+                      />
+                    </>
+                  )}
+                  <FilterSelect
+                    label="Attendance"
+                    value={attendancePeriod}
+                    onChange={setAttendancePeriod}
+                    options={ATTENDANCE_PERIOD_OPTS}
+                    allLabel="Last 12 months"
+                  />
+                  {attendancePeriod === "custom" && (
+                    <>
+                      <DateBox
+                        value={attendanceFrom}
+                        onChange={setAttendanceFrom}
+                        label="Attendance from date"
+                      />
+                      <span className="muted" style={{ fontSize: 12.5 }}>
+                        to
+                      </span>
+                      <DateBox
+                        value={attendanceTo}
+                        onChange={setAttendanceTo}
+                        label="Attendance to date"
+                      />
+                    </>
+                  )}
+                  <FilterSelect
+                    label="Days"
                     value={attendanceDay}
                     onChange={setAttendanceDay}
                     options={ATTENDANCE_DAY_OPTS}
@@ -1253,7 +1377,15 @@ export default function TourEoiPage() {
                       <th>Name</th>
                       <th>EOI</th>
                       <th>Availability</th>
-                      <th>Attendance (12m)</th>
+                      <th>
+                        Attendance (
+                        {attendancePeriodText(
+                          shown?.attendance_period,
+                          shown?.attendance_from,
+                          shown?.attendance_to,
+                        )}
+                        )
+                      </th>
                       <th>Current seva</th>
                       <th>Last tour seva</th>
                       <th aria-label="Show answers" />
@@ -1415,7 +1547,7 @@ export default function TourEoiPage() {
                               )}
                             </td>
                             <td>
-                              <EoiCell sub={sub} timeZone={timeZone} />
+                              <EoiCell sub={sub} />
                             </td>
                             <td style={{ maxWidth: 300 }}>
                               {sub ? (
@@ -1496,10 +1628,9 @@ export default function TourEoiPage() {
                                         · submitted{" "}
                                         {formatCentreDateTime(
                                           sub.remote_submitted_at,
-                                          timeZone,
                                         )}
                                         {wasEdited(sub) &&
-                                          ` · updated ${formatCentreDateTime(sub.remote_updated_at, timeZone)}`}
+                                          ` · updated ${formatCentreDateTime(sub.remote_updated_at)}`}
                                       </span>
                                     )}
                                   </b>

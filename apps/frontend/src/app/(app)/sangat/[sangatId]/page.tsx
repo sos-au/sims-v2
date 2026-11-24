@@ -159,18 +159,6 @@ export default function SangatProfilePage() {
                 }}
               >
                 <span>Sangat ID {displayReference(m.human_ref)}</span>
-                {householdLabel && (
-                  <>
-                    <span>·</span>
-                    <span>{householdLabel}</span>
-                  </>
-                )}
-                {m.suburb && (
-                  <>
-                    <span>·</span>
-                    <span>{m.suburb}</span>
-                  </>
-                )}
               </div>
               <div className="row" style={{ gap: 8, marginTop: 14 }}>
                 {m.is_sevadar ? (
@@ -204,7 +192,10 @@ export default function SangatProfilePage() {
               >
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
-              {!m.is_sevadar && (
+              {/* A Pipeline record (seva waitlist) is not counted by
+                  is_sevadar, but it already exists, so offering Create
+                  sevadar would only end in a duplicate refusal. */}
+              {!m.sevadar_id && (
                 <Link
                   className="btn btn-sm sangat-profile-action"
                   href={`/sevadars/new?sangat_id=${m.id}`}
@@ -213,13 +204,15 @@ export default function SangatProfilePage() {
                   Create sevadar
                 </Link>
               )}
-              {m.is_sevadar && m.sevadar_id && (
+              {m.sevadar_id && (
                 <Link
                   className="btn btn-sm sangat-profile-action"
                   href={`/sevadars/${m.sevadar_id}`}
                 >
                   <Icon name="people" style={{ width: 15, height: 15 }} />{" "}
-                  Sevadar profile
+                  {m.sevadar?.status === "Pipeline"
+                    ? "Pipeline profile"
+                    : "Sevadar profile"}
                 </Link>
               )}
               {canDelete && (
@@ -252,6 +245,7 @@ export default function SangatProfilePage() {
           <Row label="Mobile" value={fmtPhone(m.mobile)} icon="phone" />
           <Row label="Alt. phone" value={fmtPhone(m.alt_phone)} icon="phone" />
           <Row label="Suburb" value={m.suburb ?? "—"} icon="mapPin" />
+          <Row label="Postcode" value={m.postcode ?? "—"} />
           <Row
             label="Contact pref."
             value={
@@ -287,7 +281,19 @@ export default function SangatProfilePage() {
             }}
           >
             <h2 className="sec">
-              Household{householdLabel ? ` · ${householdLabel}` : ""}
+              Household
+              {householdLabel && " · "}
+              {householdLabel &&
+                (m.family_id ? (
+                  <Link
+                    href={`/families/${m.family_id}`}
+                    style={{ color: "var(--indigo)" }}
+                  >
+                    {householdLabel}
+                  </Link>
+                ) : (
+                  householdLabel
+                ))}
             </h2>
             <button
               className="btn btn-ghost btn-sm"

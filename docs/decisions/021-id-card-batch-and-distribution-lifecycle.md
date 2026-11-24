@@ -6,6 +6,7 @@ Owner: Lead developer
 Approvers: Product, Centre Operations, Security, QA
 Related: Decision 013; Decision 027 (Accepted enhancement)
 Amended by: Decision 027 (Accepted 2026-08-08)
+Superseded in part by: Decision 040 (2026-11-08)
 Approval evidence: User approved on 2026-07-31, including placeholder and BADGY
 package clarifications below.
 

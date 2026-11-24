@@ -13,11 +13,10 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException, status
 from PIL import Image
-from sqlalchemy import text
+from sqlalchemy import Row, text
 from sqlmodel import Session, col, select
 
 from app.core.config import settings
-from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.file import File
 from app.models.id_card import (
@@ -25,14 +24,22 @@ from app.models.id_card import (
     IdCardBatch,
     IdCardBatchItem,
     IdCardBatchStatus,
-    IdCardCreate,
-    IdCardEventSource,
     IdCardOutputFormat,
     IdCardStatus,
 )
 from app.models.sevadar import Sevadar
 from app.services import audit_service
-from app.services import id_cards as id_card_service
+from app.services.card_messages import (
+    NOTHING_PRINTED,
+    CardProblem,
+    CardSubject,
+    active_problem,
+    problems_text,
+    refusal,
+    render_problem,
+    status_label,
+)
+from app.services.display_time import database_today
 from app.services.id_card_paper_pdf import (
     PaperCardRenderInput,
     generate_paper_print_pdf_bytes,
@@ -44,7 +51,7 @@ from app.services.id_card_placeholders import (
     source_for_gender,
 )
 from app.services.qr_credentials import (
-    active_opaque_qr_credential,
+    active_qr_credential_for_print,
     issue_qr_credential,
 )
 from app.services.qr_payload import check_in_url, public_app_origin
@@ -87,6 +94,17 @@ def _centre_state_value(centre: Centre) -> str | None:
     return centre.state.value if hasattr(centre.state, "value") else str(centre.state)
 
 
+def card_return_address(centre: Centre, template: ApprovedTemplate) -> list[str]:
+    """The three return-address lines a card prints for this centre."""
+    return return_address_for_centre(
+        label=template.return_address_label,
+        street_address=centre.street_address,
+        suburb=centre.suburb,
+        state=_centre_state_value(centre),
+        postcode=centre.postcode,
+    )
+
+
 def get_approved_template() -> ApprovedTemplate:
     """Return the finalised card layout without a database query."""
     return APPROVED_TEMPLATE
@@ -119,14 +137,22 @@ def _lock_centre_for_batch(db: Session, centre: Centre) -> None:
     )
 
 
-def _next_batch_number(db: Session, centre: Centre) -> str:
+PDF_ACTION = "Print as PDF"
+BADGY_ACTION = "Print for Badgy"
+
+
+def _next_batch_number(db: Session, centre: Centre, action: str) -> str:
     if not re.fullmatch(r"[A-Z0-9_-]{1,10}", centre.code):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Centre code is not safe for generated output filenames.",
+            detail=refusal(
+                action,
+                "the centre code has characters that cannot be used in file names",
+                "Ask the system administrator to correct the centre code, then try again.",
+            ),
         )
     _lock_centre_for_batch(db, centre)
-    today = utc_now().strftime("%Y%m%d")
+    today = database_today(db).strftime("%Y%m%d")
     prefix = f"{centre.code}-ID-{today}-"
     max_seq = db.execute(
         text(
@@ -190,21 +216,37 @@ def _load_photo_for_source(
     photo_file_id: str | None,
     gender: str | None,
     photo_source: str,
+    action: str,
 ) -> tuple[bytes | None, str]:
     if photo_source == "PHOTO":
         return _load_card_print_bytes(db, photo_file_id)
     if photo_source not in PLACEHOLDER_SOURCES:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Unsupported placeholder photo source.",
+            detail=refusal(
+                action,
+                "this placeholder photo type is not supported",
+                "Choose a different placeholder photo, then try again.",
+            ),
         )
     try:
         return load_placeholder(photo_source)
     except (OSError, RuntimeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Configured ID-card placeholder artwork is unavailable.",
+            detail=refusal(
+                action,
+                "the placeholder photo artwork is not available",
+                "Ask the system administrator to check the placeholder photo files, "
+                "then try again.",
+            ),
         ) from exc
+
+
+ACTION_FOR_FORMAT: dict[IdCardOutputFormat, str] = {
+    IdCardOutputFormat.PAPER_PDF: PDF_ACTION,
+    IdCardOutputFormat.BADGY_XLSX: BADGY_ACTION,
+}
 
 
 @dataclass(frozen=True)
@@ -234,6 +276,274 @@ class PreparedPrintBatch:
     placeholder_count: int
 
 
+@dataclass(frozen=True)
+class _Eligible:
+    sevadar: Sevadar
+    centre_row: Row
+    live: IdCard
+    subject: CardSubject
+
+
+def _problem(
+    code: int, subject: CardSubject, reason: str, fix: str, short: str, bulk_fix: str
+) -> CardProblem:
+    return CardProblem(
+        status_code=code, subject=subject, reason=reason, fix=fix, short=short, bulk_fix=bulk_fix
+    )
+
+
+def _other_centre(db: Session, subject: CardSubject, centre_row_id: str) -> CardProblem:
+    centre = db.get(Centre, centre_row_id)
+    name = centre.name if centre is not None else "another centre"
+    return _problem(
+        status.HTTP_409_CONFLICT,
+        subject,
+        f"{subject.possessive} card belongs to another centre ({name})",
+        "Switch to that centre, then try again.",
+        f"belongs to another centre ({name})",
+        "Switch to that centre.",
+    )
+
+
+def _live_card_or_refuse(
+    db: Session, sevadar: Sevadar, centre_id: str, subject: CardSubject
+) -> IdCard:
+    cards = db.exec(
+        select(IdCard)
+        .where(IdCard.sevadar_id == sevadar.id)
+        .order_by(col(IdCard.issued_at).desc())
+        .limit(50)
+    ).all()
+    if sevadar.card_id is None:
+        raise _problem(
+            status.HTTP_409_CONFLICT,
+            subject,
+            f"{subject.name} has no card ID yet",
+            f"Ask the system administrator to add {subject.possessive} card ID, then try again.",
+            "has no card ID yet",
+            "Ask the system administrator to add the missing card IDs.",
+        )
+    if not cards:
+        # No screen can make the row; migration 0143 logs each such sevadar by name.
+        raise _problem(
+            status.HTTP_409_CONFLICT,
+            subject,
+            f"{subject.label} has a card ID but no card record",
+            "Ask the system administrator to add the card record for "
+            f"{subject.name}, then try again.",
+            "has a card ID but no card record",
+            "Ask the system administrator to add the missing card records.",
+        )
+    live = next((card for card in cards if card.active_key == sevadar.id), None)
+    if live is None:
+        # Undo leaves a newer Cancelled row; the card the operator knows is the one before it.
+        shown = next((c for c in cards if c.status != IdCardStatus.CANCELLED), cards[0])
+        label = status_label(IdCardStatus(shown.status).value)
+        raise _problem(
+            status.HTTP_409_CONFLICT,
+            subject,
+            f"{subject.card} is {label}",
+            f"Open {subject.possessive} profile and choose Reinstate card or Issue new card, "
+            "then try again.",
+            label,
+            "Reinstate or reissue these cards on their profiles.",
+        )
+    if live.centre_id != centre_id:
+        raise _other_centre(db, subject, live.centre_id)
+    return live
+
+
+def _check_selected(db: Session, sevadar_id: str, centre_id: str) -> _Eligible:
+    """Check one selected sevadar; raises CardProblem and writes nothing."""
+    sevadar = db.get(Sevadar, sevadar_id)
+    missing = _problem(
+        status.HTTP_404_NOT_FOUND,
+        CardSubject(None, None, None),
+        "a selected sevadar no longer exists",
+        "Refresh the page, then try again.",
+        "no longer exists",
+        "Refresh the page.",
+    )
+    if sevadar is None:
+        raise missing
+    centre_row = db.execute(
+        text(
+            "SELECT m.centre_id, m.status, NULL, m.first_name, m.last_name, "
+            "sd.photo_file_id, m.gender "
+            "FROM sangat m JOIN sevadar sd ON sd.sangat_id = m.id "
+            "WHERE m.id = :sid AND sd.id = :sevadar_id"
+        ),
+        {"sid": sevadar.sangat_id, "sevadar_id": sevadar.id},
+    ).first()
+    if centre_row is None:
+        raise missing
+    subject = CardSubject(centre_row[3], centre_row[4], sevadar.card_id)
+    if centre_row[0] != centre_id:
+        raise _other_centre(db, subject, centre_row[0])
+    inactive = active_problem(subject, centre_row[1], sevadar.status.value)
+    if inactive is not None:
+        raise inactive
+    live = _live_card_or_refuse(db, sevadar, centre_id, subject)
+    return _Eligible(sevadar=sevadar, centre_row=centre_row, live=live, subject=subject)
+
+
+def _print_refusal(action: str, problems: list[CardProblem], total: int) -> HTTPException:
+    """One selected card reads as a single refusal; several read as a list of cards."""
+    if total == 1:
+        return HTTPException(
+            status_code=problems[0].status_code, detail=problems[0].single_text(action)
+        )
+    conflict = any(p.status_code == status.HTTP_409_CONFLICT for p in problems)
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT if conflict else problems[0].status_code,
+        detail=problems_text(action, problems, total, NOTHING_PRINTED),
+    )
+
+
+def _eligible_sevadars(
+    db: Session, sevadar_ids: list[str], centre_id: str, action: str
+) -> list[_Eligible]:
+    eligible: list[_Eligible] = []
+    problems: list[CardProblem] = []
+    for sevadar_id in sevadar_ids:
+        try:
+            eligible.append(_check_selected(db, sevadar_id, centre_id))
+        except CardProblem as problem:
+            problems.append(problem)
+    if problems:
+        raise _print_refusal(action, problems, len(sevadar_ids))
+    return eligible
+
+
+def _unprocessable(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
+
+
+def _check_request(
+    action: str,
+    sevadar_ids: list[str],
+    *,
+    placeholder_ids: set[str],
+    placeholder_reason: str | None,
+    allow_placeholder: bool,
+) -> None:
+    if not sevadar_ids:
+        raise _unprocessable(
+            refusal(
+                action, "no sevadars are selected", "Select at least one sevadar, then try again."
+            )
+        )
+    if len(sevadar_ids) > MAX_PAPER_PRINT_BATCH:
+        raise _unprocessable(
+            refusal(
+                action,
+                f"{len(sevadar_ids)} sevadars are selected and the limit is "
+                f"{MAX_PAPER_PRINT_BATCH} cards at a time",
+                f"Select {MAX_PAPER_PRINT_BATCH} or fewer, then try again.",
+            )
+        )
+    if placeholder_ids - set(sevadar_ids):
+        raise _unprocessable(
+            refusal(
+                action,
+                "a placeholder photo is chosen for a sevadar who is not selected",
+                "Remove that placeholder choice, then try again.",
+            )
+        )
+    if placeholder_ids and not allow_placeholder:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=refusal(
+                action,
+                "your role does not allow placeholder photos",
+                "Ask the system administrator to let your role use placeholder photos, "
+                "or add real photos on the profiles, then try again.",
+            ),
+        )
+    if placeholder_ids and not (placeholder_reason or "").strip():
+        raise _unprocessable(
+            refusal(
+                action,
+                "no reason was typed for using placeholder photos",
+                "Type the reason, then try again.",
+            )
+        )
+
+
+def _check_centre(db: Session, centre_id: str, template: ApprovedTemplate, action: str) -> Centre:
+    centre = db.get(Centre, centre_id)
+    if centre is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=refusal(
+                action, "the centre no longer exists", "Refresh the page, then try again."
+            ),
+        )
+    if not centre.name.strip() or not template.sos_label.strip():
+        raise _unprocessable(
+            refusal(
+                action,
+                "the centre name or the SOS label is missing from the card template",
+                "Ask the system administrator to add it, then try again.",
+            )
+        )
+    try:
+        card_return_address(centre, template)
+    except ValueError as exc:
+        raise _unprocessable(
+            refusal(
+                action,
+                f"the centre's return address is incomplete ({str(exc).rstrip('.')})",
+                "Ask the system administrator to complete the address of the centre, "
+                "then try again.",
+            )
+        ) from exc
+    return centre
+
+
+def _qr_for_print(
+    db: Session, *, item: _Eligible, centre_id: str, actor_id: str, action: str
+) -> tuple[str, str]:
+    """The QR token and credential id to print: the active one, or a newly issued one."""
+    sevadar_id = item.sevadar.id
+    active_credential = active_qr_credential_for_print(
+        db, sevadar_id=sevadar_id, centre_id=centre_id
+    )
+    bound_card = (
+        db.exec(select(IdCard).where(IdCard.qr_credential_id == active_credential.id)).first()
+        if active_credential is not None
+        else None
+    )
+    if active_credential is None or bound_card is None:
+        issued_qr = issue_qr_credential(
+            db, sevadar_id=sevadar_id, centre_id=centre_id, actor_id=actor_id
+        )
+        return issued_qr.token, issued_qr.credential.id
+    batch_item = db.exec(
+        select(IdCardBatchItem)
+        .where(IdCardBatchItem.card_id == bound_card.id)
+        .order_by(
+            col(IdCardBatchItem.created_at).desc(),
+            col(IdCardBatchItem.print_order).desc(),
+        )
+    ).first()
+    snapshot_token = batch_item.qr_token_ciphertext if batch_item is not None else None
+    if snapshot_token and active_credential.id_qr_code != snapshot_token:
+        raise _conflict(
+            refusal(
+                action,
+                f"the QR code saved for {item.subject.label} does not match the one last printed",
+                "Ask the system administrator to check the QR code of this card, then try again.",
+            )
+        )
+    # No batch history (e.g. SIMS v1 migrated card): reuse the credential token for reprinting.
+    return active_credential.id_qr_code, active_credential.id
+
+
+def _conflict(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
 def prepare_print_batch(
     db: Session,
     *,
@@ -244,126 +554,52 @@ def prepare_print_batch(
     placeholder_sevadar_ids: list[str] | None = None,
     placeholder_reason: str | None = None,
     allow_placeholder: bool = False,
+    action: str = PDF_ACTION,
 ) -> PreparedPrintBatch:
-    if not sevadar_ids:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Select at least one sevadar.",
-        )
-    if len(sevadar_ids) > MAX_PAPER_PRINT_BATCH:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Batch limited to {MAX_PAPER_PRINT_BATCH} cards.",
-        )
     requested_placeholder_ids = set(placeholder_sevadar_ids or [])
-    if requested_placeholder_ids - set(sevadar_ids):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Placeholder selections must be part of the selected cards.",
-        )
-    if requested_placeholder_ids and not allow_placeholder:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="id_cards.placeholder_photo.approve is required for placeholder photos.",
-        )
-    if requested_placeholder_ids and not (placeholder_reason or "").strip():
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="A reason is required when using placeholder photos.",
-        )
-
-    centre = db.get(Centre, centre_id)
-    if centre is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Centre not found")
-    _lock_centre_for_batch(db, centre)
+    _check_request(
+        action,
+        sevadar_ids,
+        placeholder_ids=requested_placeholder_ids,
+        placeholder_reason=placeholder_reason,
+        allow_placeholder=allow_placeholder,
+    )
     template = get_approved_template()
-    if not centre.name.strip() or not template.sos_label.strip():
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Centre name and SOS label are required by the approved template.",
-        )
-    try:
-        return_address_for_centre(
-            label=template.return_address_label,
-            street_address=centre.street_address,
-            suburb=centre.suburb,
-            state=_centre_state_value(centre),
-            postcode=centre.postcode,
-        )
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
-        ) from exc
+    centre = db.get(Centre, centre_id)
+    if centre is not None:
+        _lock_centre_for_batch(db, centre)
+    centre = _check_centre(db, centre_id, template, action)
 
-    ordered_ids: list[str] = []
-    seen: set[str] = set()
-    for sevadar_id in sevadar_ids:
-        if sevadar_id not in seen:
-            seen.add(sevadar_id)
-            ordered_ids.append(sevadar_id)
+    ordered_ids = list(dict.fromkeys(sevadar_ids))
+    eligible = _eligible_sevadars(db, ordered_ids, centre_id, action)
 
     skipped_missing_photo = 0
     placeholder_count = 0
     photo_bytes_total = 0
     cards: list[PreparedPrintCard] = []
     excluded_sevadar_ids: list[str] = []
-    for sevadar_id in ordered_ids:
-        sevadar = db.get(Sevadar, sevadar_id)
-        if sevadar is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Sevadar not found: {sevadar_id}",
-            )
-        centre_row = db.execute(
-            text(
-                "SELECT m.centre_id, m.status, NULL, m.first_name, m.last_name, "
-                "sd.photo_file_id, m.gender "
-                "FROM sangat m JOIN sevadar sd ON sd.sangat_id = m.id "
-                "WHERE m.id = :sid AND sd.id = :sevadar_id"
-            ),
-            {"sid": sevadar.sangat_id, "sevadar_id": sevadar.id},
-        ).first()
-        if centre_row is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Sangat person not found",
-            )
-        if (
-            centre_row[0] != centre_id
-            or centre_row[1] != "ACTIVE"
-            or sevadar.status.value != "Active"
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Only active sevadars in the requested centre may be printed.",
-            )
-
-        live = db.exec(select(IdCard).where(IdCard.active_key == sevadar_id)).first()
-        if live is not None and live.centre_id != centre_id:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Sevadar already has an ID card at another centre.",
-            )
-        if live is not None and live.status in (
-            IdCardStatus.REVOKED,
-            IdCardStatus.RETURNED,
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "Revoked or returned cards cannot be printed "
-                    f"(current status: {live.status.value})."
-                ),
-            )
-
+    missing_photo: list[CardProblem] = []
+    for item in eligible:
+        sevadar, centre_row, live, subject = item.sevadar, item.centre_row, item.live, item.subject
+        sevadar_id = sevadar.id
         real_photo_bytes, real_photo_suffix = _load_card_print_bytes(db, centre_row[5])
         use_placeholder = sevadar_id in requested_placeholder_ids
         if use_placeholder:
             if real_photo_bytes:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Placeholder photos are only available when profile photo is missing.",
+                raise _print_refusal(
+                    action,
+                    [
+                        _problem(
+                            status.HTTP_409_CONFLICT,
+                            subject,
+                            f"{subject.label} already has a profile photo, so a placeholder "
+                            "photo cannot be used",
+                            f"Remove the placeholder choice for {subject.name}, then try again.",
+                            "already has a profile photo",
+                            "Remove the placeholder choice for these sevadars.",
+                        )
+                    ],
+                    len(ordered_ids),
                 )
             photo_source = source_for_gender(centre_row[6])
             photo_bytes, photo_suffix = _load_photo_for_source(
@@ -371,6 +607,7 @@ def prepare_print_batch(
                 photo_file_id=centre_row[5],
                 gender=centre_row[6],
                 photo_source=photo_source,
+                action=action,
             )
             placeholder_count += 1
         else:
@@ -379,85 +616,39 @@ def prepare_print_batch(
         if require_photo and not photo_bytes:
             skipped_missing_photo += 1
             excluded_sevadar_ids.append(sevadar_id)
+            missing_photo.append(
+                _problem(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    subject,
+                    f"{subject.label} has no profile photo",
+                    "Add a photo on the profile, or choose a placeholder photo, then try again.",
+                    "no profile photo",
+                    "Add photos on the profiles, or choose placeholder photos.",
+                )
+            )
             continue
         photo_bytes_total += len(photo_bytes or b"")
         if photo_bytes_total > MAX_PRINT_PHOTO_BYTES:
             raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail="Selected card photos exceed the batch size limit.",
-            )
-
-        active_credential = active_opaque_qr_credential(
-            db,
-            sevadar_id=sevadar_id,
-            centre_id=centre_id,
-        )
-        reusable_qr_token: str | None = None
-        if active_credential is not None:
-            bound_card = db.exec(
-                select(IdCard).where(IdCard.qr_credential_id == active_credential.id)
-            ).first()
-            if bound_card is not None:
-                batch_item = db.exec(
-                    select(IdCardBatchItem)
-                    .where(IdCardBatchItem.card_id == bound_card.id)
-                    .order_by(
-                        col(IdCardBatchItem.created_at).desc(),
-                        col(IdCardBatchItem.print_order).desc(),
-                    )
-                ).first()
-                if batch_item is not None and batch_item.qr_token_ciphertext:
-                    snapshot_token = batch_item.qr_token_ciphertext
-                    if active_credential.token_digest == snapshot_token:
-                        reusable_qr_token = snapshot_token
-                    else:
-                        raise HTTPException(
-                            status_code=status.HTTP_409_CONFLICT,
-                            detail=(
-                                "Active QR credential token does not match "
-                                "the last printed QR snapshot."
-                            ),
-                        )
-                else:
-                    # No batch history (e.g. SIMS v1 migrated card) — reuse
-                    # the credential token directly for reprinting.
-                    reusable_qr_token = active_credential.token_digest
-
-        if reusable_qr_token is None:
-            issued_qr = issue_qr_credential(
-                db,
-                sevadar_id=sevadar_id,
-                centre_id=centre_id,
-                actor_id=actor_id,
-            )
-            qr_token = issued_qr.token
-            qr_credential_id = issued_qr.credential.id
-        else:
-            assert active_credential is not None
-            qr_token = reusable_qr_token
-            qr_credential_id = active_credential.id
-
-        if live is None:
-            detail = id_card_service.issue_id_card(
-                db,
-                body=IdCardCreate(
-                    sevadar_id=sevadar_id,
-                    qr_credential_id=qr_credential_id,
-                    comments="ID-card output batch",
+                detail=refusal(
+                    action,
+                    "the selected photos are too large to print together",
+                    "Select fewer cards, then try again.",
                 ),
-                actor_id=actor_id,
-                source=IdCardEventSource.API,
-                commit=False,
             )
-            card_id = detail.id
-            card_code = detail.card_code
-        else:
-            live.qr_credential_id = qr_credential_id
-            live.updated_by = actor_id
-            db.add(live)
-            db.flush()
-            card_id = live.id
-            card_code = live.card_code
+
+        qr_token, qr_credential_id = _qr_for_print(
+            db, item=item, centre_id=centre_id, actor_id=actor_id, action=action
+        )
+
+        live.qr_credential_id = qr_credential_id
+        live.updated_by = actor_id
+        db.add(live)
+        db.flush()
+        card_id = live.id
+        assert sevadar.card_id is not None
+        card_code = sevadar.card_id
         first = (centre_row[3] or "").strip()
         last = (centre_row[4] or "").strip()
         name = f"{first} {last}".strip() or "Sevadar"
@@ -478,17 +669,7 @@ def prepare_print_batch(
         )
 
     if not cards:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                "No eligible sevadars to print."
-                + (
-                    f" Skipped missing photo: {skipped_missing_photo}."
-                    if skipped_missing_photo
-                    else ""
-                )
-            ),
-        )
+        raise _print_refusal(action, missing_photo, len(ordered_ids))
     return PreparedPrintBatch(
         centre=centre,
         template=template,
@@ -561,7 +742,8 @@ def persist_print_batch(
         template_id=None,
         template_version=prepared.template.version,
         template_hash=template_snapshot_hash(prepared.template),
-        batch_number=batch_number or _next_batch_number(db, prepared.centre),
+        batch_number=batch_number
+        or _next_batch_number(db, prepared.centre, ACTION_FOR_FORMAT[output_format]),
         status=IdCardBatchStatus.OUTPUT_GENERATED,
         output_format=output_format,
         item_count=len(prepared.cards),
@@ -641,6 +823,7 @@ def render_paper_print(
         placeholder_sevadar_ids=placeholder_sevadar_ids,
         placeholder_reason=placeholder_reason,
         allow_placeholder=allow_placeholder,
+        action=PDF_ACTION,
     )
     render_inputs = [
         PaperCardRenderInput(
@@ -654,13 +837,7 @@ def render_paper_print(
         for card in prepared.cards
     ]
     try:
-        addr = return_address_for_centre(
-            label=prepared.template.return_address_label,
-            street_address=prepared.centre.street_address,
-            suburb=prepared.centre.suburb,
-            state=_centre_state_value(prepared.centre),
-            postcode=prepared.centre.postcode,
-        )
+        addr = card_return_address(prepared.centre, prepared.template)
         pdf_bytes = generate_paper_print_pdf_bytes(
             render_inputs,
             return_address_lines=addr,
@@ -669,7 +846,7 @@ def render_paper_print(
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=str(exc),
+            detail=render_problem(PDF_ACTION, str(exc)),
         ) from exc
     checksum = hashlib.sha256(pdf_bytes).hexdigest()
     batch = persist_print_batch(

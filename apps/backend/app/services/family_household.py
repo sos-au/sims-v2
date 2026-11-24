@@ -244,6 +244,18 @@ def family_suburb_for_sangat(db: Session, sangat_id: str) -> str | None:
     return row[0] if row else None
 
 
+def family_postcode_for_sangat(db: Session, sangat_id: str) -> str | None:
+    row = db.execute(
+        text(
+            "SELECT f.postcode FROM family_sangat fm "
+            "JOIN family f ON f.id = fm.family_id "
+            "WHERE fm.sangat_id = :sid LIMIT 1"
+        ),
+        {"sid": sangat_id},
+    ).first()
+    return row[0] if row else None
+
+
 def family_state_for_sangat(db: Session, sangat_id: str) -> str | None:
     row = db.execute(
         text(

@@ -12,8 +12,7 @@ from app.models.attendance_intake import (  # noqa: F401
     TemporarySubjectAttendance,
 )
 from app.models.attendance_reconciliation import (  # noqa: F401
-    AttendanceBulkChunk,
-    AttendanceBulkOperation,
+    AttendanceImportAction,
     AttendanceImportBatch,
     AttendanceIntakeRecord,
     AttendanceMatchCandidate,
@@ -22,6 +21,7 @@ from app.models.attendance_reconciliation import (  # noqa: F401
     TemporaryCardOperation,
     TemporaryCardTransition,
 )
+from app.models.attendance_review import AttendanceReviewEntry  # noqa: F401
 from app.models.audit_log import AuditDenialCoalesce, AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.check_in import CheckInRule  # noqa: F401
@@ -88,6 +88,7 @@ from app.models.tour import (  # noqa: F401
     TourEoiBundle,
     TourEoiSource,
 )
+from app.models.tour_allocation import TourAllocation  # noqa: F401
 from app.models.tour_eoi import (  # noqa: F401
     TourEoiQuestion,
     TourEoiSubmission,

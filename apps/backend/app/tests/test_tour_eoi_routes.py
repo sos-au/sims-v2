@@ -101,18 +101,18 @@ def test_role_matrix_tour_eoi_permissions(session, centres):
 @pytest.mark.parametrize(
     "grants, read, sync",
     [
-        pytest.param([(Role.VIEWER, "MEL")], 403, 403, id="viewer-mel"),
-        pytest.param([(Role.COORDINATOR, "MEL")], 403, 403, id="coordinator-mel"),
-        pytest.param([(Role.CENTRE_ADMIN, "MEL")], 403, 403, id="centre-admin-mel"),
+        pytest.param([(Role.VIEWER, "MEL")], 200, 403, id="viewer-mel"),
+        pytest.param([(Role.COORDINATOR, "MEL")], 200, 403, id="coordinator-mel"),
+        pytest.param([(Role.CENTRE_ADMIN, "MEL")], 200, 200, id="centre-admin-mel"),
         pytest.param([(Role.CENTRE_ADMIN, "SYD")], 403, 403, id="centre-admin-syd"),
-        pytest.param([(Role.NATIONAL_VIEWER, None)], 403, 403, id="national-viewer"),
+        pytest.param([(Role.NATIONAL_VIEWER, None)], 200, 403, id="national-viewer"),
         pytest.param([(Role.NATIONAL_ADMIN, None)], 200, 200, id="national-admin"),
         pytest.param([(Role.VIEWER, None)], 403, 403, id="unscoped-viewer"),
         pytest.param(
             [(Role.VIEWER, "MEL"), (Role.CENTRE_ADMIN, "SYD")],
+            200,
             403,
-            403,
-            id="permissions-without-national-admin",
+            id="permission-for-eoi-centre-without-national-admin",
         ),
     ],
 )
@@ -164,6 +164,27 @@ def test_missing_eoi_centre_is_404(authz_client, session):
         resp = getattr(authz_client, method)(url)
         assert resp.status_code == 404, url
         assert resp.json()["detail"] == "Tour EOI centre MEL not found"
+
+
+def test_national_refresh_requires_sync_access_to_each_source(
+    authz_client, session, centres, monkeypatch
+):
+    mel, _ = centres
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "melbourne:MEL,sydney:SYD")
+    authz_client.set_user(user_with(session, "local@sims.org.au", (Role.CENTRE_ADMIN, mel.id)))
+    assert authz_client.post(SYNC).status_code == 403
+
+
+def test_unconfigured_additional_centre_does_not_hide_primary_and_is_named_on_sync(
+    authz_client, session, centres, monkeypatch
+):
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "melbourne:MEL,perth:PER")
+    authz_client.set_user(
+        user_with(session, "national-sync@sims.org.au", (Role.NATIONAL_ADMIN, None))
+    )
+    assert authz_client.get(LIST).status_code == 200
+    resp = authz_client.post(SYNC)
+    assert resp.status_code == 404 and resp.json()["detail"] == "Tour EOI centre PER not found"
 
 
 def test_configured_centre_code_selects_the_eoi_centre(authz_client, session, centres, monkeypatch):

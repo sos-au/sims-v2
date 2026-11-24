@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Literal, Optional
 
-from pydantic import model_validator
+from pydantic import StringConstraints, model_validator
 from sqlalchemy import Column, ForeignKeyConstraint, String, Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
@@ -21,6 +21,10 @@ class IdCardStatus(str, Enum):
     DAMAGED = "DAMAGED"
     REVOKED = "REVOKED"
     RETURNED = "RETURNED"
+    DAMAGED_RETURNED = "DAMAGED_RETURNED"
+    LOST = "LOST"
+    REPLACED = "REPLACED"
+    CANCELLED = "CANCELLED"
 
 
 class IdCardHandoverTo(str, Enum):
@@ -36,6 +40,22 @@ class IdCardEventType(str, Enum):
     RETURNED = "RETURNED"
     DAMAGED = "DAMAGED"
     COMMENT = "COMMENT"
+    REPRINTED = "REPRINTED"
+    QR_RESET = "QR_RESET"
+    QR_RESET_UNDONE = "QR_RESET_UNDONE"
+    REINSTATED = "REINSTATED"
+    NEW_CARD_ISSUED = "NEW_CARD_ISSUED"
+
+
+class PrintFormat(str, Enum):
+    PDF = "PDF"
+    BADGY = "BADGY"
+    UNKNOWN = "UNKNOWN"
+
+
+class ReprintReason(str, Enum):
+    DAMAGED = "DAMAGED"
+    OTHER = "OTHER"
 
 
 class IdCardEventSource(str, Enum):
@@ -57,11 +77,9 @@ LIVE_ID_CARD_STATUSES: frozenset[IdCardStatus] = frozenset(
 
 class IdCard(AuditBase, table=True):
     __tablename__ = "id_card"
-    __table_args__ = (UniqueConstraint("centre_id", "card_code", name="uq_id_card_centre_code"),)
 
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     sevadar_id: str = Field(foreign_key="sevadar.id", max_length=36, nullable=False, index=True)
-    card_code: str = Field(max_length=64, nullable=False, index=True)
     status: IdCardStatus = Field(
         default=IdCardStatus.DRAFT,
         sa_column=Column(String(32), nullable=False, index=True),
@@ -112,9 +130,14 @@ class IdCardEvent(AuditBase, table=True):
         default=IdCardEventSource.API,
         sa_column=Column(String(16), nullable=False),
     )
-    reason: Optional[str] = Field(default=None, max_length=500, nullable=True)
+    reason: Optional[str] = Field(default=None, max_length=2000, nullable=True)
     occurred_at: datetime = Field(sa_type=UTCDateTime, nullable=False, index=True)
     evidence_ref: Optional[str] = Field(default=None, max_length=255, nullable=True)
+    print_format: Optional[str] = Field(default=None, sa_column=Column(String(16), nullable=True))
+    same_qr_code: Optional[bool] = Field(default=None, nullable=True)
+    reason_code: Optional[str] = Field(default=None, sa_column=Column(String(32), nullable=True))
+    from_status: Optional[str] = Field(default=None, sa_column=Column(String(32), nullable=True))
+    qr_credential_id: Optional[str] = Field(default=None, max_length=36, nullable=True)
 
 
 # ---------------------------------------------------------------------------
@@ -122,10 +145,34 @@ class IdCardEvent(AuditBase, table=True):
 # ---------------------------------------------------------------------------
 
 
-class IdCardCreate(SQLModel):
-    sevadar_id: str = Field(min_length=1, max_length=36)
-    comments: Optional[str] = Field(default=None, max_length=2000)
-    qr_credential_id: Optional[str] = Field(default=None, max_length=36)
+class QrResetReason(str, Enum):
+    CARD_DAMAGED_RETURNED = "CARD_DAMAGED_RETURNED"
+    CARD_LOST = "CARD_LOST"
+    OTHER = "OTHER"
+
+
+class QrResetRequest(SQLModel):
+    reason_code: QrResetReason
+    reason: Optional[str] = Field(default=None, max_length=500)
+
+
+class QrResetUndoRequest(SQLModel):
+    confirm_cancel_printed: bool = False
+
+
+class CardLifecycleRequest(SQLModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class CardCommentRequest(SQLModel):
+    comment: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class CardBulkCommentRequest(CardCommentRequest):
+    card_ids: list[Annotated[str, Field(min_length=1, max_length=36)]] = Field(
+        min_length=1,
+        max_length=500,
+    )
 
 
 class IdCardHandoverBody(SQLModel):
@@ -138,6 +185,9 @@ class IdCardTransition(SQLModel):
     reason: Optional[str] = Field(default=None, max_length=500)
     handover: Optional[IdCardHandoverBody] = None
     comments: Optional[str] = Field(default=None, max_length=2000)
+    print_format: Optional[PrintFormat] = None
+    reprint_reason_code: Optional[ReprintReason] = None
+    reprint_reason: Optional[str] = Field(default=None, max_length=500)
 
 
 class IdCardBulkTransition(SQLModel):
@@ -146,8 +196,13 @@ class IdCardBulkTransition(SQLModel):
         max_length=500,
     )
     to_status: IdCardStatus
-    reason: str = Field(min_length=1, max_length=500)
+    # Required only for REVOKED. A reprint carries its own reason fields below;
+    # a handover note is optional, as for a single card.
+    reason: Optional[str] = Field(default=None, max_length=500)
     handover: Optional[IdCardHandoverBody] = None
+    print_format: Optional[PrintFormat] = None
+    reprint_reason_code: Optional[ReprintReason] = None
+    reprint_reason: Optional[str] = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
     def validate_bulk_status(self) -> "IdCardBulkTransition":
@@ -157,7 +212,7 @@ class IdCardBulkTransition(SQLModel):
             IdCardStatus.REVOKED,
         }:
             raise ValueError("Bulk transition supports PRINTED, ACTIVE, or REVOKED.")
-        if not self.reason.strip():
+        if self.to_status == IdCardStatus.REVOKED and not (self.reason or "").strip():
             raise ValueError("reason must not be blank.")
         if self.to_status == IdCardStatus.ACTIVE:
             if self.handover is None:
@@ -188,7 +243,7 @@ class IdCardRead(SQLModel):
     centre_id: str
     sevadar_id: str
     sevadar_human_ref: Optional[str] = None
-    card_code: str
+    card_id: Optional[str] = None
     status: IdCardStatus
     issued_at: datetime
     qr_credential_id: Optional[str] = None
@@ -201,8 +256,16 @@ class IdCardRead(SQLModel):
     sevadar_first_name: Optional[str] = None
     sevadar_last_name: Optional[str] = None
     simsv1_sevadar_id: Optional[int] = None
-    simsv1_card_id: Optional[str] = None
     photo_url: Optional[str] = None
+    can_reinstate: bool = False
+    can_issue_new: bool = False
+    reinstate_blocked_reason: Optional[str] = None
+    issue_new_blocked_reason: Optional[str] = None
+    download_format: Optional[PrintFormat] = None
+    printed_before: bool = False
+    # The reprint reason SIMS records itself for the first print of a card made by a
+    # QR reset or Issue new card; None when the operator must give one.
+    auto_reprint_reason: Optional[str] = None
 
 
 class IdCardDetail(IdCardRead):
@@ -326,3 +389,43 @@ class PaperPrintRequest(SQLModel):
 
 class IdCardBulkTransitionResponse(SQLModel):
     items: list[IdCardDetail]
+
+
+class CardHistoryCounts(SQLModel):
+    printed: int = 0
+    reprinted: int = 0
+    qr_reset: int = 0
+    revoked: int = 0
+    reinstated: int = 0
+    new_card_issued: int = 0
+
+
+class CardHistoryItem(SQLModel):
+    occurred_at: datetime
+    event_type: str
+    actor_name: Optional[str] = None
+    print_format: Optional[str] = None
+    same_qr_code: Optional[bool] = None
+    reason_code: Optional[str] = None
+    reason: Optional[str] = None
+    card_status: IdCardStatus
+
+
+class CardFaceRead(SQLModel):
+    """What the paper card prints, so the profile draws the same card."""
+
+    sos_label: str
+    centre_name: str
+    return_address: list[str]
+
+
+class CardHistoryRead(SQLModel):
+    time_zone: str
+    counts: CardHistoryCounts
+    items: list[CardHistoryItem]
+    reset_qr_blocked_reason: Optional[str] = None
+    undo_qr_reset_blocked_reason: Optional[str] = None
+    mark_printed_blocked_reason: Optional[str] = None
+    # The newest accepted QR check-in or check-out with the current card's code.
+    last_used_at: Optional[datetime] = None
+    card_face: CardFaceRead

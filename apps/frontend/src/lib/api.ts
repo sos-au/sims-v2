@@ -99,13 +99,19 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
+export function isKioskPath(pathname: string): boolean {
+  return pathname === "/kiosk" || pathname.startsWith("/kiosk/");
+}
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401 && typeof window !== "undefined") {
       setCsrfToken(null);
       queryClient.clear();
-      if (!window.location.pathname.startsWith("/sign-in")) {
+      // A wall kiosk has no keyboard: it reports the signed-out state itself.
+      const { pathname } = window.location;
+      if (!pathname.startsWith("/sign-in") && !isKioskPath(pathname)) {
         const next = `${window.location.pathname}${window.location.search}`;
         const url = new URL("/sign-in", window.location.origin);
         if (next !== "/") url.searchParams.set("redirect_url", next);

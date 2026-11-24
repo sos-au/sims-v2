@@ -63,6 +63,7 @@ from app.models.seva_area import (
 )
 from app.services import audit_service
 from app.services.catalogue_scope import resolve_catalogue_centre
+from app.services.display_time import database_today
 from app.services.feedback_sheet import build_feedback_workbook, parse_feedback_workbook
 from app.services.final_rotation_sheet import (
     _items_for_area,
@@ -1045,7 +1046,7 @@ def download_feedback_form(
             area_name = a[0]
 
     q = (
-        "SELECT sd.id sevadar_id, sd.simsv1_sevadar_id, sd.simsv1_card_id, "
+        "SELECT sd.id sevadar_id, sd.simsv1_sevadar_id, sd.card_id, "
         "alias.external_id human_ref, "
         "m.title title, m.first_name fn, m.last_name ln "
         "FROM rotation_proposal p "
@@ -1230,7 +1231,7 @@ def _feedback_roster_indexes(roster: list[Any]) -> tuple[dict[str, Any], dict[st
         keys = [
             row.human_ref,
             f"#{row.simsv1_sevadar_id}" if row.simsv1_sevadar_id is not None else None,
-            getattr(row, "simsv1_card_id", None),
+            getattr(row, "card_id", None),
             str(row.mid)[:8],
         ]
         for key in keys:
@@ -1278,7 +1279,7 @@ def upload_feedback(
     roster = db.execute(
         text(
             "SELECT p.id pid, p.sangat_id mid, p.current_seva_area_id area, "
-            "alias.external_id human_ref, sd.simsv1_sevadar_id, sd.simsv1_card_id, "
+            "alias.external_id human_ref, sd.simsv1_sevadar_id, sd.card_id, "
             "LOWER(TRIM(m.first_name)) fn, LOWER(TRIM(m.last_name)) ln "
             "FROM rotation_proposal p JOIN sangat m ON m.id = p.sangat_id "
             "AND m.status = 'ACTIVE' "
@@ -1457,7 +1458,7 @@ def start_cycle(
             ),
         )
     cycle.status = CycleStatus.IN_REVIEW
-    cycle.opens_at = cycle.opens_at or date.today()
+    cycle.opens_at = cycle.opens_at or database_today(db)
     cycle.updated_by = current_user.id
     db.add(cycle)
     audit_service.record_registered(
@@ -1524,7 +1525,7 @@ def confirm_cycle(
         )
 
     cycle.status = CycleStatus.CONFIRMED
-    cycle.confirmed_at = date.today()
+    cycle.confirmed_at = database_today(db)
     cycle.updated_by = current_user.id
     db.add(cycle)
     audit_service.record_registered(

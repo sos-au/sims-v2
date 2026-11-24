@@ -9,6 +9,8 @@ import pytest
 from sqlalchemy import text
 from sqlmodel import Session, select
 
+from app.models.attendance import SevadarAttendance
+from app.models.attendance_review import AttendanceReviewEntry
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.comms import CommsAudience, CommsListEntry
@@ -275,6 +277,84 @@ def test_sevadar_delete_removes_their_comms_entries_and_keeps_numbers(migrated_s
         select(AuditLog.entity_id).where(AuditLog.entity_type == "comms_list_entry")
     ).all()
     assert remaining_audits == [number_entry_id]
+
+
+def _review_entry(
+    sevadar: Sevadar, centre: Centre, *, status: str, attendance_id: str | None = None
+) -> AttendanceReviewEntry:
+    when = datetime(2026, 10, 1, 1, tzinfo=timezone.utc)
+    return AttendanceReviewEntry(
+        centre_id=centre.id,
+        sevadar_id=sevadar.id,
+        start_time=when,
+        event_time=when,
+        business_day=date(2026, 10, 1),
+        reason="Late entry",
+        days_back=40,
+        limit_days=10,
+        back_dated=True,
+        over_daily_cap=False,
+        daily_count=0,
+        daily_cap=10,
+        route="DIRECT" if attendance_id else "QUEUED",
+        status=status,
+        requested_by="actor-1",
+        attendance_id=attendance_id,
+    )
+
+
+def test_sevadar_delete_removes_their_attendance_review_entries(migrated_session: Session):
+    role = migrated_session.exec(
+        select(RoleModel).where(RoleModel.name == RoleEnum.NATIONAL_ADMIN.value)
+    ).one()
+    centre = Centre(name="Review Centre", code="REVIEW")
+    migrated_session.add_all(
+        [
+            centre,
+            User(id="actor-1", username="actor-1"),
+            UserCentreRole(user_id="actor-1", role_id=role.id, centre_id=None),
+        ]
+    )
+    migrated_session.flush()
+    person = Sangat(centre_id=centre.id, first_name="Late", last_name="Entry")
+    migrated_session.add(person)
+    migrated_session.flush()
+    sevadar = Sevadar(sangat_id=person.id)
+    migrated_session.add(sevadar)
+    migrated_session.flush()
+    row = SevadarAttendance(
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        business_day=date(2026, 10, 1),
+        back_dated=True,
+    )
+    migrated_session.add(row)
+    migrated_session.flush()
+    approved = _review_entry(sevadar, centre, status="APPROVED", attendance_id=row.id)
+    pending = _review_entry(sevadar, centre, status="PENDING")
+    migrated_session.add_all([approved, pending])
+    migrated_session.flush()
+    migrated_session.add(
+        AuditLog(entity_type="attendance_review_entry", entity_id=pending.id, action="submit")
+    )
+    migrated_session.commit()
+    sevadar_id, entry_ids = sevadar.id, [approved.id, pending.id]
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, sevadar_id, "actor-1"
+    )
+    assert not preflight.blockers
+    stage_person_files(migrated_session, DeletionType.SEVADAR, sevadar_id, "operation-review")
+    commit_person_deletion(migrated_session, preflight, "operation-review")
+
+    assert migrated_session.get(Sevadar, sevadar_id) is None
+    assert all(migrated_session.get(AttendanceReviewEntry, i) is None for i in entry_ids)
+    assert (
+        migrated_session.exec(
+            select(AuditLog).where(AuditLog.entity_type == "attendance_review_entry")
+        ).all()
+        == []
+    )
 
 
 def test_sangat_delete_blocks_active_seva(migrated_session: Session):
@@ -725,3 +805,143 @@ def test_mysql_trigger_refresh_follows_person_deletion_migration() -> None:
 
     assert migration.down_revision == "0118_person_deletion"
     assert migration.revision == "0119_person_delete_triggers"
+
+
+def _sevadar_with_card(session: Session, code: str, status: str) -> tuple[Centre, Sevadar]:
+    from app.models.id_card import IdCard, IdCardStatus
+
+    centre = Centre(name=f"{code} Centre", code=code)
+    session.add(centre)
+    session.flush()
+    sangat = Sangat(
+        centre_id=centre.id, first_name="Card", last_name="Kaur", gender=GenderEnum.FEMALE
+    )
+    session.add(sangat)
+    session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id, card_id=f"3{code}")
+    session.add(sevadar)
+    session.flush()
+    session.add(
+        IdCard(
+            centre_id=centre.id,
+            sevadar_id=sevadar.id,
+            status=IdCardStatus(status),
+            issued_at=datetime.now(timezone.utc),
+            active_key=sevadar.id,
+        )
+    )
+    session.commit()
+    return centre, sevadar
+
+
+def test_card_details_show_the_sevadar_card_id(migrated_session: Session) -> None:
+    _, sevadar = _sevadar_with_card(migrated_session, "SHOW", "PRINTED")
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, sevadar.id, "actor-1"
+    )
+
+    cards = next(group for group in preflight.groups if group.key == "id_cards")
+    assert cards.details[0]["card_id"] == "3SHOW"
+    assert "sevadar_id" not in cards.details[0]
+    assert "card_code" not in cards.details[0]
+
+
+def test_never_printed_card_does_not_block_deletion(migrated_session: Session) -> None:
+    _, sevadar = _sevadar_with_card(migrated_session, "DRFT", "DRAFT")
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, sevadar.id, "actor-1"
+    )
+
+    assert "ID_CARDS" not in preflight.required_confirmations
+    assert "PHYSICAL_CARD_NOT_RETURNED" not in {b.code for b in preflight.blockers}
+
+
+def test_printed_card_keeps_deletion_rules(migrated_session: Session) -> None:
+    _, sevadar = _sevadar_with_card(migrated_session, "PRNT", "PRINTED")
+
+    preflight = preflight_person_deletion(
+        migrated_session, DeletionType.SEVADAR, sevadar.id, "actor-1"
+    )
+
+    assert "ID_CARDS" in preflight.required_confirmations
+    assert "PHYSICAL_CARD_NOT_RETURNED" in {b.code for b in preflight.blockers}
+
+
+def _login_elevated(client, session: Session, username: str, password: str) -> str:
+    from datetime import timedelta
+
+    from app.core.time import utc_now
+    from app.models.user import AuthSession
+    from app.services.local_auth import SESSION_COOKIE_NAME, token_digest
+    from app.services.mfa_totp import ASSURANCE_TOTP
+
+    response = client.post("/api/v1/auth/login", json={"username": username, "password": password})
+    assert response.status_code == 200, response.text
+    token = client.cookies.get(SESSION_COOKIE_NAME)
+    row = session.exec(
+        select(AuthSession).where(AuthSession.token_digest == token_digest(token))
+    ).one()
+    row.assurance_level = ASSURANCE_TOTP
+    row.assurance_expires_at = utc_now() + timedelta(hours=1)
+    session.add(row)
+    session.commit()
+    return response.json()["csrf_token"]
+
+
+def _staged_operation(session: Session, operation_id: str, centre_id: str, actor_id: str) -> None:
+    session.add(
+        DeletionOperation(
+            id=operation_id,
+            status=DeletionOperationStatus.STAGED,
+            deletion_type=DeletionType.SEVADAR,
+            centre_id=centre_id,
+            actor_id=actor_id,
+        )
+    )
+    session.commit()
+
+
+def test_all_centres_centre_admin_can_delete_person(migrated_client, migrated_session: Session):
+    from app.services.local_auth import ensure_local_credential
+
+    password = "valid passphrase 123"
+    other = Centre(name="All Centres Other", code="ACOTHER")
+    closed = Centre(name="All Centres Closed", code="ACCLOSED", is_active=False)
+    admin = User(username="all-centres-admin")
+    migrated_session.add_all([other, closed, admin])
+    migrated_session.flush()
+    ensure_local_credential(migrated_session, admin, password)
+    role = migrated_session.exec(
+        select(RoleModel).where(RoleModel.name == RoleEnum.CENTRE_ADMIN.value)
+    ).one()
+    migrated_session.add(
+        UserCentreRole(user_id=admin.id, role_id=role.id, centre_id=None, all_centres=True)
+    )
+    sangat = Sangat(
+        centre_id=other.id, first_name="All", last_name="Kaur", gender=GenderEnum.FEMALE
+    )
+    migrated_session.add(sangat)
+    migrated_session.flush()
+    sevadar = Sevadar(sangat_id=sangat.id)
+    migrated_session.add(sevadar)
+    migrated_session.commit()
+    sevadar_id = sevadar.id
+    csrf = _login_elevated(migrated_client, migrated_session, admin.username, password)
+    url = f"/api/v1/person-deletion/sevadar/{sevadar_id}"
+
+    preflight = migrated_client.get(url)
+    assert preflight.status_code == 200, preflight.text
+    body = {"confirmed": True, "confirmations": preflight.json()["required_confirmations"]}
+    deleted = migrated_client.post(url, json=body, headers={"x-csrf-token": csrf})
+    assert deleted.status_code == 200, deleted.text
+    migrated_session.expire_all()
+    assert migrated_session.get(Sevadar, sevadar_id) is None
+
+    _staged_operation(migrated_session, "op-all-centres", other.id, admin.id)
+    retry_person_deletion_purge("op-all-centres", admin.id, migrated_session)
+    assert migrated_session.get(DeletionOperation, "op-all-centres") is None
+    _staged_operation(migrated_session, "op-closed-centre", closed.id, admin.id)
+    with pytest.raises(PermissionError):
+        retry_person_deletion_purge("op-closed-centre", admin.id, migrated_session)

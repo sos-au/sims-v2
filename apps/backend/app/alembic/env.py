@@ -28,8 +28,7 @@ from app.models.attendance_intake import (  # noqa: F401
     TemporarySubjectAttendance,
 )
 from app.models.attendance_reconciliation import (  # noqa: F401
-    AttendanceBulkChunk,
-    AttendanceBulkOperation,
+    AttendanceImportAction,
     AttendanceImportBatch,
     AttendanceIntakeRecord,
     AttendanceMatchCandidate,

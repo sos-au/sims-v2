@@ -133,6 +133,8 @@ card), template-backed Paper Print PDF renderer (photo 800×1000 `card_print`
 derivative preference, 4:5 placement, opaque QR data),
 `GET /id-cards/print-candidates`, `POST /id-cards/paper-print` (streamed PDF;
 issues DRAFT cards + refreshes QR; does not mark `PRINTED`), UI `/id-cards/print`.
+Changed by Decision 040 (Plan 32): print uses the existing card row and issues a QR
+code only when the card has none, and the UI is the ID Cards screen.
 `GET/POST /id-cards/templates` stores centre-scoped template versions and a
 separate approval action activates them;
 Paper and Badgy output requests can reuse one batch snapshot. Tests:

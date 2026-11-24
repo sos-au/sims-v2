@@ -309,6 +309,9 @@ describe("assignment roles", () => {
       "CHAIRMAN",
       "REPRESENTATIVE",
       "THIRD_INCHARGE",
+      "SECONDARY",
+      "SECONDARY_BEFORE",
+      "SECONDARY_AFTER",
     ]);
   });
 });

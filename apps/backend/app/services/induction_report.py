@@ -21,6 +21,8 @@ from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.code_labels import plain_code
+from app.services.display_time import database_today, export_date_or_blank
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import UNAVAILABLE, centre_name, centre_scope
 from app.services.identifiers import current_human_references, display_reference
@@ -37,8 +39,8 @@ CSV_COLUMNS = (
     "Centre",
     "First name",
     "Last name",
-    "SIMSv1_Sevadar_ID",
-    "SIMSv1_Card_ID",
+    "SIMS v1 Sevadar ID",
+    "Card ID",
     "Status",
     "Induction completed",
     "Induction completed at",
@@ -53,7 +55,7 @@ class InductionReportRow(SQLModel):
     last_name: str | None = None
     phone: str | None = None
     simsv1_sevadar_id: int | None = None
-    simsv1_card_id: str | None = None
+    card_id: str | None = None
     induction_completed: bool
     induction_completed_at: date | None = None
     status: InductionStatus
@@ -114,7 +116,7 @@ def build_induction_report(
 ) -> InductionReportResponse:
     if limit < 1 or limit > 10000:
         raise ValueError("limit must be between 1 and 10000")
-    today = as_of or (centre_today(db, centre_id) if centre_id else date.today())
+    today = as_of or (centre_today(db, centre_id) if centre_id else database_today(db))
     centre_ids = _resolve_centres(allowed_centres, centre_id)
 
     rows: list[InductionReportRow] = []
@@ -136,7 +138,7 @@ def build_induction_report(
             text(
                 "SELECT sd.id, sd.sangat_id, m.centre_id, m.first_name, m.last_name, "
                 "m.mobile, "
-                "sd.simsv1_sevadar_id, sd.simsv1_card_id, "
+                "sd.simsv1_sevadar_id, sd.card_id, "
                 "sd.induction_completed, sd.induction_completed_at "
                 "FROM sevadar sd "
                 "JOIN sangat m ON m.id = sd.sangat_id "
@@ -160,7 +162,7 @@ def build_induction_report(
                     last_name=row[4],
                     phone=row[5],
                     simsv1_sevadar_id=row[6],
-                    simsv1_card_id=row[7],
+                    card_id=row[7],
                     induction_completed=completed,
                     induction_completed_at=completed_at,
                     status=induction_status(completed=completed, completed_at=completed_at),
@@ -271,10 +273,10 @@ def render_induction_report_csv(
                 row.first_name or "",
                 row.last_name or "",
                 row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else "",
-                row.simsv1_card_id or "",
-                row.status,
-                "1" if row.induction_completed else "0",
-                row.induction_completed_at.isoformat() if row.induction_completed_at else "",
+                row.card_id or "",
+                plain_code("status", row.status),
+                "Yes" if row.induction_completed else "No",
+                export_date_or_blank(row.induction_completed_at),
             ]
         )
     return buf.getvalue().encode("utf-8")

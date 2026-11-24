@@ -19,7 +19,6 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import (
     CurrentAccess,
@@ -52,15 +51,41 @@ from app.models.attendance import (
     SevadarAttendance,
     SevadarCount,
 )
+from app.models.attendance_review import AttendanceReviewCreate, AttendanceReviewEntryRead
 from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.services import audit_service
+from app.services.attendance_filters import (
+    EVENT_TYPE_CLAUSE,
+    SEVA_AREA_CLAUSE,
+    category_clause,
+)
 from app.services.attendance_register_export import (
     build_attendance_register_export,
     freeze_filter_scope,
     record_export_denied,
 )
-from app.services.check_in_policy import assert_check_in_allowed
+from app.services.attendance_review import (
+    ReviewAssessment,
+    assess_manual_entry,
+    record_direct_backdated,
+    review_required_detail,
+    submit_review_entry,
+    submitter_view,
+)
+from app.services.attendance_write import (
+    ManualAttendanceValues,
+    already_checked_in,
+    get_sevadar_status,
+    insert_manual_attendance,
+    insert_qr_attendance,
+    lock_active_sevadar,
+    open_session,
+)
+from app.services.auth import EffectiveAccess
+from app.services.card_messages import refusal
+from app.services.check_in_policy import assert_active_seva_rule, assert_check_in_allowed
+from app.services.display_time import database_today, export_month
 from app.services.export_presentation import public_export_headers
 from app.services.files import photo_url as _photo_url
 from app.services.sevadar_centre import (
@@ -101,6 +126,21 @@ def _open_attendance_row(db: SessionDep, *, sevadar_id: str, business_day: date)
     ).first()
 
 
+def _require_permission_at(
+    access: CurrentAccess, permission: str, centre_id: str, action: str
+) -> None:
+    if permission in access.permissions_for(centre_id):
+        return
+    raise HTTPException(
+        status_code=403,
+        detail=refusal(
+            action,
+            "your role does not allow this at this centre",
+            "Ask your administrator for access, then try again.",
+        ),
+    )
+
+
 def _resolve_open_attendance(db: SessionDep, *, sevadar_id: str, requested_centre: str | None):
     ops_centre = _resolve_ops_centre_id(db, sevadar_id, requested_centre)
     # The ops centre is only a timezone anchor until the open row is found.
@@ -114,45 +154,34 @@ def _resolve_open_attendance(db: SessionDep, *, sevadar_id: str, requested_centr
     return row, ops_centre
 
 
-def get_sevadar_status(db: SessionDep, sevadar_id: str, *, lock: bool = False) -> str | None:
-    """Return the current sevadar status, taking the SQLite write lock when requested."""
-    dialect = db.get_bind().dialect.name
-    if lock and dialect == "sqlite":
-        db.execute(
-            text("UPDATE sevadar SET updated_at = updated_at WHERE id = :sid"),
-            {"sid": sevadar_id},
-        )
-    lock_clause = " FOR UPDATE" if lock and dialect != "sqlite" else ""
-    row = db.execute(
-        text("SELECT status FROM sevadar WHERE id = :sid" + lock_clause),
-        {"sid": sevadar_id},
-    ).first()
-    return row.status if row is not None else None
+_DETAIL_PERMISSIONS = frozenset({"attendance.edit", "attendance.approve"})
+_BRIDGE_AREA_NAME = "attendance register"
 
 
-def lock_active_sevadar(db: SessionDep, sevadar_id: str) -> None:
-    """Serialise attendance writes and reject inactive subjects."""
-    sevadar_status = get_sevadar_status(db, sevadar_id, lock=True)
-    if sevadar_status is None:
-        raise HTTPException(status_code=404, detail="Sevadar not found")
-    if sevadar_status != "Active":
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                f"Sevadar status is {sevadar_status}. Attendance can only be recorded "
-                "for an Active sevadar."
-            ),
-            headers={"Cache-Control": "no-store"},
-        )
+def can_see_attendance_details(access: EffectiveAccess, centre_id: str) -> bool:
+    return bool(_DETAIL_PERMISSIONS & access.permissions_for(centre_id))
 
 
-def _record(row) -> AttendanceRecord:
+def sevadar_details_visible(db, access: EffectiveAccess, sevadar_id: str) -> bool:
+    """One rule for every attendance response: the sevadar's home centre decides."""
+    centre = _sevadar_centre_id(db, sevadar_id)
+    return centre is not None and can_see_attendance_details(access, centre)
+
+
+def _visible_area(name: str | None, *, show_details: bool) -> str | None:
+    cleaned = (name or "").strip()
+    if not show_details or not cleaned or cleaned.lower() == _BRIDGE_AREA_NAME:
+        return None
+    return name
+
+
+def _record(row, *, show_details: bool) -> AttendanceRecord:
     event_time = _api_utc(row.event_time or row.start_time)
     event_end_time = _api_utc(row.event_end_time or row.end_time)
     return AttendanceRecord(
         id=row.id,
         sevadar_id=row.sevadar_id,
-        seva_area=row.area_name,
+        seva_area=_visible_area(row.area_name, show_details=show_details),
         scheduled_time=_api_utc(row.scheduled_time),
         start_time=event_time,
         end_time=event_end_time,
@@ -166,7 +195,8 @@ def _record(row) -> AttendanceRecord:
         recorded_at=_api_utc(row.recorded_at),
         card_reference=row.card_reference,
         import_batch_id=row.import_batch_id,
-        manual_reason=row.manual_reason,
+        manual_reason=row.manual_reason if show_details else None,
+        back_dated=bool(row.back_dated),
     )
 
 
@@ -238,18 +268,17 @@ def list_attendance(
     if centre is None:
         raise HTTPException(status_code=404, detail="Sevadar not found")
     assert_centre_access(access, centre)
+    show_details = sevadar_details_visible(db, access, sevadar_id)
 
-    summary_duration = duration_minutes_expr("event_time", "event_end_time", db)
     today = datetime.now(centre_timezone(db, centre)).date()
     year_start = date(today.year, 1, 1)
     next_year = date(today.year + 1, 1, 1)
 
     srow = db.execute(
         text(
-            f"""
+            """
             SELECT COUNT(DISTINCT business_day) AS n,
-                   COALESCE(SUM({summary_duration}), 0) AS mins,
-                   MAX(event_time) AS last_at,
+                   MAX(COALESCE(event_end_time, event_time)) AS last_at,
                    MIN(event_time) AS first_at,
                    COUNT(DISTINCT CASE
                        WHEN business_day >= :year_start AND business_day < :next_year
@@ -264,7 +293,6 @@ def list_attendance(
     lifetime_sessions = int(srow.n or 0)
     summary = AttendanceSummary(
         total_sessions=lifetime_sessions,
-        total_hours=round(float(srow.mins or 0) / 60, 1),
         last_attended=_api_utc(srow.last_at),
         first_attended=_api_utc(srow.first_at),
         sessions_this_year=int(srow.this_year or 0),
@@ -299,7 +327,7 @@ def list_attendance(
             SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time,
                    a.event_time, a.event_end_time, a.business_day, a.source,
                    a.capture_method, a.provenance_confidence, a.recorded_at,
-                   a.card_reference, a.import_batch_id, a.manual_reason,
+                   a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated,
                    area.name AS area_name,
                    {duration_minutes_expr("a.event_time", "a.event_end_time", db)} AS dur
             FROM sevadar_attendance a
@@ -312,100 +340,18 @@ def list_attendance(
         ),
         {"sid": sevadar_id, "lim": limit, "off": offset, **range_params},
     ).all()
-    return AttendanceListResponse(total=total, summary=summary, items=[_record(r) for r in rows])
-
-
-@router.post(
-    "/{sevadar_id}/attendance",
-    status_code=201,
-    dependencies=[Depends(require_permission("attendance.write"))],
-)
-def record_attendance(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    sevadar_id: str,
-    body: AttendanceCreate,
-) -> AttendanceRecord:
-    """Record one manual attendance row for a sevadar.
-
-    ``source`` and ``capture_method`` are assigned here, not accepted from the
-    request body, so a client cannot claim a card scan.
-    """
-    return _record_attendance(
-        db=db,
-        current_user=current_user,
-        access=access,
-        sevadar_id=sevadar_id,
-        body=body,
-        source=AttendanceSource.MANUAL,
-        capture_method=AttendanceCaptureMethod.MANUAL_ENTRY,
+    return AttendanceListResponse(
+        total=total, summary=summary, items=[_record(r, show_details=show_details) for r in rows]
     )
 
 
-def record_qr_attendance(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    sevadar_id: str,
-    body: AttendanceCreate,
-    card_reference: str,
-) -> AttendanceRecord:
-    """Record one attendance row after server-side QR validation."""
-    return _record_attendance(
-        db=db,
-        current_user=current_user,
-        access=access,
-        sevadar_id=sevadar_id,
-        body=body,
-        source=AttendanceSource.QR,
-        capture_method=AttendanceCaptureMethod.CARD_SCAN,
-        card_reference=card_reference,
-        idempotent=True,
-    )
-
-
-def _record_attendance(
-    *,
-    db: SessionDep,
-    current_user: CurrentUser,
-    access: CurrentAccess,
-    sevadar_id: str,
-    body: AttendanceCreate,
-    source: AttendanceSource,
-    capture_method: AttendanceCaptureMethod,
-    card_reference: str | None = None,
-    idempotent: bool = False,
-) -> AttendanceRecord:
-    """Persist one attendance row after route-specific validation.
-
-    ``start_time`` defaults to now. ``seva_area_id`` is left unset unless the
-    caller explicitly provides one — attendance is the person's presence, not a
-    seva, so we never infer an area from their current seva.
-    """
-    centre = _resolve_ops_centre_id(db, sevadar_id, body.centre_id)
-    assert_centre_access(access, centre)
-    if "attendance.write" not in access.permissions_for(centre):
-        raise HTTPException(status_code=403, detail="Requires permission: attendance.write")
-    assert_check_in_allowed(db, centre_id=centre, sevadar_id=sevadar_id)
-    lock_active_sevadar(db, sevadar_id)
-
-    # Interpret naive input at centre timezone, then persist UTC. Business date
-    # remains centre-local so reporting survives date-boundary changes.
-    centre_tz = centre_timezone(db, centre)
+def _attendance_values(body: AttendanceCreate, centre_tz: ZoneInfo) -> ManualAttendanceValues:
+    """Interpret naive input at centre time and keep UTC; the business day stays centre-local."""
     try:
         start_time, event_time, business_day = _event_values(body.start_time, centre_tz)
-        end_time, event_end_time, _ = (
-            _event_values(body.end_time, centre_tz)
-            if body.end_time
-            else (
-                None,
-                None,
-                business_day,
-            )
-        )
+        end_time, event_end_time = None, None
+        if body.end_time:
+            end_time, event_end_time, _ = _event_values(body.end_time, centre_tz)
         scheduled_time = (
             _centre_utc_time(body.scheduled_time, centre_tz)
             if body.scheduled_time is not None
@@ -421,88 +367,217 @@ def _record_attendance(
             raise HTTPException(status_code=422, detail="Check-out time cannot be in the future")
         if event_end_time <= event_time:
             raise HTTPException(status_code=422, detail="End time must be after start time")
-
-    # Block a new check-in only while a session is still OPEN — you must check
-    # out before checking in again. Multiple check-in/out cycles a day are fine.
-    open_row = db.execute(
-        text(
-            "SELECT id, card_reference FROM sevadar_attendance WHERE sevadar_id = :sid "
-            "AND deleted_at IS NULL AND end_time IS NULL "
-            "AND business_day = :business_day LIMIT 1"
-        ),
-        {"sid": sevadar_id, "business_day": business_day},
-    ).first()
-    if open_row:
-        if idempotent:
-            # A closed session may start another cycle on same day by design.
-            if open_row.card_reference != card_reference:
-                raise HTTPException(status_code=409, detail="Already checked in — check out first")
-            db.commit()
-            return _attendance_record(db, open_row.id)
-        raise HTTPException(status_code=409, detail="Already checked in — check out first")
-
-    att = SevadarAttendance(
-        sevadar_id=sevadar_id,
-        centre_id=centre,
-        seva_area_id=body.seva_area_id,
-        scheduled_time=scheduled_time,
+    return ManualAttendanceValues(
         start_time=start_time,
         end_time=end_time,
-        source=source,
-        capture_method=capture_method,
-        provenance_confidence=AttendanceProvenanceConfidence.CONFIRMED,
-        recorded_at=utc_now(),
         event_time=event_time,
         event_end_time=event_end_time,
         business_day=business_day,
-        card_reference=card_reference,
-        manual_reason=body.manual_reason if source == AttendanceSource.MANUAL else None,
-        created_by=current_user.id,
+        scheduled_time=scheduled_time,
+        seva_area_id=body.seva_area_id,
     )
-    try:
-        with db.begin_nested():
-            db.add(att)
-            db.flush()
-    except IntegrityError:
-        raced_row = db.execute(
-            text(
-                "SELECT id, card_reference FROM sevadar_attendance WHERE sevadar_id = :sid "
-                "AND deleted_at IS NULL AND end_time IS NULL "
-                "AND business_day = :business_day LIMIT 1"
-            ),
-            {"sid": sevadar_id, "business_day": business_day},
-        ).first()
-        if raced_row is None:
-            raise
-        if idempotent and raced_row.card_reference == card_reference:
-            db.commit()
-            return _attendance_record(db, raced_row.id)
-        raise HTTPException(status_code=409, detail="Already checked in — check out first")
-    audit_service.record_registered(
+
+
+def _checked_attendance(
+    db: SessionDep,
+    *,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: AttendanceCreate,
+    permission: str,
+) -> tuple[str, ManualAttendanceValues]:
+    """Centre, permission, check-in rules and sevadar lock, then the entry's times.
+
+    ``seva_area_id`` is never inferred: attendance is the person's presence, not a seva.
+    """
+    centre = _resolve_ops_centre_id(db, sevadar_id, body.centre_id)
+    assert_centre_access(access, centre)
+    action = "Check in" if permission == "attendance.qr" else "Record attendance"
+    _require_permission_at(access, permission, centre, action)
+    assert_check_in_allowed(
         db,
-        action="attendance.record",
-        entity_type="sevadar_attendance",
-        entity_id=att.id,
+        centre_id=centre,
+        sevadar_id=sevadar_id,
+        include_active_seva=permission == "attendance.qr",
+    )
+    lock_active_sevadar(db, sevadar_id)
+    values = _attendance_values(body, centre_timezone(db, centre))
+    if permission != "attendance.qr":
+        assert_active_seva_rule(
+            db, centre_id=centre, sevadar_id=sevadar_id, on_day=values.business_day
+        )
+    return centre, values
+
+
+def _assess_manual(
+    db: SessionDep,
+    *,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    centre: str,
+    values: ManualAttendanceValues,
+) -> ReviewAssessment:
+    # An entry that could never be saved should not reach the approval queue.
+    if open_session(db, sevadar_id=sevadar_id, business_day=values.business_day) is not None:
+        raise already_checked_in()
+    return assess_manual_entry(
+        db,
+        actor_id=current_user.id,
+        access=access,
+        centre_id=centre,
+        business_day=values.business_day,
+    )
+
+
+@router.post(
+    "/{sevadar_id}/attendance",
+    status_code=201,
+    dependencies=[Depends(require_permission("attendance.manual"))],
+)
+def record_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: AttendanceCreate,
+) -> AttendanceRecord:
+    """Record one manual attendance row for a sevadar.
+
+    ``source`` and ``capture_method`` are assigned here, not accepted from the
+    request body, so a client cannot claim a card scan. An entry that is
+    back-dated or over the daily cap is refused with 409
+    ``ATTENDANCE_REVIEW_REQUIRED`` unless the user may approve at the centre.
+    """
+    centre, values = _checked_attendance(
+        db, access=access, sevadar_id=sevadar_id, body=body, permission="attendance.manual"
+    )
+    assessment = _assess_manual(
+        db,
+        current_user=current_user,
+        access=access,
+        sevadar_id=sevadar_id,
+        centre=centre,
+        values=values,
+    )
+    if assessment.needs_review:
+        raise HTTPException(status_code=409, detail=review_required_detail(assessment))
+    row = insert_manual_attendance(
+        db,
+        centre_id=centre,
+        sevadar_id=sevadar_id,
+        values=values,
+        created_by=current_user.id,
+        actor_id=current_user.id,
+        manual_reason=body.manual_reason,
+        back_dated=assessment.back_dated,
+    )
+    if assessment.back_dated:
+        record_direct_backdated(
+            db,
+            attendance=row,
+            values=values,
+            assessment=assessment,
+            actor_id=current_user.id,
+            reason=body.manual_reason,
+        )
+    attendance_id = row.id
+    db.commit()
+    return _attendance_record(
+        db, attendance_id, show_details=sevadar_details_visible(db, access, sevadar_id)
+    )
+
+
+@router.post(
+    "/{sevadar_id}/attendance/review-entries",
+    status_code=201,
+    dependencies=[Depends(require_permission("attendance.manual"))],
+)
+def submit_attendance_review(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: AttendanceReviewCreate,
+) -> AttendanceReviewEntryRead:
+    """Send a manual entry that needs review to the approvers. No attendance row is written."""
+    centre, values = _checked_attendance(
+        db, access=access, sevadar_id=sevadar_id, body=body, permission="attendance.manual"
+    )
+    assessment = _assess_manual(
+        db,
+        current_user=current_user,
+        access=access,
+        sevadar_id=sevadar_id,
+        centre=centre,
+        values=values,
+    )
+    if not assessment.needs_review:
+        raise HTTPException(
+            status_code=409,
+            detail=refusal(
+                "Send for approval",
+                "this record no longer needs approval",
+                "Close this message and save the record again.",
+            ),
+        )
+    entry = submit_review_entry(
+        db,
         actor_id=current_user.id,
         centre_id=centre,
-        field="start_time",
-        old_value=None,
-        new_value=start_time,
-        reason=body.manual_reason,
+        sevadar_id=sevadar_id,
+        values=values,
+        reason=body.reason,
+        assessment=assessment,
     )
     db.commit()
-    att_id = att.id  # capture before any lazy refresh
-    return _attendance_record(db, att_id)
+    db.refresh(entry)
+    return submitter_view(AttendanceReviewEntryRead.model_validate(entry, from_attributes=True))
 
 
-def _attendance_record(db: SessionDep, attendance_id: str) -> AttendanceRecord:
+def record_qr_attendance(
+    *,
+    db: SessionDep,
+    current_user: CurrentUser,
+    access: CurrentAccess,
+    sevadar_id: str,
+    body: AttendanceCreate,
+    card_reference: str,
+) -> AttendanceRecord:
+    """Record one attendance row after server-side QR validation.
+
+    A replay by the card that opened today's session returns that session.
+    QR scans never use the manual entry limits or the review queue.
+    """
+    centre, values = _checked_attendance(
+        db, access=access, sevadar_id=sevadar_id, body=body, permission="attendance.qr"
+    )
+    attendance_id = insert_qr_attendance(
+        db,
+        centre_id=centre,
+        sevadar_id=sevadar_id,
+        values=values,
+        card_reference=card_reference,
+        actor_id=current_user.id,
+    )
+    db.commit()
+    return _attendance_record(
+        db, attendance_id, show_details=sevadar_details_visible(db, access, sevadar_id)
+    )
+
+
+def _attendance_record(
+    db: SessionDep, attendance_id: str, *, show_details: bool
+) -> AttendanceRecord:
     row = db.execute(
         text(
             f"""
             SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time,
                    a.event_time, a.event_end_time, a.business_day, a.source,
                    a.capture_method, a.provenance_confidence, a.recorded_at,
-                   a.card_reference, a.import_batch_id, a.manual_reason,
+                   a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated,
                    area.name AS area_name,
                    {duration_minutes_expr("a.event_time", "a.event_end_time", db)} AS dur
             FROM sevadar_attendance a
@@ -512,7 +587,7 @@ def _attendance_record(db: SessionDep, attendance_id: str) -> AttendanceRecord:
         ),
         {"id": attendance_id},
     ).first()
-    return _record(row)
+    return _record(row, show_details=show_details)
 
 
 @router.get(
@@ -550,7 +625,7 @@ def attendance_today(
 
 @router.post(
     "/{sevadar_id}/attendance/checkout",
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.manual"))],
 )
 def checkout_attendance(
     *,
@@ -568,6 +643,7 @@ def checkout_attendance(
     )
     centre = row.centre_id if row is not None else ops_centre
     assert_centre_access(access, centre)
+    _require_permission_at(access, "attendance.manual", centre, "Check out")
     if row is None:
         raise HTTPException(status_code=409, detail="No open check-in for today")
     centre_tz = centre_timezone(db, centre)
@@ -599,14 +675,14 @@ def checkout_attendance(
             "SELECT a.id, a.sevadar_id, a.scheduled_time, a.start_time, a.end_time, "
             "a.event_time, a.event_end_time, a.business_day, a.source, "
             "a.capture_method, a.provenance_confidence, a.recorded_at, "
-            "a.card_reference, a.import_batch_id, a.manual_reason, "
+            "a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated, "
             f"area.name AS area_name, {duration} AS dur "
             "FROM sevadar_attendance a LEFT JOIN seva_area area ON area.id = a.seva_area_id "
             "WHERE a.id = :id"
         ),
         {"id": row.id},
     ).first()
-    return _record(out)
+    return _record(out, show_details=sevadar_details_visible(db, access, sevadar_id))
 
 
 def _require_reason(reason: str) -> str:
@@ -667,12 +743,14 @@ def void_attendance(
         reason=reason,
     )
     db.commit()
-    return _attendance_record(db, row.id)
+    return _attendance_record(
+        db, row.id, show_details=sevadar_details_visible(db, access, sevadar_id)
+    )
 
 
 @router.post(
     "/{sevadar_id}/attendance/{attendance_id}/correct",
-    dependencies=[Depends(require_permission("attendance.write"))],
+    dependencies=[Depends(require_permission("attendance.edit"))],
 )
 def correct_attendance(
     *,
@@ -687,8 +765,7 @@ def correct_attendance(
     reason = _require_reason(body.reason)
     row = _active_attendance(db, sevadar_id=sevadar_id, attendance_id=attendance_id)
     assert_centre_access(access, row.centre_id)
-    if "attendance.write" not in access.permissions_for(row.centre_id):
-        raise HTTPException(status_code=403, detail="Requires permission: attendance.write")
+    _require_permission_at(access, "attendance.edit", row.centre_id, "Correct attendance")
     get_sevadar_status(db, sevadar_id, lock=True)
 
     centre_tz = centre_timezone(db, row.centre_id)
@@ -729,6 +806,7 @@ def correct_attendance(
         manual_reason=reason,
         corrects_attendance_id=row.id,
         created_by=current_user.id,
+        back_dated=row.back_dated,
     )
     db.add(replacement)
     db.flush()
@@ -750,7 +828,9 @@ def correct_attendance(
         reason=reason,
     )
     db.commit()
-    return _attendance_record(db, replacement.id)
+    return _attendance_record(
+        db, replacement.id, show_details=sevadar_details_visible(db, access, sevadar_id)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -795,49 +875,17 @@ def _attendance_where(
         where.append("att.business_day < :dto")
         params["dto"] = date_to + timedelta(days=1)  # inclusive of the 'to' day
     if seva_area_id:
-        # Match attendance stamped with this area, OR sevadars with an ACTIVE
-        # seva at this node / under it. Many migrated attendance rows have a
-        # null seva_area_id even when the sevadar is assigned to the area.
-        where.append(
-            "(att.seva_area_id = :area OR EXISTS ("
-            "SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
-            "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
-            "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
-            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
-            "AND (leaf.id = :area OR p1.id = :area OR p2.id = :area)))"
-        )
+        where.append(SEVA_AREA_CLAUSE)
         params["area"] = seva_area_id
     if sevadar_id:
         where.append("att.sevadar_id = :sid")
         params["sid"] = sevadar_id
-    if isinstance(event_type_id, str) and event_type_id:
-        # Sevadars with an ACTIVE seva under this event type's area tree.
-        where.append(
-            "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
-            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
-            "AND leaf.event_type_id = :event_type_id)"
-        )
+    has_event_type = isinstance(event_type_id, str) and bool(event_type_id)
+    if has_event_type:
+        where.append(EVENT_TYPE_CLAUSE)
         params["event_type_id"] = event_type_id
     if category:
-        # Sevadars with an ACTIVE seva under this category. Walk the area tree
-        # (leaf -> area -> category) so it works whether the seva sits at depth
-        # 2, 1 or 0, and matches every depth-0 node sharing the category name.
-        # When event_type_id is also set, the EXISTS above already scoped the
-        # event type; category name matching stays as before.
-        where.append(
-            "EXISTS (SELECT 1 FROM seva s JOIN seva_area leaf ON leaf.id = s.seva_area_id "
-            "LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id "
-            "LEFT JOIN seva_area p2 ON p2.id = p1.parent_id "
-            "WHERE s.sevadar_id = att.sevadar_id AND s.status = 'ACTIVE' "
-            "AND ((leaf.depth = 2 AND p2.name = :cat) OR (leaf.depth = 1 AND p1.name = :cat) "
-            "OR (leaf.depth = 0 AND leaf.name = :cat))"
-            + (
-                " AND leaf.event_type_id = :event_type_id"
-                if isinstance(event_type_id, str) and event_type_id
-                else ""
-            )
-            + ")"
-        )
+        where.append(category_clause(with_event_type=has_event_type))
         params["cat"] = category
     return where, params
 
@@ -881,7 +929,7 @@ def attendance_dashboard(
         return AttendanceDashboard(period_from=date_from, period_to=date_to)
     where, params = filters
     w = " AND ".join(where)
-    month_bucket = month_bucket_expr("att.event_time", db)
+    month_bucket = month_bucket_expr("att.business_day", db)
     sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
     base = (
         "FROM sevadar_attendance att "
@@ -907,7 +955,7 @@ def attendance_dashboard(
             "SELECT day_rows.mo, COUNT(*) n "
             "FROM (SELECT DISTINCT att.sevadar_id, att.business_day, "
             f"{month_bucket} mo {base} "
-            "AND att.business_day IS NOT NULL AND att.event_time IS NOT NULL) AS day_rows "
+            "AND att.business_day IS NOT NULL) AS day_rows "
             "GROUP BY day_rows.mo ORDER BY day_rows.mo"
         ),
         params,
@@ -947,7 +995,7 @@ def attendance_dashboard(
                 "SELECT day_rows.sid, day_rows.mo, COUNT(*) n "
                 "FROM (SELECT DISTINCT att.sevadar_id sid, att.business_day, "
                 f"{month_bucket} mo {base} "
-                f"AND att.business_day IS NOT NULL AND att.event_time IS NOT NULL "
+                "AND att.business_day IS NOT NULL "
                 f"AND att.sevadar_id IN ({ph})) AS day_rows "
                 "GROUP BY day_rows.sid, day_rows.mo"
             ),
@@ -965,7 +1013,9 @@ def attendance_dashboard(
         ).all()
     ]
 
-    as_of_year = centre_today(db, centre_id).year if centre_id is not None else date.today().year
+    as_of_year = (
+        centre_today(db, centre_id).year if centre_id is not None else database_today(db).year
+    )
 
     return AttendanceDashboard(
         total_sessions=int(total_days.n or 0),
@@ -1035,7 +1085,7 @@ def export_attendance_csv(
     else:
         where, params = filters
         w = " AND ".join(where)
-        month_bucket = month_bucket_expr("att.event_time", db)
+        month_bucket = month_bucket_expr("att.business_day", db)
         sevadar_name = full_name_expr("m.first_name", "m.last_name", db)
         base = (
             "FROM sevadar_attendance att "
@@ -1067,7 +1117,7 @@ def export_attendance_csv(
                     "SELECT day_rows.sid, day_rows.mo, COUNT(*) n "
                     "FROM (SELECT DISTINCT att.sevadar_id sid, att.business_day, "
                     f"{month_bucket} mo {base} "
-                    f"AND att.business_day IS NOT NULL AND att.event_time IS NOT NULL "
+                    "AND att.business_day IS NOT NULL "
                     f"AND att.sevadar_id IN ({ph})) AS day_rows "
                     "GROUP BY day_rows.sid, day_rows.mo"
                 ),
@@ -1077,7 +1127,7 @@ def export_attendance_csv(
                 all_months.add(r.mo)
 
         month_cols = sorted(all_months)
-        writer.writerow(["Sevadar", "Total Sessions", *month_cols])
+        writer.writerow(["Sevadar", "Total Sessions", *[export_month(mo) for mo in month_cols]])
         for r in sevadars:
             row_months = months_by_sev.get(r.sid, {})
             writer.writerow([r.nm or "—", int(r.n), *[row_months.get(mo, 0) for mo in month_cols]])

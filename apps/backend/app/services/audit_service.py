@@ -140,7 +140,7 @@ def record_event(db: Session, event: AuditEvent) -> None:
             if placement.expires_at is not None and placement.expires_at <= now:
                 continue
             role = db.get(RoleModel, placement.role_id)
-            if role and role.is_national:
+            if role and (role.is_national or placement.all_centres):
                 authorised = True
                 break
             candidate = event.centre_id

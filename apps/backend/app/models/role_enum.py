@@ -11,9 +11,11 @@ Scope semantics (enforced in :mod:`app.services.auth`):
 * A role flagged ``is_national`` grants its permissions across *every* centre.
 * A non-national role assigned to a specific ``centre_id`` grants its
   permissions only within that centre.
-* A non-national role assigned with ``centre_id = NULL`` grants *nothing* — this
-  is the deliberate state of a freshly provisioned ``VIEWER`` (see Phase C):
-  the user exists but sees nothing until an admin assigns a real, scoped role.
+* A non-national role assigned with ``centre_id = NULL`` grants *nothing*.
+
+The six built-in roles are NATIONAL_ADMIN, NATIONAL_VIEWER, CENTRE_ADMIN,
+COORDINATOR, VIEWER and QR_CHECKIN. No role is a default: a new user has no
+role and sees nothing until an admin gives one.
 """
 
 from __future__ import annotations
@@ -23,13 +25,14 @@ from enum import Enum
 
 
 class Role(str, Enum):
-    """The five SIMS roles. ``value`` matches the seeded ``role.name`` column."""
+    """The SIMS roles. ``value`` matches the seeded ``role.name`` column."""
 
     NATIONAL_ADMIN = "NATIONAL_ADMIN"
     NATIONAL_VIEWER = "NATIONAL_VIEWER"
     CENTRE_ADMIN = "CENTRE_ADMIN"
     COORDINATOR = "COORDINATOR"
     VIEWER = "VIEWER"
+    QR_CHECKIN = "QR_CHECKIN"
 
 
 # ---------------------------------------------------------------------------
@@ -55,12 +58,21 @@ PERMISSIONS: dict[str, str] = {
     "sevadar.export": "Export the sevadar list CSV",
     "sevadar.profile.export": "Export a sevadar profile PDF",
     "seva.export": "Export the seva assignment changelist CSV",
-    "qr_credential.write": "Issue, replace and revoke QR credentials",
+    "qr_credential.reset": "Reset a sevadar's QR code and undo a reset",
     "check_in_policy.manage": "Configure centre check-in gates",
     "attendance.read": "View sevadar attendance",
-    "attendance.write": "Record and edit sevadar attendance",
+    "attendance.qr": "Check sevadars in and out by scanning their QR code",
+    "attendance.manual": "Record sevadar attendance by hand",
+    "attendance.import": "Import attendance files and publish matched rows",
+    "attendance.edit": "Correct existing attendance records",
+    "attendance.approve": "Approve or reject manual attendance that needs review",
     "attendance.delete": "Delete attendance records",
     "attendance.export": "Export sevadar attendance",
+    "attendance_import.read": "See the attendance import queue and its rows",
+    "attendance_import.upload": "Upload attendance import files",
+    "attendance_import.match": "Match, undo and rematch imported attendance rows",
+    "attendance_import.delete": "Delete and restore imported attendance rows",
+    "attendance_import.bulk": "Use bulk actions on imported attendance rows",
     "rotation.read": "View rotation cycles and proposals",
     "rotation.write": "Manage rotation cycles and proposals",
     "rotation.delete": "Delete rotation data",
@@ -106,17 +118,18 @@ PERMISSIONS: dict[str, str] = {
     "reports.seva.read": "View the seva assignment report with certificate columns",
     "reports.seva.export": "Export the seva assignment report CSV",
     "id_cards.read": "View the physical ID-card register",
-    "id_cards.write": "Issue and update physical ID cards (distribution/handover)",
+    "id_cards.write": "Mark ID cards printed and record handover",
+    "id_cards.print.pdf": "Print ID cards as PDF",
+    "id_cards.print.badgy": "Print ID cards for Badgy",
     "id_cards.placeholder_photo.approve": (
-        "Approve gender-based placeholder photos for ID-card output"
+        "Print ID cards with a placeholder photo when the profile has no photo"
     ),
-    "id_cards.revoke": "Revoke, void or replace physical ID cards",
-    "id_cards.export": "Export the physical ID-card register CSV",
+    "id_cards.revoke": "Revoke an ID card, reinstate a revoked card, or issue a new card",
     "id_cards.template.write": "Create centre-scoped ID-card template versions",
     "id_cards.template.approve": "Approve centre-scoped ID-card template versions",
     "tour.read": "View Master Tour cycles and source status",
     "tour.manage": "Manage Master Tour cycles and freeze requests",
-    "tour_eoi.read": "View Melbourne tour EOIs mirrored from the tour EOI system",
+    "tour_eoi.read": "View EOIs mirrored from the tour EOI system",
     "tour_eoi.sync": "Refresh tour EOIs from the tour EOI system now",
     "comms.read": "View Comms Management audiences, runs and previews",
     "comms.write": (
@@ -128,8 +141,8 @@ PERMISSIONS: dict[str, str] = {
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
 # Read codes that VIEWER and NATIONAL_VIEWER must not inherit from the blanket
-# ``.read`` rule. Comms previews expose phone numbers.
-_RESTRICTED_READ_PERMISSIONS: frozenset[str] = frozenset({"comms.read"})
+# ``.read`` rule. Comms previews and import rows expose phone numbers.
+_RESTRICTED_READ_PERMISSIONS: frozenset[str] = frozenset({"comms.read", "attendance_import.read"})
 READ_PERMISSIONS: frozenset[str] = frozenset(
     p for p in PERMISSIONS if p.endswith(".read") and p not in _RESTRICTED_READ_PERMISSIONS
 )
@@ -190,14 +203,21 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "waitlist.export",
     "attendance.export",
     "attendance.delete",
+    "attendance.qr",
+    "attendance.manual",
+    "attendance.import",
+    "attendance.edit",
+    "attendance.approve",
     "rotation.export",
     "phone_tree.export",
     "phone_tree.import",
     "sangat_attendance.export",
     "sangat_attendance.delete",
     "id_cards.revoke",
+    "id_cards.print.pdf",
+    "id_cards.print.badgy",
+    "qr_credential.reset",
     "id_cards.placeholder_photo.approve",
-    "id_cards.export",
     "id_cards.template.write",
     "id_cards.template.approve",
     "tour.manage",
@@ -216,9 +236,10 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "sevadar.read",
         "sevadar.write",
         "sevadar.profile.export",
-        "qr_credential.write",
+        "qr_credential.reset",
         "attendance.read",
-        "attendance.write",
+        "attendance.qr",
+        "attendance.manual",
         "rotation.read",
         "rotation.write",
         "phone_tree.read",
@@ -240,6 +261,8 @@ _COORDINATOR_PERMS: frozenset[str] = frozenset(
         "reports.seva.read",
         "id_cards.read",
         "id_cards.write",
+        "id_cards.print.pdf",
+        "id_cards.print.badgy",
         "tour_eoi.read",
         "comms.read",
         "comms.write",
@@ -259,6 +282,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[str]] = {
     Role.CENTRE_ADMIN: _CENTRE_ADMIN_PERMS,
     Role.COORDINATOR: _COORDINATOR_PERMS,
     Role.VIEWER: READ_PERMISSIONS,
+    Role.QR_CHECKIN: frozenset({"attendance.qr"}),
 }
 
 
@@ -295,13 +319,15 @@ ROLE_META: dict[Role, dict] = {
         "label": "Viewer",
         "description": "Read-only access within assigned centre(s).",
         "is_national": False,
-        "is_default": True,  # default role granted to newly provisioned users
+        "is_default": False,
+    },
+    Role.QR_CHECKIN: {
+        "label": "QR check-in",
+        "description": "Check sevadars in and out by scanning their QR code. No other access.",
+        "is_national": False,
+        "is_default": False,
     },
 }
-
-# The role assigned to brand-new local accounts (with centre_id = NULL → no scope).
-DEFAULT_ROLE: Role = Role.VIEWER
-
 
 # ---------------------------------------------------------------------------
 # Stable IDs — derived from the role name / permission code so the seed

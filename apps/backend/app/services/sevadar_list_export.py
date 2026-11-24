@@ -9,10 +9,9 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-import json
 import re
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
@@ -26,8 +25,11 @@ from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, EventType, SevaAre
 from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.bulk_operations import compact_selection_manifest
+from app.services.code_labels import classification_text, plain_code
+from app.services.display_time import database_today, export_date, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import UNAVAILABLE, centre_name, centre_scope, seva_area_path
+from app.services.filter_description import filter_text
 from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import apply_search
 
@@ -39,8 +41,8 @@ EXCLUDED_AREA_NAMES = {"Attendance Register"}
 EXCLUDED_EVENT_TYPE_CODES = {MASTER_TOUR_EVENT_TYPE_CODE}
 
 CSV_COLUMNS = [
-    "SIMSv1_Sevadar_ID",
-    "SIMSv1_Card_ID",
+    "SIMS v1 Sevadar ID",
+    "Card ID",
     "First Name",
     "Last Name",
     "Gender",
@@ -70,7 +72,7 @@ def csv_neutralise(value: Any) -> str:
 @dataclass(frozen=True)
 class SevadarExportRow:
     simsv1_sevadar_id: int | None
-    simsv1_card_id: str | None
+    card_id: str | None
     first_name: str | None
     last_name: str | None
     gender: str | None
@@ -212,7 +214,7 @@ def build_sevadar_export_rows(
             raise ValueError("selected_ids must contain between 1 and 500 IDs")
     if min_age is not None and max_age is not None and min_age > max_age:
         raise ValueError("min_age must be <= max_age")
-    as_of_year = date.today().year
+    as_of_year = database_today(db).year
 
     exclude_event_type_ids = {
         et.id
@@ -271,7 +273,7 @@ def build_sevadar_export_rows(
         stmt,
         search,
         phone_cols=["mobile", "alt_phone"],
-        numeric_id_cols=["sevadar.simsv1_sevadar_id", "sevadar.simsv1_card_id"],
+        numeric_id_cols=["sevadar.simsv1_sevadar_id", "sevadar.card_id"],
     )
 
     if category_leaf_ids is not None:
@@ -343,7 +345,7 @@ def build_sevadar_export_rows(
         rows.append(
             SevadarExportRow(
                 simsv1_sevadar_id=sd.simsv1_sevadar_id,
-                simsv1_card_id=sd.simsv1_card_id,
+                card_id=sd.card_id,
                 first_name=info["first_name"],
                 last_name=info["last_name"],
                 gender=gender_val,
@@ -356,7 +358,7 @@ def build_sevadar_export_rows(
                 area=area_name,
                 sub_area=sub_area,
                 in_seva_since=(
-                    sd.seva_continuous_start_date.isoformat()
+                    export_date(sd.seva_continuous_start_date)
                     if sd.seva_continuous_start_date
                     else None
                 ),
@@ -371,29 +373,29 @@ def render_sevadar_list_csv(
     rows: list[SevadarExportRow],
     *,
     generation_id: str,
-    generated_at: datetime,
-    filter_scope: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
 ) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS sevadar list export"])
-    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
-    writer.writerow(["# classification", CLASSIFICATION])
-    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow(["# Generated", generated_label])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
+    writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)
     for row in rows:
         writer.writerow(
             [
                 csv_neutralise(row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else ""),
-                csv_neutralise(row.simsv1_card_id),
+                csv_neutralise(row.card_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
-                csv_neutralise(row.gender),
+                csv_neutralise(plain_code("gender", row.gender)),
                 csv_neutralise(row.mobile),
                 csv_neutralise(row.email),
-                csv_neutralise(row.status),
-                csv_neutralise(row.role),
+                csv_neutralise(plain_code("status", row.status)),
+                csv_neutralise(plain_code("role", row.role)),
                 csv_neutralise(row.centre_name),
                 csv_neutralise(row.category),
                 csv_neutralise(row.area),
@@ -484,8 +486,8 @@ def build_sevadar_list_export(
     body = render_sevadar_list_csv(
         rows,
         generation_id=generation_id,
-        generated_at=generated_at,
-        filter_scope=filter_scope,
+        generated_label=export_generated(db, generated_at),
+        filter_text=filter_text(db, filter_scope),
     )
     checksum = hashlib.sha256(body).hexdigest()
     audit_service.record_audit(

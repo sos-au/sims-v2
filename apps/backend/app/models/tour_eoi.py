@@ -2,8 +2,9 @@
 
 SIMS pulls these read-only from the tour-eoi service (see
 :mod:`app.services.tour_eoi_sync`, Decision 038). ``tour_eoi_submission`` is a
-mirror of the remote snapshot keyed by ``remote_id``: rows are inserted/updated
-on each sync and hard-deleted once they disappear upstream. Besides what is
+mirror keyed by mapped centre, source slug and remote ID. Rows absent from an
+authoritative snapshot are removed, or marked unavailable when the removal
+guard retains them. Unverified guests never automatically match by name. Besides what is
 needed to match a submission to a SIMS sevadar (SIMS v1 sevadar id + initials)
 it carries the form answers, keyed by question; ``tour_eoi_question`` mirrors
 the form's questions (including retired ones) so the answers can be labelled
@@ -16,7 +17,7 @@ These tables are separate from the signed-bundle capture tables
 (``tour_eoi_source`` / ``tour_eoi_bundle`` in :mod:`app.models.tour`).
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import Enum
 from typing import Annotated, Any, Optional
 
@@ -49,7 +50,9 @@ class TourEoiSyncStatus(str, Enum):
 class TourEoiSubmission(AuditBase, table=True):
     __tablename__ = "tour_eoi_submission"
     __table_args__ = (
-        UniqueConstraint("remote_id", name="uq_tour_eoi_submission_remote_id"),
+        UniqueConstraint(
+            "centre_id", "location_slug", "remote_id", name="uq_teoi_submission_source_id"
+        ),
         CheckConstraint(
             "match_status IN ('MATCHED', 'CHECK_INITIALS', 'NOT_FOUND', 'AMBIGUOUS', "
             "'INVALID_REFERENCE')",
@@ -62,6 +65,12 @@ class TourEoiSubmission(AuditBase, table=True):
     )
 
     remote_id: str = Field(max_length=36, nullable=False)
+    # Unknown for pre-migration rows until their source confirms them in a sync.
+    location_slug: str | None = Field(default=None, max_length=64)
+    snapshot_present: bool = Field(default=True, nullable=False)
+    identity_mode: str = Field(default="verified", max_length=8, nullable=False)
+    guest_name: str | None = Field(default=None, max_length=200)
+    guest_match_version: int = Field(default=0, nullable=False)
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
     form_id: str = Field(max_length=36, nullable=False)
     external_reference_id: str = Field(max_length=64, nullable=False)
@@ -99,7 +108,13 @@ class TourEoiQuestion(AuditBase, table=True):
     """A question of the centre's EOI form, mirrored by ``remote_id``."""
 
     __tablename__ = "tour_eoi_question"
-    __table_args__ = (UniqueConstraint("remote_id", name="uq_tour_eoi_question_remote_id"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "centre_id", "location_slug", "remote_id", name="uq_teoi_question_source_id"
+        ),
+    )
+
+    location_slug: str | None = Field(default=None, max_length=64)
 
     remote_id: str = Field(max_length=36, nullable=False)
     centre_id: str = Field(foreign_key="centre.id", max_length=36, nullable=False, index=True)
@@ -264,6 +279,14 @@ class TourEoiSevaAreaOptionRead(SQLModel):
     area: str
 
 
+class TourEoiSevaSubAreaOptionRead(SQLModel):
+    """A sub-area (team) under a logical area, for the Tour EOI sub-area filter."""
+
+    category: str
+    area: str
+    sub_area: str
+
+
 class TourEoiAreaCoverageRead(SQLModel):
     """Submission coverage for one logical Satsang area."""
 
@@ -280,6 +303,12 @@ class TourEoiSevadarListResponse(SQLModel):
     counts: TourEoiSevadarCountsRead
     # Which days attendance_12m counts: "all", "saturday" or "sunday" (centre-local day).
     attendance_day: str = "all"
+    # The window attendance_12m counts over (the field name predates the period
+    # filter): "12m", "6m", "1m" or "custom", from attendance_from to attendance_to
+    # inclusive, with attendance_to null for the presets (up to now).
+    attendance_period: str = "12m"
+    attendance_from: Optional[date] = None
+    attendance_to: Optional[date] = None
     questions: list[TourEoiQuestionRead]
     # Area names (category "Master Tour" etc. ignored) for the last-tour filter.
     last_tour_areas: list[str]
@@ -291,4 +320,5 @@ class TourEoiCoverageResponse(SQLModel):
     status: TourEoiStatusRead
     categories: list[str]
     areas: list[TourEoiSevaAreaOptionRead]
+    sub_areas: list[TourEoiSevaSubAreaOptionRead]
     satsang_areas: list[TourEoiAreaCoverageRead]

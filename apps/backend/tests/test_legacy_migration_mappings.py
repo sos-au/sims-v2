@@ -95,7 +95,8 @@ def test_closed_role_policy_matches_approved_permissions() -> None:
         "sevadar.read",
         "sevadar.write",
         "attendance.read",
-        "attendance.write",
+        "attendance.qr",
+        "attendance.manual",
         "sangat_attendance.read",
         "sangat_attendance.write",
         "event.read",
@@ -197,6 +198,7 @@ def test_operations_catalogue_codes_match_legacy_reference_domains() -> None:
     roles = {
         "HSEVADR": "HEAD_SEVADAR",
         "2ND_INC": "SECOND_INCHARGE",
+        "3rd_INC": "THIRD_INCHARGE",
         "RELISVDR": "RELIEF_SEVADAR",
         "ASSI": "ASSISTANT_SECRETARY",
         "TREA": "TREASURER",
@@ -205,6 +207,9 @@ def test_operations_catalogue_codes_match_legacy_reference_domains() -> None:
         "NATITRS": "NATIONAL_TREASURER",
         "CHAIR": "CHAIRMAN",
         "REPR": "REPRESENTATIVE",
+        "SECSEV": "SECONDARY",
+        "SECSEVB": "SECONDARY_BEFORE",
+        "SECSEVA": "SECONDARY_AFTER",
     }
     assert all(
         bundle.code("Role", source, "seva", "role") == target for source, target in roles.items()

@@ -157,7 +157,7 @@ def test_profile_pdf_export_maps_expired_certificate_and_expiry(
 
     assert resp.status_code == 200, resp.text
     assert b"Certificate statuses: Expired" in resp.content
-    assert b"Certificate expiry dates: Working With Children Check: 2020-01-01" in resp.content
+    assert b"Certificate expiry dates: Working With Children Check: 01 Jan 2020" in resp.content
 
 
 def test_profile_pdf_export_denied_without_permission(authz_client, session: Session) -> None:
@@ -248,7 +248,7 @@ def test_profile_pdf_includes_expired_certificate_status() -> None:
         generated_at=datetime(2026, 8, 10, 12, 0, tzinfo=UTC),
         display_timezone=ZoneInfo("Australia/Hobart"),
     )
-    assert b"Certificate expiry dates: WWCC: 2026-08-01" in body
+    assert b"Certificate expiry dates: WWCC: 01 Aug 2026" in body
     assert b"Certificate statuses: Expired" in body
 
 

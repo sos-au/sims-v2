@@ -110,6 +110,17 @@ describe("PlacementsSection", () => {
     expect(endMutateAsync).toHaveBeenCalledWith("p1");
   });
 
+  it("shows placement dates with a written month", () => {
+    wrap(
+      <PlacementsSection
+        sevadarId="s1"
+        homeCentreId="home"
+        homeCentreName="Melbourne"
+      />,
+    );
+    expect(screen.getByText("01 Aug 2026")).toBeTruthy();
+  });
+
   it("creates a placement for an eligible centre", async () => {
     useSevadarPlacements.mockReturnValue({
       data: { items: [] },

@@ -9,7 +9,9 @@ Scope rules (see :mod:`app.models.role_enum` for the rationale):
 
 * national roles (``role.is_national``) grant their permissions everywhere;
 * a non-national role scoped to ``centre_id`` grants only within that centre;
-* a non-national role with ``centre_id = NULL`` grants nothing.
+* a non-national role with ``all_centres`` grants at every active centre whose
+  parent is null or active, resolved at request time;
+* a non-national role with ``centre_id = NULL`` and no ``all_centres`` grants nothing.
 """
 
 from __future__ import annotations
@@ -81,6 +83,18 @@ class EffectiveAccess:
             return False
         return centre_id in self.centre_permissions
 
+    @property
+    def can_plan_tours(self) -> bool:
+        """Draft placements are restricted even when a user can read capacity reports."""
+        return (
+            self.is_national
+            and RoleEnum.NATIONAL_ADMIN.value in self.role_names
+            and {
+                "tour_eoi.read",
+                "tour.manage",
+            }.issubset(self.national_permissions)
+        )
+
 
 def _permissions_for_role(db: Session, role: Role) -> set[str]:
     """Permission codes granted by a role, read from the RolePermission matrix."""
@@ -90,6 +104,35 @@ def _permissions_for_role(db: Session, role: Role) -> set[str]:
         .where(RolePermission.role_id == role.id)
     ).all()
     return set(codes)
+
+
+@dataclass(frozen=True)
+class _CentreTopology:
+    centre_active: dict[str, bool]
+    child_centres: dict[str, set[str]]
+    # Active centres whose parent is null or active: the reach of an all-centres grant.
+    reachable_centres: frozenset[str]
+
+
+def _centre_topology(db: Session) -> _CentreTopology:
+    centre_rows = db.execute(select(Centre.id, Centre.parent_centre_id, Centre.is_active)).all()
+    centre_active = {centre_id: bool(is_active) for centre_id, _, is_active in centre_rows}
+    child_centres: dict[str, set[str]] = {}
+    reachable: set[str] = set()
+    for centre_id, parent_id, is_active in centre_rows:
+        if not is_active:
+            continue
+        if parent_id is None:
+            reachable.add(centre_id)
+        elif centre_active.get(parent_id, True):
+            reachable.add(centre_id)
+            child_centres.setdefault(parent_id, set()).add(centre_id)
+    return _CentreTopology(centre_active, child_centres, frozenset(reachable))
+
+
+def all_centres_reach(db: Session) -> frozenset[str]:
+    """The centres an in-effect all-centres grant covers right now."""
+    return _centre_topology(db).reachable_centres
 
 
 def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
@@ -108,14 +151,9 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
     ).all()
 
     now = utc_now()
-    child_centres: dict[str, set[str]] = {}
-    centre_active: dict[str, bool] = {}
-    centre_rows = db.execute(select(Centre.id, Centre.parent_centre_id, Centre.is_active)).all()
-    for centre_id, _, is_active in centre_rows:
-        centre_active[centre_id] = bool(is_active)
-    for centre_id, parent_id, is_active in centre_rows:
-        if parent_id is not None and is_active and centre_active.get(parent_id, True):
-            child_centres.setdefault(parent_id, set()).add(centre_id)
+    topology = _centre_topology(db)
+    child_centres = topology.child_centres
+    centre_active = topology.centre_active
     national: set[str] = set()
     centre_perms: dict[str, set[str]] = {}
     role_names: set[str] = set()
@@ -150,7 +188,10 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
             scoped_centres = {ucr.centre_id} | child_centres.get(ucr.centre_id, set())
             for centre_id in scoped_centres:
                 centre_perms.setdefault(centre_id, set()).update(perms)
-        # non-national role with NULL centre_id → grants nothing (no scope)
+        elif ucr.all_centres:
+            for centre_id in topology.reachable_centres:
+                centre_perms.setdefault(centre_id, set()).update(perms)
+        # non-national role with NULL centre_id and no all_centres → grants nothing
 
     return EffectiveAccess(
         national_permissions=frozenset(national),

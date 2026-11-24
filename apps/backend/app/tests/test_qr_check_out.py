@@ -22,6 +22,14 @@ from app.services.qr_credentials import issue_qr_credential
 
 pytestmark = [pytest.mark.unit, pytest.mark.security]
 API = "/api/v1"
+BUSY_TEXT = (
+    "Check out cannot be completed because SIMS is busy with another request. "
+    "Wait a few seconds, then try again."
+)
+NO_OPEN_TEXT = (
+    "Check out cannot be completed because this sevadar has no open check-in today. "
+    "Check the sevadar in first, then try again."
+)
 
 
 def _make_centre(session: Session, code: str) -> Centre:
@@ -201,7 +209,7 @@ def test_qr_check_out_lock_contention_is_retryable_and_audited(
     )
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Check-out is busy; retry"}
+    assert response.json() == {"detail": BUSY_TEXT}
     assert session.exec(
         select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
     ).first()
@@ -225,7 +233,7 @@ def test_qr_check_out_open_row_select_contention_is_retryable_and_audited(
     )
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Check-out is busy; retry"}
+    assert response.json() == {"detail": BUSY_TEXT}
     assert session.exec(
         select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
     ).first()
@@ -258,7 +266,7 @@ def test_qr_check_out_update_contention_is_retryable_and_audited(
     )
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Check-out is busy; retry"}
+    assert response.json() == {"detail": BUSY_TEXT}
     assert session.exec(
         select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
     ).first()
@@ -309,11 +317,11 @@ def test_qr_check_out_without_open_session_returns_exact_conflict(authz_client, 
     )
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "No open check-in for today"}
+    assert response.json() == {"detail": NO_OPEN_TEXT}
     assert session.exec(select(SevadarAttendance)).all() == []
 
 
-def test_qr_check_out_requires_attendance_write(authz_client, session: Session):
+def test_qr_check_out_requires_attendance_qr(authz_client, session: Session):
     centre = _make_centre(session, "QR-READ")
     _sevadar, token = _issue(session, centre.id)
     viewer = _make_user(session, "qr-check-out-viewer", centre.id, Role.VIEWER)
@@ -353,7 +361,13 @@ def test_qr_check_out_unknown_token_records_rejected_resolution(authz_client, se
     )
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "QR credential not found"}
+    assert response.json() == {
+        "detail": (
+            "Check out cannot be completed because SIMS does not recognise this QR code. "
+            "Ask the sevadar for their current card, or find the sevadar by name, "
+            "then try again."
+        )
+    }
     rejected = session.exec(
         select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
     ).all()
@@ -444,3 +458,49 @@ def test_qr_preview_non_active_status_is_not_allowed(authz_client, session: Sess
     assert body["blocked_reason"]
     assert body["can_check_in"] is False
     assert body["blocked_reason"] != "Sevadar is not active"
+
+
+def test_qr_check_out_replaced_code_returns_410(authz_client, session: Session):
+    from app.models.qr_credential import QrCredential, QrCredentialStatus
+
+    centre = _make_centre(session, "QR-REPL")
+    _sevadar, token = _issue(session, centre.id)
+    credential = session.exec(select(QrCredential).where(QrCredential.id_qr_code == token)).one()
+    credential.status = QrCredentialStatus.REPLACED
+    credential.active_key = None
+    session.add(credential)
+    session.commit()
+    authz_client.set_user(_make_user(session, "qr-check-out-repl", centre.id))
+
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 410
+    assert response.json() == {
+        "detail": (
+            "This card has been replaced and is no longer active. "
+            "Please return it to the admin office."
+        )
+    }
+    assert response.headers["cache-control"] == "no-store"
+    assert session.exec(
+        select(AuditLog).where(AuditLog.action == "qr_credential.resolve_rejected")
+    ).all()
+
+
+def test_qr_check_in_response_hides_details_from_qr_only_user(authz_client, session: Session):
+    centre = _make_centre(session, "QR-HIDE")
+    _sevadar, token = _issue(session, centre.id)
+    scanner = _make_user(session, "qr-only-scanner", centre.id, Role.QR_CHECKIN)
+    authz_client.set_user(scanner)
+
+    response = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["seva_area"] is None
+    assert response.json()["manual_reason"] is None

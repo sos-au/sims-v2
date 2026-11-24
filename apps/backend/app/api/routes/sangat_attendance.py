@@ -43,6 +43,7 @@ from app.models.sangat_attendance import (
 )
 from app.services import audit_service
 from app.services.audit_explorer import csv_neutralise
+from app.services.display_time import export_date_or_blank
 
 router = APIRouter(tags=["sangat-attendance"])
 SANGAT_ATTENDANCE_EXPORT_MAX_ROWS = 10_000
@@ -240,7 +241,7 @@ def export_sangat_attendance_csv(
             writer.writerow(
                 [
                     csv_neutralise(r.centre_name),
-                    csv_neutralise(rec.attendance_date),
+                    csv_neutralise(export_date_or_blank(rec.attendance_date)),
                     csv_neutralise(rec.cars),
                     csv_neutralise(rec.adults_main_hall),
                     csv_neutralise(rec.adults_family_area),

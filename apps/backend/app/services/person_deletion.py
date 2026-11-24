@@ -12,7 +12,7 @@ from typing import Any, Iterator
 
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import NoSuchTableError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app.core.config import settings
 from app.core.database import engine
@@ -21,7 +21,7 @@ from app.models.base import new_uuid
 from app.models.duplicate_review import DuplicateReview
 from app.models.family import FamilySangat
 from app.models.file import File
-from app.models.id_card import LIVE_ID_CARD_STATUSES, IdCard
+from app.models.id_card import LIVE_ID_CARD_STATUSES, IdCard, IdCardBatchItem, IdCardStatus
 from app.models.person_deletion import (
     DeletionBlocker,
     DeletionGroup,
@@ -39,6 +39,7 @@ from app.models.user import UserCentreRole
 from app.models.waitlist import WaitlistStatus
 from app.services import audit_service
 from app.services.audit_append_only import audit_log_mutation_window
+from app.services.auth import all_centres_reach
 from app.services.duplicate_matching import effective_duplicate_threshold
 from app.services.identifiers import current_human_references
 from app.services.sangat_identity import (
@@ -195,12 +196,30 @@ def _is_authorised_admin(db: Session, user_id: str, centre_id: str) -> bool:
         return True
     placements = db.exec(select(UserCentreRole).where(UserCentreRole.user_id == user_id)).all()
     for placement in placements:
-        if placement.revoked_at is not None or placement.centre_id != centre_id:
+        if placement.revoked_at is not None:
+            continue
+        if placement.centre_id != centre_id and not placement.all_centres:
             continue
         role = db.get(RoleModel, placement.role_id)
-        if role and role.name == RoleEnum.CENTRE_ADMIN.value:
+        if role is None or role.name != RoleEnum.CENTRE_ADMIN.value:
+            continue
+        if placement.centre_id == centre_id or _all_centres_grant_reaches(
+            db, placement, role, centre_id
+        ):
             return True
     return False
+
+
+def _all_centres_grant_reaches(
+    db: Session, placement: UserCentreRole, role: RoleModel, centre_id: str
+) -> bool:
+    # The same reach get_effective_access gives an all-centres grant.
+    now = utc_now()
+    if not role.is_active or placement.valid_from > now:
+        return False
+    if placement.expires_at is not None and placement.expires_at <= now:
+        return False
+    return centre_id in all_centres_reach(db)
 
 
 def _review_matches_subject(
@@ -408,6 +427,7 @@ def _deletion_scope(db: Session, subject_type: DeletionType, subject_id: str) ->
         ("emergency_contact", "sevadar_id", sevadar_ids),
         ("qr_credential", "sevadar_id", sevadar_ids),
         ("comms_list_entry", "sevadar_id", sevadar_ids),
+        ("attendance_review_entry", "sevadar_id", sevadar_ids),
         ("id_card_event", "id_card_id", card_ids),
         ("id_card_batch_item", "card_id", card_ids),
         ("id_card_batch_item", "sevadar_id", sevadar_ids),
@@ -442,6 +462,27 @@ def _deletion_scope(db: Session, subject_type: DeletionType, subject_id: str) ->
         duplicate_reviews=duplicate_reviews,
         delete_entity_ids=delete_entity_ids,
     )
+
+
+def _printed_live_cards(db: Session, card_ids: list[str]) -> list[IdCard]:
+    """Live cards that may be in someone's hands; a DRAFT with no print record is not."""
+    if not card_ids:
+        return []
+    cards = db.exec(select(IdCard).where(col(IdCard.id).in_(card_ids)).limit(10000)).all()
+    live = [card for card in cards if card.status in LIVE_ID_CARD_STATUSES]
+    drafts = [card.id for card in live if card.status == IdCardStatus.DRAFT]
+    printed_drafts = (
+        set(
+            db.exec(
+                select(IdCardBatchItem.card_id)
+                .where(col(IdCardBatchItem.card_id).in_(drafts))
+                .limit(10000)
+            ).all()
+        )
+        if drafts
+        else set()
+    )
+    return [card for card in live if card.status != IdCardStatus.DRAFT or card.id in printed_drafts]
 
 
 def preflight_person_deletion(
@@ -530,7 +571,14 @@ def preflight_person_deletion(
             _group(
                 "id_cards",
                 len(scope.card_ids),
-                _details(db, "id_card", "sevadar_id", sevadar_ids, ("id", "status", "card_code")),
+                _labelled(
+                    _details(
+                        db, "id_card", "sevadar_id", sevadar_ids, ("id", "status", "sevadar_id")
+                    ),
+                    "sevadar_id",
+                    "card_id",
+                    lambda ids: _names(db, "sevadar", "card_id", ids),
+                ),
             ),
             _group(
                 "attendance",
@@ -595,11 +643,7 @@ def preflight_person_deletion(
         for row in _details(db, "waitlist_entry", "sangat_id", linked_sangat_ids, ("id", "status"))
     ):
         preflight.required_confirmations.append("WAITLIST")
-    if any(
-        db.get(IdCard, card_id) is not None
-        and db.get(IdCard, card_id).status in LIVE_ID_CARD_STATUSES
-        for card_id in scope.card_ids
-    ):
+    if _printed_live_cards(db, sorted(scope.card_ids)):
         preflight.required_confirmations.append("ID_CARDS")
     if scope.attendance_ids:
         preflight.required_confirmations.append("ATTENDANCE")
@@ -816,7 +860,7 @@ def _current_safety_blockers(
         if sevadar_ids
         else []
     )
-    live_cards = [card for card in cards if card.status in LIVE_ID_CARD_STATUSES]
+    live_cards = _printed_live_cards(db, [card.id for card in cards])
     if live_cards and returned is not True:
         blockers.append(
             _block(
@@ -1013,6 +1057,7 @@ def commit_person_deletion(
         _delete_rows(db, "temporary_attendance_subject", "id", temporary_ids)
         for table, column in (
             ("seva", "sevadar_id"),
+            ("attendance_review_entry", "sevadar_id"),
             ("sevadar_attendance", "sevadar_id"),
             ("sevadar_operational_placement", "sevadar_id"),
             ("sevadar_language", "sevadar_id"),
