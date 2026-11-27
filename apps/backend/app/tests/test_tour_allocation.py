@@ -220,8 +220,7 @@ def test_started_perth_excludes_non_host_non_master_and_inactive_events(
     }
 
 
-def test_photo_only_for_readable_current_linked_headshot(authz_client, session, data):
-    sd = session.get(Sevadar, data.adl_sevadar)
+def _headshot(session, sd):
     file = File(
         entity_type="sevadar",
         entity_id=sd.id,
@@ -235,18 +234,51 @@ def test_photo_only_for_readable_current_linked_headshot(authz_client, session, 
     sd.photo_file_id = file.id
     session.add(sd)
     session.commit()
+    return file
 
-    def photos():
+
+@pytest.mark.parametrize("archived", [False, True])
+def test_photo_only_for_readable_current_linked_headshot(authz_client, session, data, archived):
+    sd = session.get(Sevadar, data.adl_sevadar)
+    file = _headshot(session, sd)
+    thumbnail = f"/api/v1/files/{file.id}?variant=thumbnail"
+    for target in (data.a, data.b):
+        assert authz_client.post(data.url, json=_input(data.adl, target)).status_code == 204
+    if archived:
+        event = session.get(Event, data.event)
+        event.end_date = centre_today(session, data.mel) - timedelta(days=1)
+        session.add(event)
+        session.commit()
+
+    def assert_photos(expected_candidate, expected_draft, *, eligible=True):
         result = authz_client.get(f"{BASE}/melbourne", params={"event_id": data.event})
         assert result.status_code == 200
-        assert "never-expose" not in result.text
-        return {row["submission_id"]: row["photo_url"] for row in result.json()["candidates"]}
+        assert "never-expose" not in result.text and "_photo_profile_id" not in result.text
+        board = result.json()
+        assert {row["submission_id"]: row["photo_url"] for row in board["candidates"]} == (
+            {} if archived else {data.adl: expected_candidate, data.mel_eoi: None}
+        )
+        assert len(board["assignments"]) == 2
+        for row in board["assignments"]:
+            assert row["eligible"] == eligible and row["photo_url"] == expected_draft
+            if archived:
+                assert row["attendance_12m"] is None  # archived drafts don't load live history
 
-    assert photos() == {data.adl: f"/api/v1/files/{file.id}?variant=thumbnail", data.mel_eoi: None}
+    assert_photos(thumbnail, thumbnail)
+    # The new EOI is still matched to the same readable profile, but the saved
+    # placements no longer have a valid identity. Don't borrow its thumbnail.
+    source = session.get(TourEoiSubmission, data.adl)
+    original_form = source.form_id
+    source.form_id = new_uuid()
+    session.add(source)
+    session.commit()
+    assert_photos(thumbnail, None, eligible=False)
+    source.form_id = original_form
+    session.add(source)
     file.entity_id = new_uuid()  # A stale or crossed file pointer cannot reveal a thumbnail.
     session.add(file)
     session.commit()
-    assert photos()[data.adl] is None
+    assert_photos(None, None)
     file.entity_id = sd.id
     session.add(file)
     grant = session.exec(
@@ -257,7 +289,76 @@ def test_photo_only_for_readable_current_linked_headshot(authz_client, session, 
     ).one()
     session.delete(grant)
     session.commit()
-    assert photos()[data.adl] is None
+    # Reading profiles at the host does not authorize the applicant's SIMS home.
+    authz_client.set_user(
+        user_with(
+            session,
+            "host-only@example.test",
+            (Role.NATIONAL_ADMIN, None),
+            (Role.CENTRE_ADMIN, data.mel),
+        )
+    )
+    assert_photos(None, None)
+
+
+def test_allocation_history_requires_profile_read_at_home(authz_client, session, data):
+    person = session.get(Sevadar, data.adl_sevadar)
+    adelaide = session.get(TourEoiSubmission, data.adl).centre_id
+    person.birth_year = centre_today(session, adelaide).year - 42
+    session.add(person)
+    session.add(
+        SevadarAttendance(
+            sevadar_id=data.adl_sevadar,
+            centre_id=data.mel,
+            business_day=centre_today(session, data.mel),
+        )
+    )
+    session.commit()
+
+    def applicant():
+        result = authz_client.get(f"{BASE}/melbourne", params={"event_id": data.event})
+        assert result.status_code == 200
+        return next(p for p in result.json()["candidates"] if p["submission_id"] == data.adl)
+
+    visible = applicant()
+    assert visible["attendance_12m"] == 1
+    assert visible["age"] == 42 and "birth_year" not in visible
+    session.delete(
+        session.exec(
+            select(RolePermission).where(
+                RolePermission.role_id == role_id(Role.NATIONAL_ADMIN),
+                RolePermission.permission_id == permission_id("sevadar.read"),
+            )
+        ).one()
+    )
+    session.commit()
+    row = applicant()
+    assert row["attendance_12m"] is None  # unavailable, not a recorded zero
+    assert row["age"] is None
+    assert row["existing_seva"] == [] and row["last_tour_seva"] is None
+
+
+def test_allocation_age_uses_profile_home_year_and_preserves_unknown_age(
+    authz_client, session, data, monkeypatch
+):
+    from datetime import date
+
+    from app.api.routes import tour_allocation as routes
+
+    # At a year boundary the profile's home, not the host event, sets the year.
+    monkeypatch.setattr(
+        routes,
+        "centre_today",
+        lambda _, centre_id: date(2027, 1, 1) if centre_id == data.mel else date(2026, 12, 31),
+    )
+    person = session.get(Sevadar, data.adl_sevadar)
+    person.birth_year = 2008
+    session.add(person)
+    session.commit()
+    response = authz_client.get(f"{BASE}/melbourne", params={"event_id": data.event})
+    assert response.status_code == 200
+    ages = {row["submission_id"]: row["age"] for row in response.json()["candidates"]}
+    assert ages == {data.adl: 18, data.mel_eoi: None}
 
 
 def test_prior_tour_is_relative_to_selected_event_not_another_2026_seva(
@@ -291,9 +392,9 @@ def test_prior_tour_is_relative_to_selected_event_not_another_2026_seva(
         assert person["last_tour_seva"]["year"] == int(expected.name[-4:])
 
 
-@pytest.mark.parametrize("replace_submission", [True, False])
+@pytest.mark.parametrize("change", ["resubmission", "legacy_id", "card_id"])
 def test_verified_draft_identity_survives_resubmission_or_rematch(
-    authz_client, session, data, replace_submission
+    authz_client, session, data, change
 ):
     home = session.get(Centre, session.get(TourEoiSubmission, data.adl).centre_id)
     feed = [item(42, "004242", "T.E.")]
@@ -312,7 +413,7 @@ def test_verified_draft_identity_survives_resubmission_or_rematch(
     assert original["sevadar_id"] is None
     original_id = original["submission_id"]
     assert authz_client.post(data.url, json=_input(original_id, data.a)).status_code == 204
-    if replace_submission:
+    if change == "resubmission":
         # Both upstream and local submission UUIDs change. Only the source-local,
         # canonically equivalent verified ID remains, even after mirror deletion.
         feed[:] = [item(43, "4242", "T.E.")]
@@ -320,7 +421,7 @@ def test_verified_draft_identity_survives_resubmission_or_rematch(
         assert session.get(TourEoiSubmission, original_id) is None
         (applicant,) = board["candidates"]
         assert applicant["submission_id"] != original_id
-    else:
+    elif change == "legacy_id":
         # An interstate applicant later matches a new local record. If that local
         # record moves away and a different person takes its number, do not silently
         # repoint the plan based on the shared number/initials.
@@ -333,6 +434,24 @@ def test_verified_draft_identity_survives_resubmission_or_rematch(
         board = sync()
         (applicant,) = board["candidates"]
         assert applicant["sevadar_id"] == next_person.id
+    else:
+        # Without any change to the feed, a SIMS card can link an EOI-only
+        # placement. Moving that card to a different person must not move the placement.
+        for first_name in ("Test", "Terry"):
+            person = make_sevadar(
+                session, home, None, first_name, "Example", status=SevadarStatus.ACTIVE
+            )
+            person.card_id = feed[0]["external_reference_id"]
+            session.add(person)
+            session.commit()
+            board = sync()
+            (applicant,) = board["candidates"]
+            assert applicant["sevadar_id"] == person.id
+            if first_name == "Test":
+                assert board["assignments"][0]["sevadar_id"] == person.id
+                person.card_id = None
+                session.add(person)
+                session.commit()
     (plan,) = board["assignments"]
     assert not plan["eligible"]
     assert (
@@ -536,6 +655,7 @@ def test_sync_to_host_plan_without_a_local_person(authz_client, session, data, m
     expected_ids = {p["submission_id"] for p in people}
     assert len(expected_ids) == 2  # upstream IDs can overlap across centres
     assert all(p["sevadar_id"] is None and p["attendance_12m"] is None for p in people)
+    assert all(p["age"] is None for p in people)
     guest_id = next(p["submission_id"] for p in people if p["display_name"] == "Visiting Guest")
     assert authz_client.get(f"{BASE}/sydney").json()["candidates"] == []
     assert (
@@ -550,6 +670,7 @@ def test_sync_to_host_plan_without_a_local_person(authz_client, session, data, m
     board = authz_client.get(view).json()
     assert {p["submission_id"] for p in board["assignments"]} == expected_ids
     assert all(p["eligible"] and p["sevadar_id"] is None for p in board["assignments"])
+    assert all(p["photo_url"] is None for p in board["assignments"])
     assert next(t["assigned_count"] for t in board["targets"] if t["id"] == data.a) == 2
     assert authz_client.post(data.url, json=_input(guest_id, data.b)).status_code == 204
     guest["availability"] = "no"

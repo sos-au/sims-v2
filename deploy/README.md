@@ -437,6 +437,16 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
   **Refresh now** with scheduling off.
 - Submissions are matched only to sevadars in their mapped SIMS centre. If any
   mapped centre is missing, the whole sync fails and the page reports it.
+- SIMS uses the **existing** verified EOI `external_reference_id` for both
+  lookups: the numeric legacy sevadar ID and the exact SIMS card ID (including
+  leading zeros). If the two lookups identify different people, the EOI is
+  **Ambiguous**: neither person is linked or credited in the coverage report.
+  A single candidate must have matching initials to appear as matched.
+  Guest EOIs and the planner's separate name/phone review are unchanged.
+- After updating SIMS, select **Tour EOIs → Refresh now** to recheck existing
+  submissions. No Tour EOI release, new feed field, upload or applicant action
+  is needed. If the source returned a legacy ID instead of the printed number,
+  SIMS can use the legacy ID but does not reconstruct the number someone typed.
 - The backend reads these settings when its container is created. Run
   `simsctl update` after any change.
 
@@ -497,6 +507,30 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
    Selecting people does not save a placement. Linked SIMS records can show
    a profile photo, attendance and seva history; an unavailable photo shows
    initials instead. Missing local history does not disqualify a visitor.
+6. To add contact details from a source centre's roster, open **Import applicant
+   contacts or review SIMS matches**, choose the **Contact source location**
+   (e.g. Adelaide for the Melbourne tour), and upload one Excel (`.xlsx`,
+   single sheet) or CSV file per location.
+   Use the columns `first_name,last_name,phone_number,location,id` and format
+   phone numbers and IDs as text. Use the exact EOI reference ID, or the
+   submission ID shown in the roster for a guest. Review the skipped rows after
+   import. Blank fields leave existing contact details untouched; a row with
+   no contact details is skipped. Uploading does not create sevadars or alter
+   placements. Imported contacts are visible to authorised tour planners.
+7. Choose **Review SIMS matches** to compare that location's imported contacts
+   with active SIMS profiles. A link is offered only when the first name, last
+   name and complete phone number (primary or alternate) identify one active
+   sevadar. A sevadar's home centre can differ from both the EOI source and
+   the host tour. Filter for exact matches, select the ones you have reviewed,
+   then confirm. Use **Needs review** to see the remaining imported contacts.
+   A shared number alone, an ambiguous result, or a Sangat-only record cannot
+   be confirmed here. An EOI without imported contact details stays on the
+   roster if otherwise eligible; it won't appear in the contact review.
+   The saved link lets authorised planners view the existing SIMS profile and
+   its history. It does not move the person between centres, allocate seva,
+   or change a saved placement. Recheck corrected contacts before confirming.
+   Upgrade the API database to Alembic head (including
+   `0155_tour_contact_links`) before releasing the matching UI.
 
 When upgrading from ranked tour placements, release the frontend and API
 together and refresh any open planner tabs. Migration
@@ -522,8 +556,9 @@ A SIMS link is optional for a guest. To review possible links, choose the host
 on the tour setup screen and open **Match guest records (optional)**. This
 tool is not part of the event allocation roster. If there is a known record in the
 guest's home area, verify independent evidence before linking it. Without
-a link, SIMS attendance and seva history are unknown, not zero. SIMS does
-not import guest phone numbers, emails or free-text answers. Switching off
+a link, SIMS attendance and seva history are unknown, not zero. The EOI feed
+does not import guest phone numbers, emails or free-text answers. The planner's
+contact upload above is separate from that feed. Switching off
 the guest feed removes guests from the candidate list.
 
 Assignments are **SIMS planning drafts**, not live seva assignments. Refreshing

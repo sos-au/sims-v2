@@ -245,6 +245,61 @@ def test_rows_counts_and_eoi_filter(authz_client, session, people, centres):
         assert authz_client.get(LIST, params=bad).status_code == 422, bad
 
 
+def test_existing_feed_card_id_drives_allocation_and_coverage_without_guessing(
+    authz_client, session, centres
+):
+    mel, _ = centres
+    legacy = make_sevadar(session, mel, 501, "Test", "Legacy", status=ACTIVE)
+    card = make_sevadar(session, mel, None, "Test", "Card", status=ACTIVE)
+    reference = "3000299"
+    card.card_id = reference
+    session.add(card)
+    tour = _event(session, mel, _event_type(session, MASTER_TOUR_EVENT_TYPE_CODE, "Tour"), "Tour")
+    event, areas = _coverage_taxonomy(session, mel)
+    for person in (legacy, card):
+        session.add(Seva(sevadar_id=person.id, event_id=event.id, seva_area_id=areas["audio"].id))
+    session.commit()
+    _national(session, authz_client)
+
+    def checked() -> tuple[set[str], dict]:
+        missing = authz_client.get(LIST, params={"eoi": "not_submitted"})
+        coverage = authz_client.get(COVERAGE)
+        assert missing.status_code == coverage.status_code == 200
+        missing_ids = {row["sevadar_id"] for row in missing.json()["items"]}
+        return missing_ids, coverage.json()["satsang_areas"][0]
+
+    def board():
+        workspace = authz_client.get(
+            f"{API}/tour-eoi/allocation/melbourne", params={"event_id": tour.id}
+        )
+        assert workspace.status_code == 200
+        return workspace.json()["candidates"]
+
+    # Only the existing v1 feed's external_reference_id is sent: the card owner
+    # has no v1 sevadar ID. The card is a SIMS database field, not a feed field.
+    source = feed([item(1, reference, "T.C.")])
+    sync(session, source)
+    missing, area = checked()
+    assert missing == {legacy.id}
+    assert (area["submitted"], area["missing"]) == (1, 1)
+    assert [(r["sevadar_id"], r["external_reference_id"]) for r in board()] == [
+        (card.id, reference)
+    ]
+
+    # Another person now owns the exact same number as a legacy ID. Nothing
+    # changed upstream, and the initials still fit the card holder, not them.
+    legacy.simsv1_sevadar_id = int(reference)
+    session.add(legacy)
+    session.commit()
+    sync(session, source)
+    missing, area = checked()
+    assert missing == {legacy.id, card.id}
+    assert (area["submitted"], area["missing"]) == (0, 2)
+    unresolved = authz_client.get(LIST, params={"match_status": "AMBIGUOUS"}).json()["items"]
+    assert len(unresolved) == 1 and unresolved[0]["sevadar_id"] is None
+    assert board() == []
+
+
 def test_eligibility_requires_active_person_and_sevadar(authz_client, session, centres):
     mel, _ = centres
     make_sevadar(session, mel, 11, "Active", "Person", status=ACTIVE)

@@ -5,20 +5,24 @@ centre or the parent of a satellite (Darwin's parent need not be Melbourne).
 Legacy IDs are never allocation identities; matching belongs to the sync.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy import and_, case, false, func, literal, or_
 from sqlalchemy import select as sa_select
+from sqlalchemy.orm import aliased, defer
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import Session, col, select
 
 from app.core.config import settings
+from app.core.tour_eoi_identity import is_card_reference
 from app.models.centre import AustralianState, Centre
 from app.models.sangat import Sangat, SangatStatus
 from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.tour_allocation import TourAllocationContact
 from app.models.tour_allocation import TourHost as Destination
 from app.models.tour_eoi import TourEoiMatchStatus, TourEoiSubmission
 from app.services.centre_codes import APPROVED_CENTRE_CODES
+from app.services.tour_allocation_identity import effective_person
 
 _MELBOURNE_SOURCES = frozenset({"melbourne", "adelaide", "tasmania", "darwin"})
 
@@ -171,7 +175,7 @@ class AllocationCandidate:
 
 
 def _unlinked_candidates(
-    db: Session, destination: Destination, submission_id: str | None
+    db: Session, destination: Destination, submission_id: str | None, sevadar_id: str | None
 ) -> list[AllocationCandidate]:
     """The form, not a fabricated or numerically matched SIMS identity, is the evidence.
 
@@ -201,6 +205,9 @@ def _unlinked_candidates(
                     col(sub.location_slug),
                     col(sub.identity_mode),
                     col(sub.legacy_sevadar_id),
+                    # Long cards have no legacy integer. Use their exact text;
+                    # keep short, zero-padded v1 aliases in the same partition.
+                    case((col(sub.legacy_sevadar_id).is_(None), col(sub.external_reference_id))),
                     case((col(sub.identity_mode) == "guest", col(sub.id))),
                 ),
                 order_by=(
@@ -224,7 +231,10 @@ def _unlinked_candidates(
         .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
         .join(Centre, col(Centre.id) == col(Sangat.centre_id))
         .where(
-            col(Sevadar.simsv1_sevadar_id) == r.legacy_sevadar_id,
+            or_(
+                col(Sevadar.simsv1_sevadar_id) == r.legacy_sevadar_id,
+                col(Sevadar.card_id) == r.external_reference_id,
+            ),
             _home_scope(r.location_slug, r.centre_id),
         )
         .correlate(ranked)
@@ -244,7 +254,6 @@ def _unlinked_candidates(
                 and_(
                     r.identity_mode == "verified",
                     r.location_slug != destination,
-                    r.legacy_sevadar_id.is_not(None),
                     func.trim(r.initials) != "",
                     ~same_source_person,
                 ),
@@ -253,14 +262,20 @@ def _unlinked_candidates(
     )
     if submission_id is not None:
         query = query.where(r.id == submission_id)
+    if sevadar_id is not None:
+        query = query.where(
+            r.id.in_(
+                sa_select(col(TourAllocationContact.submission_id)).where(
+                    col(TourAllocationContact.confirmed_sevadar_id) == sevadar_id
+                )
+            )
+        )
     result = []
     for row in db.execute(query).mappings():
         reference = row["external_reference_id"]
         if row["identity_mode"] == "verified" and not (
-            reference.isascii()
-            and reference.isdigit()
-            and 1 <= len(reference) <= 9
-            and int(reference) == row["legacy_sevadar_id"]
+            is_card_reference(reference)
+            and (int(reference) if len(reference) <= 9 else None) == row["legacy_sevadar_id"]
             and any(c.isalpha() for c in row["initials"])
         ):
             continue
@@ -363,6 +378,82 @@ def candidates(
         )
         for row in db.execute(query).mappings()
     ]
-    if sevadar_id is None:
-        pool.extend(_unlinked_candidates(db, destination, submission_id))
+    pool.extend(_unlinked_candidates(db, destination, submission_id, sevadar_id))
+    pool = _resolve_reviewed(db, pool, destination)
+    if sevadar_id is not None:
+        pool = [p for p in pool if p.sevadar_id == sevadar_id]
     return sorted(pool, key=lambda p: (p.display_name.casefold(), p.submission_id))
+
+
+def _resolve_reviewed(
+    db: Session, pool: list[AllocationCandidate], destination: Destination
+) -> list[AllocationCandidate]:
+    """Only eligible EOIs can acquire an allocation-only profile; never expand the source pool.
+
+    Native home/ID matching and source-local latest-response ranking happen first. Fail
+    closed if a later sync produces a competing native identity, a disabled profile, or
+    an additional native response for this person in the same tour (even a newer No).
+    """
+    sub, contact = TourEoiSubmission, TourAllocationContact
+    home = aliased(Centre)
+    resolved: dict[str, str | None] = {}
+    ids = [p.submission_id for p in pool]
+    for i in range(0, len(ids), 500):
+        native = {p.submission_id: p.sevadar_id for p in pool[i : i + 500] if p.sevadar_id}
+        if native:
+            reserved = dict(
+                db.exec(
+                    select(contact.confirmed_sevadar_id, contact.submission_id)
+                    .join(sub, col(sub.id) == col(contact.submission_id))
+                    .where(
+                        col(contact.confirmed_sevadar_id).in_(set(native.values())),
+                        contact.confirmed_host == destination,
+                        current_source_filter(),
+                        col(sub.access_active).is_(True),
+                    )
+                ).all()
+            )
+            for sid, pid in native.items():
+                if pid in reserved and reserved[pid] != sid:
+                    resolved[sid] = None
+        reviewed = db.execute(
+            sa_select(sub, contact, col(Sevadar.status), col(Sangat.status), col(home.is_active))
+            .options(defer(col(sub.answers)), defer(col(sub.unavailable_dates)))
+            .join(contact, col(contact.submission_id) == col(sub.id))
+            .join(Sevadar, col(Sevadar.id) == col(contact.confirmed_sevadar_id))
+            .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+            .join(home, home.id == col(Sangat.centre_id))
+            .where(col(sub.id).in_(ids[i : i + 500]), col(contact.confirmed_host) == destination)
+        ).all()
+        if not reviewed:
+            continue
+        claimants: dict[str, set[str]] = {}
+        for sid, pid in db.exec(
+            select(sub.id, sub.sevadar_id).where(
+                col(sub.sevadar_id).in_({c.confirmed_sevadar_id for _, c, *_ in reviewed}),
+                sub.match_status == "MATCHED",
+                col(sub.access_active).is_(True),
+                current_source_filter(),
+                destination_filter(col(sub.location_slug), destination),
+            )
+        ):
+            if pid:
+                claimants.setdefault(pid, set()).add(sid)
+        for row, overlay, role_status, person_status, active_home in reviewed:
+            pid = effective_person(row, overlay)
+            resolved[row.id] = (
+                pid
+                if pid
+                and role_status == SevadarStatus.ACTIVE
+                and person_status == SangatStatus.ACTIVE
+                and active_home
+                and not (claimants.get(pid, set()) - {row.id})
+                else None
+            )
+    return [
+        replace(person, sevadar_id=resolved[person.submission_id])
+        if person.submission_id in resolved
+        else person
+        for person in pool
+        if person.submission_id not in resolved or resolved[person.submission_id] is not None
+    ]

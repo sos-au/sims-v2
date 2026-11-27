@@ -9,6 +9,10 @@ import type {
   TourAllocationSetup,
   TourAllocationStarted,
   TourAllocationWorkspace,
+  TourContactImportResult,
+  TourContactMatchConfirm,
+  TourContactMatchPreview,
+  TourContactMatchResult,
 } from "@/lib/api-types";
 import type { TourHost } from "@/lib/tour-allocation";
 import { queryKeys } from "@/lib/query-keys";
@@ -51,6 +55,81 @@ export function useTourAllocation(host: TourHost, eventId: string) {
           { params: eventId ? { event_id: eventId } : {}, signal },
         )
       ).data,
+  });
+}
+
+export function useUploadTourContacts(host: TourHost) {
+  const qc = useQueryClient();
+  return useMutation({
+    gcTime: 0,
+    mutationFn: async ({
+      location,
+      file,
+    }: {
+      location: string;
+      file: File;
+    }) => {
+      const body = new FormData();
+      body.append("location", location);
+      body.append("file", file);
+      const { data } = await api.post<TourContactImportResult>(
+        `/api/v1/tour-eoi/allocation/${host}/contacts/upload`,
+        body,
+        {
+          headers: { "Content-Type": "multipart/form-data" },
+          timeout: 120_000,
+        },
+      );
+      return data;
+    },
+    onSuccess: () =>
+      qc.invalidateQueries({
+        queryKey: [...queryKeys.tourEoi.all, "allocation", host],
+      }),
+  });
+}
+
+export function useTourContactMatches(host: TourHost, location: string) {
+  return useQuery({
+    queryKey: [
+      ...queryKeys.tourEoi.all,
+      "allocation",
+      host,
+      "contact-matches",
+      location,
+    ],
+    // Contact review is opt-in. Do not retain names, phone numbers or review
+    // tokens once the planner leaves this review.
+    gcTime: 0,
+    staleTime: 0,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<TourContactMatchPreview>(
+          `/api/v1/tour-eoi/allocation/${host}/contacts/matches`,
+          { params: { location }, signal },
+        )
+      ).data,
+  });
+}
+
+export function useConfirmTourContactMatches(host: TourHost) {
+  const qc = useQueryClient();
+  return useMutation({
+    gcTime: 0,
+    retry: false,
+    mutationFn: async (body: TourContactMatchConfirm) =>
+      (
+        await api.post<TourContactMatchResult>(
+          `/api/v1/tour-eoi/allocation/${host}/contacts/matches/confirm`,
+          body,
+        )
+      ).data,
+    // Re-read every affected event roster and this preview, including after a
+    // conflict or an unknown outcome. Never optimistically link a person.
+    onSettled: () =>
+      qc.invalidateQueries({
+        queryKey: [...queryKeys.tourEoi.all, "allocation", host],
+      }),
   });
 }
 

@@ -29,7 +29,7 @@ function areaChoice(
       ? "Already assigned"
       : "Already assigned to someone selected"
     : keeping && usable
-      ? "Current placement"
+      ? "Current allocation"
       : free <= 0
         ? "Full"
         : free < count
@@ -132,7 +132,7 @@ export function PlacementForm({
         className={styles.heading}
       >
         {current
-          ? `Edit placement for ${current.display_name}`
+          ? `Edit allocation for ${current.display_name}`
           : personName
             ? `Assign seva to ${personName}`
             : `Assign seva to ${count} selected`}

@@ -1,23 +1,21 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 import { Icon } from "@/components/icon";
-import {
-  Avatar,
-  Badge,
-  Field,
-  inputStyle,
-  roleLabel,
-} from "@/components/primitives";
+import { Badge, Field, inputStyle, roleLabel } from "@/components/primitives";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import {
+  AGE_BAND_OPTS,
+  AGE_MAX,
   ATTENDANCE_MAX,
   ATTENDANCE_OP_OPTS,
+  ageParams,
   attendanceApplied,
   attendanceBounds,
   attendanceUnit,
   sevaPath,
   type AttendanceOp,
 } from "@/lib/tour-eoi";
+import { ApplicantAvatar } from "./applicant-avatar";
 import styles from "./workspace.module.css";
 
 type Candidate = TourAllocationWorkspace["candidates"][number];
@@ -26,6 +24,9 @@ export const initialFilters = {
   term: "",
   centre: "",
   availability: "",
+  ageBand: "",
+  ageMin: "",
+  ageMax: "",
   attendance: "" as AttendanceOp | "unavailable",
   attendanceCount: "",
   attendanceUpper: "",
@@ -50,7 +51,7 @@ export function sourceKey(row: Source): string {
       .replace(/[\s_]+/g, "-")
   );
 }
-function sourceLabel(slug: string) {
+export function sourceLabel(slug: string) {
   return slug
     .split("-")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
@@ -130,19 +131,39 @@ function matchesAttendance(c: Candidate, f: Filters) {
     (bounds.max === undefined || days <= bounds.max)
   );
 }
+export function ageFilterFor({ ageBand, ageMin, ageMax }: Filters) {
+  if (ageBand === "unknown") return (age: number | null) => age === null;
+  const custom =
+    ageBand === "custom" ? ageParams(ageBand, ageMin, ageMax) : null;
+  const band = AGE_BAND_OPTS.find((option) => option.value === ageBand);
+  const min = custom?.ageMin ?? band?.min;
+  const max = custom?.ageMax ?? band?.max;
+  return (age: number | null) =>
+    (min === undefined && max === undefined) ||
+    (age !== null &&
+      (min === undefined || age >= min) &&
+      (max === undefined || age <= max));
+}
 export function matchesApplicant(
   c: Candidate,
   f: Filters,
   placements: Placement[],
+  matchesAge = ageFilterFor(f),
 ) {
   const term = f.term.trim().toLowerCase();
   return (
     (!f.centre || f.centre === sourceKey(c)) &&
     (!term ||
-      [c.display_name, c.external_reference_id, c.sevadar_id].some((v) =>
-        v?.toLowerCase().includes(term),
-      )) &&
+      [
+        c.display_name,
+        c.first_name,
+        c.last_name,
+        c.external_reference_id,
+        c.identity_mode === "guest" ? c.submission_id : null,
+        c.sevadar_id,
+      ].some((v) => v?.toLowerCase().includes(term))) &&
     (!f.availability || f.availability === c.availability) &&
+    matchesAge(c.sevadar_id ? (c.age ?? null) : null) &&
     matchesAttendance(c, f) &&
     matchesSeva(f.current, !!c.sevadar_id, c.existing_seva ?? []) &&
     matchesSeva(
@@ -173,24 +194,34 @@ export function ReviewFilters({
   options,
   update,
   clear,
-  archived,
+  allocationsView,
 }: {
   filters: Filters;
   options: ReturnType<typeof reviewOptions>;
   update: (key: keyof Filters, value: string) => void;
   clear: () => void;
-  archived: boolean;
+  allocationsView: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const filterId = useId();
-  const activeCount = Object.entries(filters).filter(
-    ([key, value]) =>
-      !["term", "attendanceCount", "attendanceUpper"].includes(key) && value,
-  ).length;
+  // Only the visible fields apply on this tab. A roster-only filter can stay
+  // selected while the planner inspects saved allocations.
+  const activeCount = allocationsView
+    ? Number(!!filters.centre)
+    : Object.entries(filters).filter(
+        ([key, value]) =>
+          ![
+            "term",
+            "attendanceCount",
+            "attendanceUpper",
+            "ageMin",
+            "ageMax",
+          ].includes(key) && value,
+      ).length;
   return (
     <div className={styles.filters}>
       <div className={styles.filterTitle}>
-        <h2>Find people</h2>
+        <h2>{allocationsView ? "Find allocations" : "Find people"}</h2>
         <div className={styles.actions}>
           <button
             type="button"
@@ -206,7 +237,7 @@ export function ReviewFilters({
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={clear}
-            disabled={!Object.values(filters).some(Boolean)}
+            disabled={!filters.term && !activeCount}
           >
             Clear filters
           </button>
@@ -232,15 +263,15 @@ export function ReviewFilters({
             {options.centres.map((centre) => (
               <option key={centre.key} value={centre.key}>
                 {centre.label} (
-                {archived
-                  ? `${centre.placements} ${centre.placements === 1 ? "placement" : "placements"}`
+                {allocationsView
+                  ? `${centre.placements} ${centre.placements === 1 ? "allocation" : "allocations"}`
                   : `${centre.eligible} eligible`}
                 )
               </option>
             ))}
           </select>
         </Field>
-        {!archived && (
+        {!allocationsView && (
           <>
             <Field label="Availability">
               <select
@@ -253,7 +284,7 @@ export function ReviewFilters({
                 <option value="partial">Partial availability</option>
               </select>
             </Field>
-            <div className={styles.attendanceFilter}>
+            <div className={styles.numericFilter}>
               <Field label="Attendance (last 12 months)">
                 <select
                   style={inputStyle}
@@ -271,22 +302,62 @@ export function ReviewFilters({
               </Field>
               {filters.attendance && filters.attendance !== "unavailable" && (
                 <div className={styles.countBounds}>
-                  <AttendanceNumber
+                  <FilterNumber
                     label="Attendance count"
+                    max={ATTENDANCE_MAX}
                     value={filters.attendanceCount}
                     change={(value) => update("attendanceCount", value)}
                   />
                   {filters.attendance === "between" && (
                     <>
                       <span>to</span>
-                      <AttendanceNumber
+                      <FilterNumber
                         label="Attendance upper count"
+                        max={ATTENDANCE_MAX}
                         value={filters.attendanceUpper}
                         change={(value) => update("attendanceUpper", value)}
                       />
                     </>
                   )}
                   <span>days</span>
+                </div>
+              )}
+            </div>
+            <div className={styles.numericFilter}>
+              <Field label="Age (approx.)">
+                <select
+                  style={inputStyle}
+                  value={filters.ageBand}
+                  title="Approximate age this year, based on the SIMS birth year"
+                  onChange={(e) => update("ageBand", e.target.value)}
+                >
+                  <option value="">Any age</option>
+                  {AGE_BAND_OPTS.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                  <option value="unknown">Age unknown</option>
+                </select>
+              </Field>
+              {filters.ageBand === "custom" && (
+                <div className={styles.countBounds}>
+                  <FilterNumber
+                    label="Minimum age"
+                    placeholder="Min"
+                    max={AGE_MAX}
+                    value={filters.ageMin}
+                    change={(v) => update("ageMin", v)}
+                  />
+                  <span>to</span>
+                  <FilterNumber
+                    label="Maximum age"
+                    placeholder="Max"
+                    max={AGE_MAX}
+                    value={filters.ageMax}
+                    change={(v) => update("ageMax", v)}
+                  />
+                  <span>years</span>
                 </div>
               )}
             </div>
@@ -308,13 +379,13 @@ export function ReviewFilters({
                 <SevaOptions areas={options.previous} />
               </select>
             </Field>
-            <Field label="Placement status">
+            <Field label="Allocation status">
               <select
                 style={inputStyle}
                 value={filters.placement}
                 onChange={(e) => update("placement", e.target.value)}
               >
-                <option value="">Any placement</option>
+                <option value="">Any allocation</option>
                 <option value="unassigned">Unassigned</option>
                 <option value="assigned">Assigned</option>
               </select>
@@ -325,12 +396,16 @@ export function ReviewFilters({
     </div>
   );
 }
-function AttendanceNumber({
+function FilterNumber({
   label,
+  max,
+  placeholder,
   value,
   change,
 }: {
   label: string;
+  max: number;
+  placeholder?: string;
   value: string;
   change: (value: string) => void;
 }) {
@@ -339,14 +414,15 @@ function AttendanceNumber({
       type="number"
       inputMode="numeric"
       min={0}
-      max={ATTENDANCE_MAX}
+      max={max}
+      placeholder={placeholder}
       step={1}
       style={{ ...inputStyle, paddingInline: "0.35rem" }}
       aria-label={label}
       value={value}
       onChange={(e) => {
         const next = e.target.value;
-        if (/^\d*$/.test(next) && Number(next) <= ATTENDANCE_MAX) change(next);
+        if (/^\d*$/.test(next) && Number(next) <= max) change(next);
       }}
     />
   );
@@ -384,13 +460,6 @@ export function ReviewRow({
 }) {
   const last = c.last_tour_seva;
   const days = recordedDays(c);
-  const photo = c.photo_url;
-  const thumbnail =
-    c.sevadar_id &&
-    photo &&
-    /^\/api\/v1\/files\/[\w-]+\?variant=thumbnail$/.test(photo)
-      ? photo
-      : undefined;
   return (
     <tr className={styles.reviewRow} data-selected={checked}>
       <td className={styles.checkCell}>
@@ -404,7 +473,7 @@ export function ReviewRow({
       </td>
       <td className={styles.personCell}>
         <div className={styles.person}>
-          <Avatar size={32} name={c.display_name} src={thumbnail} />
+          <ApplicantAvatar person={c} />
           <div>
             {profileHref ? (
               <Link
@@ -425,6 +494,18 @@ export function ReviewRow({
                 {c.external_reference_id && ` · ${c.external_reference_id}`}
               </span>
             </small>
+            {c.phone_number && (
+              <small className={styles.personMeta}>
+                <span className="sr-only">Phone: </span>
+                {c.phone_number}
+              </small>
+            )}
+            {c.identity_mode === "guest" && (
+              <details className={styles.guestId}>
+                <summary>Guest submission ID</summary>
+                <code>{c.submission_id}</code>
+              </details>
+            )}
           </div>
         </div>
         {!c.sevadar_id && (
@@ -489,7 +570,7 @@ export function ReviewRow({
         )}
       </td>
       <td className={styles.placementCell}>
-        <span className={styles.mobileLabel}>Tour placement</span>
+        <span className={styles.mobileLabel}>Tour allocation</span>
         {placements.length ? (
           placements.map((a) => (
             <div className={styles.savedPlacement} key={a.id}>
