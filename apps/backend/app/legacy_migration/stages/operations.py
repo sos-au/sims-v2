@@ -36,6 +36,10 @@ from app.models.waitlist import (
 _MAX_SOURCE_ROWS = 100_000
 _WAITLIST_TYPE_CODE = "SATSANG"
 _EVENT_TYPE_CODES = {"regs": "regular_seva", "mastr": "master_tour"}
+# v1 linked each check-in with no real seva to a bridge area with this Seva Area code.
+# The bridge is not seva: its area and seva rows are skipped, its check-ins are kept.
+ATTENDANCE_REGISTER_AREA_CODE = "ATTE"
+ATTENDANCE_REGISTER_REASON = "v1 Attendance Register bridge, not seva"
 
 
 def _canonical_event_code(value: Any) -> str:
@@ -102,6 +106,15 @@ def _rows(
             if count > _MAX_SOURCE_ROWS:
                 raise MappingError(f"source scan exceeds {_MAX_SOURCE_ROWS} rows: {table}")
             yield row
+
+
+def attendance_register_area_ids(source: sqlite3.Connection, *, batch_size: int) -> frozenset[Any]:
+    """Return the v1 area IDs of the Attendance Register bridge, found by Seva Area code only."""
+    return frozenset(
+        row["id"]
+        for row in _rows(source, "sevamgmt_seva_area_detail", '"id"', batch_size=batch_size)
+        if row["seva_area_id"] == ATTENDANCE_REGISTER_AREA_CODE
+    )
 
 
 def _bundle(context: MigrationContext, source: sqlite3.Connection) -> MappingBundle:
@@ -214,7 +227,8 @@ def _record(
     if context.ledger is not None:
         archive = (
             _archive(source_ref)
-            if disposition in {Disposition.TRANSFORMED, Disposition.ARCHIVED_EXCEPTION}
+            if disposition
+            in {Disposition.TRANSFORMED, Disposition.ARCHIVED_EXCEPTION, Disposition.SKIP}
             else None
         )
         context.ledger.add_entry(
@@ -554,6 +568,7 @@ def _area_nodes(
     issue_ids: list[str],
     *,
     batch_size: int,
+    register_area_ids: frozenset[Any],
 ) -> tuple[
     dict[Any, str],
     dict[Any, tuple[str, tuple[str, ...], tuple[str, ...]]],
@@ -608,6 +623,9 @@ def _area_nodes(
     ] = []
     for source_order, values in enumerate(rows):
         ref = _source_ref("sevamgmt_seva_area_detail", values)
+        if values["id"] in register_area_ids:
+            _record(context, ref, Disposition.SKIP, reason=ATTENDANCE_REGISTER_REASON)
+            continue
         centres = area_centres.get(values["id"], ())
         if not centres:
             issue = MigrationIssue(
@@ -920,6 +938,7 @@ def _import_assignments(
     issue_ids: list[str],
     *,
     batch_size: int,
+    register_area_ids: frozenset[Any],
 ) -> int:
     processed = 0
     session = context.target_session
@@ -928,6 +947,10 @@ def _import_assignments(
     for row in _rows(source, "sevamgmt_seva", '"id"', batch_size=batch_size):
         values = dict(row)
         ref = _source_ref("sevamgmt_seva", values)
+        if values.get("assigned_team_id") in register_area_ids:
+            _record(context, ref, Disposition.SKIP, reason=ATTENDANCE_REGISTER_REASON)
+            processed += 1
+            continue
         archive = archived_areas.get(values.get("assigned_team_id"))
         dependent = tuple(
             ref_item
@@ -1249,12 +1272,14 @@ def migrate_operations(
             )
         with session.begin():
             processed += _import_events(context, source, bundle, issue_ids, batch_size=batch_size)
+        register_area_ids = attendance_register_area_ids(source, batch_size=batch_size)
         with session.begin():
             area_ids, archived_areas, _, area_count = _area_nodes(
                 context,
                 source,
                 issue_ids,
                 batch_size=batch_size,
+                register_area_ids=register_area_ids,
             )
             processed += area_count
         with session.begin():
@@ -1266,6 +1291,7 @@ def migrate_operations(
                 archived_areas,
                 issue_ids,
                 batch_size=batch_size,
+                register_area_ids=register_area_ids,
             )
         with session.begin():
             processed += _import_waitlist(context, source, bundle, issue_ids, batch_size=batch_size)
@@ -1396,7 +1422,10 @@ def sevadar_source_centre(source: sqlite3.Connection, sevadar_id: Any) -> Any:
 
 
 __all__ = [
+    "ATTENDANCE_REGISTER_AREA_CODE",
+    "ATTENDANCE_REGISTER_REASON",
     "AreaHierarchyError",
+    "attendance_register_area_ids",
     "event_source_centre",
     "migrate_operations",
     "operations_decision_issues",

@@ -18,6 +18,7 @@ from app.core.time import as_utc
 from app.legacy_migration.context import MigrationContext, source_to_target_id
 from app.legacy_migration.ledger import LedgerEntry
 from app.legacy_migration.mappings import MappingBundle, MappingError
+from app.legacy_migration.stages.operations import attendance_register_area_ids
 from app.legacy_migration.types import (
     Disposition,
     MigrationIssue,
@@ -422,6 +423,7 @@ def migrate_attendance(
     try:
         sevas = _load_sevas(source, batch_size=batch_size)
         events = _load_events(source, batch_size=batch_size)
+        register_area_ids = attendance_register_area_ids(source, batch_size=batch_size)
         pending_attendance: list[tuple[SourceRef, str]] = []
         with session.begin():
             centres = _load_target_centres(session)
@@ -475,7 +477,10 @@ def migrate_attendance(
                             "attendance sevadar source relationship is missing"
                         )
                     area_id = None
-                    if effective_area_id is not None:
+                    if (
+                        effective_area_id is not None
+                        and seva["assigned_team_id"] not in register_area_ids
+                    ):
                         area_id = _target_area_id(
                             context.source_system,
                             effective_area_id,
@@ -753,6 +758,7 @@ def reconcile_attendance(
     """Compare streamed full-row source transformations with target projections."""
     sevas = _load_sevas(source, batch_size=batch_size)
     events = _load_events(source, batch_size=batch_size)
+    register_area_ids = attendance_register_area_ids(source, batch_size=batch_size)
     centres = {str(row.id): row for row in session.exec(select(Centre)).all()}
     seen_recon_sangat_keys: set[tuple[str, date]] = set()
     timezone_cache: dict[str, ZoneInfo] = {}
@@ -786,11 +792,15 @@ def reconcile_attendance(
             )
             if centre is None:
                 continue
-            area_id = _target_area_id(
-                source_system,
-                effective_area_id,
-                event=event,
-                session=session,
+            area_id = (
+                None
+                if seva["assigned_team_id"] in register_area_ids
+                else _target_area_id(
+                    source_system,
+                    effective_area_id,
+                    event=event,
+                    session=session,
+                )
             )
             try:
                 timezone = _cached_source_timezone(

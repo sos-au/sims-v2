@@ -1,14 +1,22 @@
 """Focused tests for legacy operational migration contracts."""
 
+import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
+from sqlmodel import Session, create_engine
 
+import app.legacy_migration.runner as runner_module
 import app.legacy_migration.stages.operations as operations_module
-from app.legacy_migration.context import MigrationContext
+from app.legacy_migration.context import MigrationContext, source_to_target_id
+from app.legacy_migration.mappings import MappingBundle
+from app.legacy_migration.runner import run_migration
 from app.legacy_migration.stages.operations import (
     AreaHierarchyError,
     _ensure_operational_placement,
@@ -178,7 +186,16 @@ def test_seva_end_date_before_start_date_keeps_source_end_date(
         code=lambda _g, value, _t, field: "SEVADAR" if field == "role" else "ACTIVE"
     )
     issues: list[str] = []
-    _import_assignments(context, Mock(), bundle, {5: "area"}, {}, issues, batch_size=10)
+    _import_assignments(
+        context,
+        Mock(),
+        bundle,
+        {5: "area"},
+        {},
+        issues,
+        batch_size=10,
+        register_area_ids=frozenset(),
+    )
     assert not issues
     seva = next(item for item in added if isinstance(item, Seva))
     assert (str(seva.start_date), str(seva.end_date)) == ("2024-04-07", "2024-04-01")
@@ -234,3 +251,183 @@ def test_waitlist_notes_are_empty_when_source_comment_is_empty(
 ) -> None:
     entry = _import_one_waitlist(monkeypatch, _waitlist_row(caller_comments=""))
     assert entry.notes is None
+
+
+_REGISTER_REASON = "v1 Attendance Register bridge, not seva"
+_SOURCE_SYSTEM = "legacy-django"
+_BRIDGE_AREA_ID = 510
+_BRIDGE_SEVA_ID = 1210
+_V1_STAMP = "2024-01-01 00:00:00"
+
+
+def _code_row(field: str, value: str, sequence: int, text: str) -> tuple[object, ...]:
+    return (
+        "system",
+        _V1_STAMP,
+        "system",
+        _V1_STAMP,
+        field,
+        value,
+        sequence,
+        "2024-01-01",
+        "A",
+        text,
+        text,
+    )
+
+
+def _add_area_with_two_check_ins(database_path: Path, area_code: str) -> None:
+    """Add one area, one seva on it and two attendance rows to the v1 file."""
+    with closing(sqlite3.connect(database_path)) as source, source:
+        source.executemany(
+            "INSERT INTO configmgmt_codes VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                _code_row("Seva Category", "ADMIN", 20, "Administration"),
+                _code_row("Seva Area", "ATTE", 21, "Sign-in sheet"),
+            ],
+        )
+        source.execute(
+            "INSERT INTO sevamgmt_seva_area_detail(created_by,created_dttm,updated_by,"
+            "updated_dttm,id,seva_sub_area,category_id,event_type_id,seva_area_id,status_id) "
+            "VALUES ('system',?,'system',?,?,'Front desk','ADMIN','REGS',?,'ACTV')",
+            (_V1_STAMP, _V1_STAMP, _BRIDGE_AREA_ID, area_code),
+        )
+        source.execute(
+            "INSERT INTO sevamgmt_seva(created_by,created_dttm,updated_by,updated_dttm,id,"
+            "start_date,end_date,assigned_team_id,centre_id,event_id,role_id,sevadar_id,"
+            "status_id,comments) VALUES ('system',?,'system',?,?,'2024-04-06','2024-04-07',"
+            "?,10,400,'SEVADAR',600,'ACTV','Front desk row')",
+            (_V1_STAMP, _V1_STAMP, _BRIDGE_SEVA_ID, _BRIDGE_AREA_ID),
+        )
+        source.executemany(
+            "INSERT INTO attandancemgmt_attendance(id,created_by,updated_by,scheduled_time,"
+            "start_time,end_time,created_dttm,updated_dttm,seva_id) "
+            "VALUES (?,'system','system',NULL,?,?,?,?,?)",
+            [
+                (
+                    1310,
+                    "2024-04-06 01:00:00",
+                    "2024-04-06 02:00:00",
+                    _V1_STAMP,
+                    _V1_STAMP,
+                    _BRIDGE_SEVA_ID,
+                ),
+                (1311, "2024-04-07 01:00:00", None, _V1_STAMP, _V1_STAMP, _BRIDGE_SEVA_ID),
+            ],
+        )
+
+
+class _LedgerFile:
+    def __init__(self, path: Path) -> None:
+        self._records = [json.loads(line) for line in path.read_text().splitlines()]
+
+    def iter_records(
+        self, *, source_table: str | None = None, source_primary_key: object = None
+    ) -> Iterator[dict[str, Any]]:
+        return iter(
+            [
+                record
+                for record in self._records
+                if source_table in (None, record["source_table"])
+                and (
+                    source_primary_key is None
+                    or str(record["source_primary_key"]) == str(source_primary_key)
+                )
+            ]
+        )
+
+
+def _migrate_with_area(tmp_path: Path, area_code: str) -> tuple[Path, Path]:
+    fixture = build_legacy_database(tmp_path / "source")
+    _add_area_with_two_check_ins(fixture.database_path, area_code)
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+        application_revision="test-revision",
+        publish=False,
+    )
+    return fixture.database_path, result.target_db
+
+
+def _target_rows(path: Path, query: str) -> list[tuple[object, ...]]:
+    with closing(sqlite3.connect(path)) as connection:
+        return [tuple(row) for row in connection.execute(query).fetchall()]
+
+
+def _ledger_record(target_db: Path, table: str, key: int) -> dict[str, Any]:
+    ledger = _LedgerFile(target_db.parent.parent / "ledger.jsonl")
+    [record] = ledger.iter_records(source_table=table, source_primary_key=key)
+    return record
+
+
+def _assert_operations_reconcile(source_db: Path, target_db: Path) -> None:
+    run_root = target_db.parent.parent
+    report = json.loads((run_root / "final-report.json").read_text())["reconciliation"]
+    assert report["issue"] != "operations_assignment_count_invariant"
+    assert report["assignment_disposition_total"] == report["expected_assignments"]
+    assert report["attendance_reconciliation"]["ok"] is True
+    assert report["attendance_reconciliation"]["sevadar_source_rows"] == 2
+    ledger = _LedgerFile(run_root / "ledger.jsonl")
+    engine = create_engine(f"sqlite:///{target_db}")
+    with closing(sqlite3.connect(source_db)) as source, Session(engine) as session:
+        source.row_factory = sqlite3.Row
+        assert runner_module._verify_operations_reconciliation(source, session, ledger)
+        digest = runner_module._assignment_projection_digest(
+            source, session, ledger, _SOURCE_SYSTEM, MappingBundle.load(source_connection=source)
+        )
+    engine.dispose()
+    assert len(digest) == 64
+
+
+def _bridge_attendance(target_db: Path) -> list[tuple[object, ...]]:
+    return _target_rows(
+        target_db,
+        "SELECT sevadar_id, centre_id, seva_area_id FROM sevadar_attendance "
+        f"WHERE logical_event_key = '{_SOURCE_SYSTEM}:sevamgmt_seva:{_BRIDGE_SEVA_ID}'",
+    )
+
+
+def _expected_people() -> tuple[str, str]:
+    return (
+        str(source_to_target_id(_SOURCE_SYSTEM, "sevamgmt_sevadar", 600)),
+        str(source_to_target_id(_SOURCE_SYSTEM, "configmgmt_centre", 10)),
+    )
+
+
+def test_attendance_register_area_and_its_seva_are_not_imported(tmp_path: Path) -> None:
+    source_db, target_db = _migrate_with_area(tmp_path, "ATTE")
+
+    area_record = _ledger_record(target_db, "sevamgmt_seva_area_detail", _BRIDGE_AREA_ID)
+    seva_record = _ledger_record(target_db, "sevamgmt_seva", _BRIDGE_SEVA_ID)
+    for record in (area_record, seva_record):
+        assert (record["disposition"], record["reason"]) == ("SKIP", _REGISTER_REASON)
+        assert record["target_ref"] is None
+    area_names = {row[0] for row in _target_rows(target_db, "SELECT name FROM seva_area")}
+    assert not area_names & {"Front desk", "Sign-in sheet", "Administration"}
+    seva_id = str(source_to_target_id(_SOURCE_SYSTEM, "sevamgmt_seva", _BRIDGE_SEVA_ID))
+    assert _target_rows(target_db, f"SELECT id FROM seva WHERE id = '{seva_id}'") == []
+    assert _bridge_attendance(target_db) == [(*_expected_people(), None)] * 2
+    _assert_operations_reconcile(source_db, target_db)
+
+
+def test_area_without_register_code_imports_as_before(tmp_path: Path) -> None:
+    source_db, target_db = _migrate_with_area(tmp_path, "KITCHEN")
+
+    area_id = str(source_to_target_id(_SOURCE_SYSTEM, "sevamgmt_seva_area_detail", _BRIDGE_AREA_ID))
+    seva_id = str(source_to_target_id(_SOURCE_SYSTEM, "sevamgmt_seva", _BRIDGE_SEVA_ID))
+    area_record = _ledger_record(target_db, "sevamgmt_seva_area_detail", _BRIDGE_AREA_ID)
+    seva_record = _ledger_record(target_db, "sevamgmt_seva", _BRIDGE_SEVA_ID)
+    assert (area_record["disposition"], area_record["target_ref"]) == ("MIGRATE", area_id)
+    assert (seva_record["disposition"], seva_record["target_ref"]) == ("MIGRATE", seva_id)
+    assert _target_rows(target_db, "SELECT depth, name FROM seva_area ORDER BY depth") == [
+        (0, "Administration"),
+        (1, "Kitchen"),
+        (2, "Front desk"),
+    ]
+    assert _target_rows(target_db, f"SELECT seva_area_id FROM seva WHERE id = '{seva_id}'") == [
+        (area_id,)
+    ]
+    assert _bridge_attendance(target_db) == [(*_expected_people(), area_id)] * 2
+    _assert_operations_reconcile(source_db, target_db)

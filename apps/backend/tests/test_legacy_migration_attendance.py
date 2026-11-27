@@ -379,6 +379,9 @@ def _attendance_source(row_count: int = 1) -> sqlite3.Connection:
         CREATE TABLE sevamgmt_event (
             id INTEGER PRIMARY KEY, centre_id INTEGER
         );
+        CREATE TABLE sevamgmt_seva_area_detail (
+            id INTEGER PRIMARY KEY, seva_area_id TEXT
+        );
         CREATE TABLE configmgmt_centre (
             centre_id INTEGER PRIMARY KEY, centre_address_id INTEGER
         );
@@ -729,3 +732,17 @@ def test_earlier_attendance_fold_decision_is_accepted_and_ignored(tmp_path: Path
     resolved = result.target_db.parent.parent / "resolved-decisions.json"
     assert json.loads(resolved.read_text()) == []
     assert "attendance" in {stage.stage for stage in result.stages}
+
+
+def test_check_ins_on_the_attendance_register_keep_no_area(tmp_path: Path) -> None:
+    source = _v1_attendance(
+        [(None, "2026-04-06 01:00:00", None), (None, "2026-04-07 01:00:00", None)]
+    )
+    source.execute("INSERT INTO sevamgmt_seva_area_detail VALUES (50, 'ATTE')")
+    source.execute("UPDATE sevamgmt_seva SET assigned_team_id = 50 WHERE id = 999")
+    result, issues, added = _import_v1(tmp_path, source)
+    source.close()
+    assert result.status is RunStatus.SUCCEEDED
+    assert issues == []
+    assert [row.seva_area_id for row in added] == [None, None]
+    assert {row.logical_event_key for row in added} == {"legacy-django:sevamgmt_seva:999"}
