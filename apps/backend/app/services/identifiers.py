@@ -64,6 +64,7 @@ def parse_simsv1_card_id(value: str) -> tuple[str, int] | None:
 
 
 HUMAN_REF_SOURCE = "sims"
+MAX_REFERENCE_SEQUENCE = 999999
 SEARCH_ENTITY_TYPES = tuple(ENTITY_PREFIXES)
 SEARCH_WINDOW_SECONDS = 60
 SEARCH_MAX_REQUESTS = 60
@@ -760,6 +761,65 @@ def release_writer_lease(
     db.flush()
 
 
+def _lease_params(
+    namespace: IdentifierNamespace, lease: IdentifierLease, now: datetime
+) -> dict[str, Any]:
+    return {
+        "namespace_id": namespace.id,
+        "writer_epoch": lease.epoch,
+        "lease_id": lease.lease_id,
+        "now": now,
+    }
+
+
+def _current_next_sequence(db: Session, namespace: IdentifierNamespace) -> int:
+    # Raw UPDATEs bypass the ORM, so the loaded namespace row can be stale.
+    return db.exec(
+        select(IdentifierNamespace.next_sequence).where(IdentifierNamespace.id == namespace.id)
+    ).one()
+
+
+def _take_counter_sequence(
+    db: Session, namespace: IdentifierNamespace, lease: IdentifierLease, now: datetime
+) -> int:
+    updated = db.execute(
+        text(
+            "UPDATE identifier_namespace SET next_sequence = next_sequence + 1 "
+            "WHERE id = :namespace_id AND writer_epoch = :writer_epoch "
+            "AND lease_id = :lease_id AND lease_expires_at > :now "
+            "AND next_sequence <= :max_sequence"
+        ),
+        {**_lease_params(namespace, lease, now), "max_sequence": MAX_REFERENCE_SEQUENCE},
+    )
+    if updated.rowcount != 1:
+        raise IdentifierError("Human reference sequence exhausted or lease fenced")
+    return _current_next_sequence(db, namespace) - 1
+
+
+def _check_explicit_sequence(db: Session, namespace: IdentifierNamespace, sequence: int) -> None:
+    next_sequence = _current_next_sequence(db, namespace)
+    if not 1 <= sequence < next_sequence:
+        raise IdentifierError(
+            f"Human reference sequence {sequence} must be at least 1 and below the "
+            f"counter ({next_sequence}). Raise the counter first."
+        )
+
+
+def _raise_sequence_floor(db: Session, lease: IdentifierLease, *, floor: int) -> None:
+    """Raise the namespace counter to at least ``floor``; never lower it."""
+    current = _aware(utc_now())
+    namespace = _validate_lease(db, lease, now=current)
+    db.execute(
+        text(
+            "UPDATE identifier_namespace SET next_sequence = :floor "
+            "WHERE id = :namespace_id AND writer_epoch = :writer_epoch "
+            "AND lease_id = :lease_id AND lease_expires_at > :now "
+            "AND next_sequence < :floor"
+        ),
+        {**_lease_params(namespace, lease, current), "floor": floor},
+    )
+
+
 def allocate_human_reference(
     db: Session,
     *,
@@ -770,8 +830,13 @@ def allocate_human_reference(
     provenance: dict[str, Any] | None = None,
     created_by: str | None = None,
     now: datetime | None = None,
+    sequence: int | None = None,
 ) -> ExternalIdentifierAlias:
-    """Allocate one immutable centre-namespaced human reference."""
+    """Allocate one immutable centre-namespaced human reference.
+
+    An explicit ``sequence`` must sit below the counter, so the counter never hands it
+    out again.
+    """
     _validate_entity_type(entity_type)
     if lease.centre_id != centre_id or lease.entity_type != entity_type:
         raise IdentifierLeaseConflict("Lease scope does not match identifier allocation")
@@ -787,26 +852,11 @@ def allocate_human_reference(
     ).first()
     if existing is not None:
         return existing
-    updated = db.execute(
-        text(
-            "UPDATE identifier_namespace SET next_sequence = next_sequence + 1 "
-            "WHERE id = :namespace_id AND writer_epoch = :writer_epoch "
-            "AND lease_id = :lease_id AND lease_expires_at > :now "
-            "AND next_sequence <= 999999"
-        ),
-        {
-            "namespace_id": namespace.id,
-            "writer_epoch": lease.epoch,
-            "lease_id": lease.lease_id,
-            "now": current,
-        },
-    )
-    if updated.rowcount != 1:
-        raise IdentifierError("Human reference sequence exhausted or lease fenced")
-    next_sequence = db.exec(
-        select(IdentifierNamespace.next_sequence).where(IdentifierNamespace.id == namespace.id)
-    ).one()
-    external_id = f"{namespace.prefix}-{next_sequence - 1:06d}"
+    if sequence is None:
+        sequence = _take_counter_sequence(db, namespace, lease, current)
+    else:
+        _check_explicit_sequence(db, namespace, sequence)
+    external_id = f"{namespace.prefix}-{sequence:06d}"
     key = _active_key(HUMAN_REF_SOURCE, namespace.prefix, entity_type, external_id, centre_id)
     collision = db.exec(
         select(ExternalIdentifierAlias).where(ExternalIdentifierAlias.active_key == key)
@@ -833,6 +883,89 @@ def allocate_human_reference(
     return alias
 
 
+_ENSURE_QUERIES = {
+    "sangat": "SELECT id FROM sangat ORDER BY id",
+    "family": "SELECT id FROM family ORDER BY id",
+    "sevadar": (
+        "SELECT s.id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
+        "ORDER BY CASE WHEN s.simsv1_sevadar_id IS NULL THEN 1 ELSE 0 END, "
+        "s.simsv1_sevadar_id, s.id"
+    ),
+}
+
+
+def _sevadar_v1_numbers(db: Session) -> dict[str, int]:
+    """Return each sevadar's SIMS v1 number, refusing any that cannot be a sequence."""
+    rows = db.execute(
+        text(
+            "SELECT s.id, s.simsv1_sevadar_id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
+            "WHERE s.simsv1_sevadar_id IS NOT NULL"
+        )
+    ).all()
+    numbers: dict[str, int] = {}
+    for entity_uuid, value in rows:
+        if not isinstance(value, int) or not 1 <= value <= MAX_REFERENCE_SEQUENCE:
+            raise IdentifierError(
+                "Human references cannot be allocated because SIMS v1 sevadar number "
+                f"{value!r} is not a whole number from 1 to {MAX_REFERENCE_SEQUENCE}. "
+                "Correct that v1 number, then run again."
+            )
+        numbers[str(entity_uuid)] = value
+    return numbers
+
+
+def _ensure_reference(
+    db: Session,
+    *,
+    entity_type: str,
+    entity_uuid: str,
+    lease: IdentifierLease,
+    centre_code: str,
+    v1_number: int | None,
+    created_by: str | None,
+) -> HumanReferenceEnsureRecord:
+    existing = db.exec(
+        select(ExternalIdentifierAlias).where(
+            ExternalIdentifierAlias.entity_type == entity_type,
+            ExternalIdentifierAlias.entity_uuid == entity_uuid,
+            ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
+            ExternalIdentifierAlias.valid_to.is_(None),
+        )
+    ).first()
+    entity_prefix = ENTITY_PREFIXES[entity_type]
+    try:
+        alias = allocate_human_reference(
+            db,
+            entity_type=entity_type,
+            entity_uuid=entity_uuid,
+            centre_id=lease.centre_id,
+            lease=lease,
+            created_by=created_by,
+            sequence=v1_number,
+        )
+    except IdentifierAliasConflict as exc:
+        if v1_number is None:
+            raise
+        raise IdentifierAliasConflict(
+            f"Human reference for SIMS v1 sevadar number {v1_number} cannot be allocated "
+            f"because another record already holds {entity_prefix}-{centre_code}-"
+            f"{v1_number:06d}. Resolve the clash, then run again."
+        ) from exc
+    _, _, sequence = parse_human_reference(
+        alias.external_id,
+        expected_entity_prefix=entity_prefix,
+        expected_centre_code=centre_code,
+    )
+    return HumanReferenceEnsureRecord(
+        entity_type=entity_type,
+        entity_uuid=entity_uuid,
+        external_id=alias.external_id,
+        namespace=alias.namespace,
+        sequence=sequence,
+        created=existing is None,
+    )
+
+
 def ensure_human_references(
     db: Session,
     *,
@@ -840,7 +973,12 @@ def ensure_human_references(
     created_by: str | None = None,
     lease_seconds: int = 30,
 ) -> tuple[HumanReferenceEnsureRecord, ...]:
-    """Ensure deterministic references in the configured database-centre namespace."""
+    """Ensure deterministic references in the configured database-centre namespace.
+
+    A sevadar with a SIMS v1 number gets that number as its sequence. The sevadar
+    counter first rises past the highest v1 number, so references made in v2 follow
+    it. Existing references never change.
+    """
     configured_centre_id = database_centre_id(db)
     configured_centre = db.get(Centre, configured_centre_id)
     if configured_centre is None:
@@ -848,17 +986,10 @@ def ensure_human_references(
             "The configured database centre does not exist",
             table_absent=False,
         )
-    entity_queries = {
-        "sangat": "SELECT id FROM sangat ORDER BY id",
-        "family": "SELECT id FROM family ORDER BY id",
-        "sevadar": (
-            "SELECT s.id FROM sevadar s JOIN sangat m ON m.id = s.sangat_id "
-            "ORDER BY CASE WHEN s.simsv1_sevadar_id IS NULL THEN 1 ELSE 0 END, "
-            "s.simsv1_sevadar_id, s.id"
-        ),
-    }
+    centre_code = str(configured_centre.code).upper()
+    v1_numbers = _sevadar_v1_numbers(db)
     results: list[HumanReferenceEnsureRecord] = []
-    for entity_type, query in entity_queries.items():
+    for entity_type, query in _ENSURE_QUERIES.items():
         lease = acquire_writer_lease(
             db,
             centre_id=configured_centre_id,
@@ -867,37 +998,20 @@ def ensure_human_references(
             lease_seconds=lease_seconds,
         )
         try:
+            if entity_type == "sevadar" and v1_numbers:
+                _raise_sequence_floor(db, lease, floor=max(v1_numbers.values()) + 1)
             for row in db.execute(text(query)).all():
                 entity_uuid = str(row[0])
-                existing = db.exec(
-                    select(ExternalIdentifierAlias).where(
-                        ExternalIdentifierAlias.entity_type == entity_type,
-                        ExternalIdentifierAlias.entity_uuid == entity_uuid,
-                        ExternalIdentifierAlias.identifier_type == IdentifierType.HUMAN_REF,
-                        ExternalIdentifierAlias.valid_to.is_(None),
-                    )
-                ).first()
-                alias = allocate_human_reference(
-                    db,
-                    entity_type=entity_type,
-                    entity_uuid=entity_uuid,
-                    centre_id=configured_centre_id,
-                    lease=lease,
-                    created_by=created_by,
-                )
-                _, _, sequence = parse_human_reference(
-                    alias.external_id,
-                    expected_entity_prefix=ENTITY_PREFIXES[entity_type],
-                    expected_centre_code=str(configured_centre.code).upper(),
-                )
+                v1_number = v1_numbers.get(entity_uuid) if entity_type == "sevadar" else None
                 results.append(
-                    HumanReferenceEnsureRecord(
+                    _ensure_reference(
+                        db,
                         entity_type=entity_type,
                         entity_uuid=entity_uuid,
-                        external_id=alias.external_id,
-                        namespace=alias.namespace,
-                        sequence=sequence,
-                        created=existing is None,
+                        lease=lease,
+                        centre_code=centre_code,
+                        v1_number=v1_number,
+                        created_by=created_by,
                     )
                 )
         finally:

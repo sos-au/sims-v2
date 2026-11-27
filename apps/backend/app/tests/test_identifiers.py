@@ -1,16 +1,18 @@
 """Plan 15 Package 1 identifier allocation and resolution tests."""
 
+import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
+from sqlalchemy import text
 from sqlmodel import Session, select
 
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.database_centre import DatabaseCentre
 from app.models.family import Family
-from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
+from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierNamespace, IdentifierType
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -238,6 +240,191 @@ def test_ensure_human_references_returns_existing_and_created_records(
     ]
     assert all(row.created for row in first_run)
     assert all(not row.created and row.classification == "existing" for row in second_run)
+
+
+def _make_sevadar(session: Session, centre_id: str, name: str, v1_number: int | None) -> Sevadar:
+    sevadar = Sevadar(
+        sangat_id=_make_sangat(session, centre_id, name).id,
+        simsv1_sevadar_id=v1_number,
+        status=SevadarStatus.ACTIVE,
+    )
+    session.add(sevadar)
+    session.commit()
+    session.refresh(sevadar)
+    return sevadar
+
+
+def _sevadar_references(session: Session) -> dict[str, str]:
+    aliases = session.exec(
+        select(ExternalIdentifierAlias).where(ExternalIdentifierAlias.entity_type == "sevadar")
+    ).all()
+    return {alias.entity_uuid: alias.external_id for alias in aliases}
+
+
+def _sevadar_next_sequence(session: Session) -> int:
+    return session.exec(
+        select(IdentifierNamespace.next_sequence).where(
+            IdentifierNamespace.entity_type == "sevadar"
+        )
+    ).one()
+
+
+def test_ensure_human_references_uses_v1_number_as_sevadar_sequence(
+    session, configure_database_centre
+) -> None:
+    centre = _make_centre(session, "XXX")
+    v2_made = _make_sevadar(session, centre.id, "Later", None)
+    low = _make_sevadar(session, centre.id, "Low", 1020)
+    high = _make_sevadar(session, centre.id, "High", 8589)
+    configure_database_centre(session, centre.id)
+
+    first_run = ensure_human_references(session, writer_id="fixture")
+    second_run = ensure_human_references(session, writer_id="fixture")
+
+    expected = {
+        low.id: "SVD-XXX-001020",
+        high.id: "SVD-XXX-008589",
+        v2_made.id: "SVD-XXX-008590",
+    }
+    assert _sevadar_references(session) == expected
+    assert _sevadar_next_sequence(session) == 8591
+    first_sevadars = {
+        row.entity_uuid: (row.external_id, row.sequence, row.created)
+        for row in first_run
+        if row.entity_type == "sevadar"
+    }
+    assert first_sevadars == {
+        low.id: ("SVD-XXX-001020", 1020, True),
+        high.id: ("SVD-XXX-008589", 8589, True),
+        v2_made.id: ("SVD-XXX-008590", 8590, True),
+    }
+    assert {
+        row.entity_uuid: row.external_id for row in second_run if row.entity_type == "sevadar"
+    } == expected
+    assert all(not row.created for row in second_run)
+
+
+def test_sevadar_made_after_v1_references_gets_next_sequence(
+    session, configure_database_centre
+) -> None:
+    centre = _make_centre(session, "XXX")
+    _make_sevadar(session, centre.id, "Low", 1020)
+    _make_sevadar(session, centre.id, "High", 8589)
+    configure_database_centre(session, centre.id)
+    ensure_human_references(session, writer_id="fixture")
+    later = _make_sevadar(session, centre.id, "Later", None)
+
+    alias = allocate_human_reference_for_request(
+        session,
+        entity_type="sevadar",
+        entity_uuid=later.id,
+        centre_id=centre.id,
+        writer_id="request-writer",
+    )
+
+    assert alias.external_id == "SVD-XXX-008590"
+
+
+def test_v1_sequence_floor_never_lowers_the_counter(session, configure_database_centre) -> None:
+    centre = _make_centre(session, "XXX")
+    v1_sevadar = _make_sevadar(session, centre.id, "Low", 1020)
+    session.add(
+        IdentifierNamespace(
+            centre_id=centre.id,
+            entity_type="sevadar",
+            prefix="SVD-XXX",
+            next_sequence=9500,
+        )
+    )
+    session.commit()
+    configure_database_centre(session, centre.id)
+
+    ensure_human_references(session, writer_id="fixture")
+
+    assert _sevadar_references(session) == {v1_sevadar.id: "SVD-XXX-001020"}
+    assert _sevadar_next_sequence(session) == 9500
+
+
+@pytest.mark.parametrize(
+    ("stored", "shown"),
+    [(0, "0"), (-5, "-5"), (1_000_000, "1000000"), ("A12", "'A12'"), (12.5, "12.5")],
+)
+def test_ensure_human_references_rejects_invalid_v1_number(
+    session, configure_database_centre, stored: object, shown: str
+) -> None:
+    centre = _make_centre(session, "XXX")
+    sevadar = _make_sevadar(session, centre.id, "Invalid", None)
+    session.execute(
+        text("UPDATE sevadar SET simsv1_sevadar_id = :value WHERE id = :sevadar_id"),
+        {"value": stored, "sevadar_id": sevadar.id},
+    )
+    session.commit()
+    configure_database_centre(session, centre.id)
+
+    with pytest.raises(IdentifierError, match=f"v1 sevadar number {re.escape(shown)} "):
+        ensure_human_references(session, writer_id="fixture")
+
+    assert session.exec(select(ExternalIdentifierAlias)).all() == []
+
+
+def test_ensure_human_references_refuses_v1_reference_held_by_another_sevadar(
+    session, configure_database_centre
+) -> None:
+    centre = _make_centre(session, "XXX")
+    holder = _make_sevadar(session, centre.id, "Holder", None)
+    _make_sevadar(session, centre.id, "Clash", 1020)
+    configure_database_centre(session, centre.id)
+    create_external_alias(
+        session,
+        source_system="sims",
+        namespace="SVD-XXX",
+        identifier_type=IdentifierType.HUMAN_REF,
+        entity_type="sevadar",
+        external_id="SVD-XXX-001020",
+        site_scope=centre.id,
+        entity_uuid=holder.id,
+    )
+    session.commit()
+
+    with pytest.raises(IdentifierAliasConflict, match="v1 sevadar number 1020 "):
+        ensure_human_references(session, writer_id="fixture")
+
+    assert _sevadar_references(session) == {holder.id: "SVD-XXX-001020"}
+
+
+def test_ensure_human_references_refuses_duplicate_v1_number(
+    session, configure_database_centre
+) -> None:
+    centre = _make_centre(session, "XXX")
+    _make_sevadar(session, centre.id, "First", 1020)
+    _make_sevadar(session, centre.id, "Second", 1020)
+    configure_database_centre(session, centre.id)
+
+    with pytest.raises(IdentifierAliasConflict, match="v1 sevadar number 1020 "):
+        ensure_human_references(session, writer_id="fixture")
+
+
+def test_explicit_sequence_must_sit_below_the_counter(session) -> None:
+    centre = _make_centre(session, "XXX")
+    sevadar = _make_sevadar(session, centre.id, "Early", 1020)
+    lease = acquire_writer_lease(
+        session,
+        centre_id=centre.id,
+        entity_type="sevadar",
+        writer_id="writer-a",
+    )
+
+    with pytest.raises(IdentifierError, match="below the counter"):
+        allocate_human_reference(
+            session,
+            entity_type="sevadar",
+            entity_uuid=sevadar.id,
+            centre_id=centre.id,
+            lease=lease,
+            sequence=1020,
+        )
+
+    assert _sevadar_references(session) == {}
 
 
 def test_backfill_command_audits_created_references_once(
