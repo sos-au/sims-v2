@@ -19127,6 +19127,10 @@
             "title": "Notes",
             "type": "string"
           },
+          "role": {
+            "$ref": "#/components/schemas/TourAllocationRole",
+            "default": "SEVADAR"
+          },
           "submission_ids": {
             "items": {
               "maxLength": 36,
@@ -19337,6 +19341,10 @@
             "title": "Notes",
             "type": "string"
           },
+          "role": {
+            "$ref": "#/components/schemas/TourAllocationRole",
+            "default": "SEVADAR"
+          },
           "submission_id": {
             "maxLength": 36,
             "minLength": 1,
@@ -19461,6 +19469,9 @@
             ],
             "title": "Photo Url"
           },
+          "role": {
+            "$ref": "#/components/schemas/TourAllocationRole"
+          },
           "sevadar_id": {
             "anyOf": [
               {
@@ -19512,12 +19523,22 @@
           "source_centre_name",
           "target_id",
           "target_label",
+          "role",
           "notes",
           "version",
           "eligible"
         ],
         "title": "TourAllocationRead",
         "type": "object"
+      },
+      "TourAllocationRole": {
+        "enum": [
+          "SEVADAR",
+          "HEAD_SEVADAR",
+          "SECOND_INCHARGE"
+        ],
+        "title": "TourAllocationRole",
+        "type": "string"
       },
       "TourAllocationSetup": {
         "description": "Public-to-planners event metadata, without any applicant data.",
@@ -19635,6 +19656,16 @@
             "maxLength": 500,
             "title": "Notes",
             "type": "string"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourAllocationRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "target_id": {
             "maxLength": 36,
@@ -21641,6 +21672,9 @@
             "title": "Ready Dates",
             "type": "array"
           },
+          "role": {
+            "$ref": "#/components/schemas/TourAllocationRole"
+          },
           "skipped_dates": {
             "items": {
               "$ref": "#/components/schemas/TourEventSevaSkippedDate"
@@ -21653,6 +21687,7 @@
           "allocation_id",
           "display_name",
           "area_label",
+          "role",
           "ready_dates",
           "already_assigned_dates",
           "skipped_dates"
@@ -21727,6 +21762,9 @@
             "title": "Needs Review",
             "type": "boolean"
           },
+          "role": {
+            "$ref": "#/components/schemas/SevaRole"
+          },
           "service_date": {
             "format": "date",
             "title": "Service Date",
@@ -21753,6 +21791,7 @@
           "display_name",
           "source_location_slug",
           "seva_area_label",
+          "role",
           "service_date",
           "assignment_kind"
         ],

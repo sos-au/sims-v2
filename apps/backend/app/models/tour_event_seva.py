@@ -5,6 +5,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.models.seva import SevaRole
+from app.models.tour_allocation import TourAllocationRole
+
 
 class TourEventSevaDates(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -32,6 +35,7 @@ class TourEventSevaPreviewRow(BaseModel):
     allocation_id: str
     display_name: str
     area_label: str
+    role: TourAllocationRole
     ready_dates: list[date]
     already_assigned_dates: list[date]
     skipped_dates: list[TourEventSevaSkippedDate]
@@ -57,6 +61,9 @@ class TourEventSevaRosterItem(BaseModel):
     display_name: str
     source_location_slug: str | None
     seva_area_label: str
+    # Historical rows may refer to operational roles that are not selectable
+    # when drafting a new tour allocation.
+    role: SevaRole
     service_date: date
     assignment_kind: Literal["profile", "event_only"]
     needs_review: bool = False

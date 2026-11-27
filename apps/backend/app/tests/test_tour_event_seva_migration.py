@@ -5,11 +5,12 @@ from datetime import date
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import event, inspect
+from sqlalchemy import MetaData, Table, event, inspect
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, create_engine, select
 
-from app.models.tour_allocation import TourEventSevaDay
+from app.core.time import utc_now
+from app.models.base import new_uuid
 from app.tests.test_allocation_report import _make_centre, _make_event, _taxonomy
 
 pytestmark = [pytest.mark.integration, pytest.mark.migration]
@@ -26,8 +27,9 @@ def test_upgrade_empty_roundtrip_and_protect_published_days(tmp_path, monkeypatc
         engine, "connect", lambda connection, _: connection.execute("PRAGMA foreign_keys=ON")
     )
     try:
+        days = Table("tour_event_seva_day", MetaData(), autoload_with=engine)
         with Session(engine) as db:
-            assert not db.exec(select(TourEventSevaDay)).all()
+            assert not db.execute(select(days)).all()
         command.downgrade(cfg, before)
         assert not inspect(engine).has_table("tour_event_seva_day")
         command.upgrade(cfg, after)
@@ -45,15 +47,17 @@ def test_upgrade_empty_roundtrip_and_protect_published_days(tmp_path, monkeypatc
                 area_label=leaf.name,
                 service_date=date(2027, 5, 1),
                 verified_reference_hash="r" * 64,
+                created_at=utc_now(),
+                updated_at=utc_now(),
             )
-            db.add(TourEventSevaDay(**values))
+            db.execute(days.insert().values(id=new_uuid(), **values))
             db.commit()
             for changes in ({}, {"submission_id": "replayed-eoi"}, {"event_id": "nonexistent"}):
                 with pytest.raises(IntegrityError):
-                    db.add(TourEventSevaDay(**(values | changes)))
+                    db.execute(days.insert().values(id=new_uuid(), **(values | changes)))
                     db.commit()
                 db.rollback()
-            assert len(db.exec(select(TourEventSevaDay)).all()) == 1
+            assert len(db.execute(select(days)).all()) == 1
         with pytest.raises(RuntimeError, match="published tour seva"):
             command.downgrade(cfg, before)
     finally:

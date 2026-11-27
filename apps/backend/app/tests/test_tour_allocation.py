@@ -19,7 +19,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.file import File
 from app.models.role_enum import Role, permission_id, role_id
-from app.models.seva import Seva
+from app.models.seva import Seva, SevaRole
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -113,6 +113,49 @@ def _input(submission_id, target_id):
     return dict(submission_id=submission_id, target_id=target_id, notes="Team briefing")
 
 
+def test_draft_roles_are_per_area_and_legacy_revisions_preserve_them(authz_client, session, data):
+    url = data.url
+    bulk = {"submission_ids": [data.adl, data.mel_eoi], "target_id": data.a}
+    assert authz_client.post(url + "/bulk", json={**bulk, "role": "SECRETARY"}).status_code == 422
+    assert (
+        authz_client.post(url + "/bulk", json={**bulk, "role": "HEAD_SEVADAR"}).status_code == 204
+    )
+    assert authz_client.post(url, json=_input(data.adl, data.b)).status_code == 204
+
+    def get_plans():
+        return authz_client.get(f"{BASE}/melbourne").json()["assignments"]
+
+    plans = get_plans()
+    assert {(row["submission_id"], row["target_id"], row["role"]) for row in plans} == {
+        (data.adl, data.a, "HEAD_SEVADAR"),
+        (data.mel_eoi, data.a, "HEAD_SEVADAR"),
+        (data.adl, data.b, "SEVADAR"),
+    }
+    person = next(row for row in plans if row["submission_id"] == data.mel_eoi)
+    edit = url + "/" + person["id"]
+    body = {"target_id": data.a, "notes": "Retain existing role", "version": 1}
+    assert authz_client.put(edit, json=body).status_code == 204
+    assert next(row for row in get_plans() if row["id"] == person["id"])["role"] == "HEAD_SEVADAR"
+    assert (
+        authz_client.put(edit, json={**body, "version": 2, "role": "CHAIRMAN"}).status_code == 422
+    )
+    assert (
+        authz_client.put(edit, json={**body, "version": 2, "role": "SECOND_INCHARGE"}).status_code
+        == 204
+    )
+    assert (
+        next(row for row in get_plans() if row["id"] == person["id"])["role"] == "SECOND_INCHARGE"
+    )
+    log = session.exec(
+        select(AuditLog).where(
+            AuditLog.entity_id == person["id"],
+            AuditLog.action == "tour_allocation.update",
+            AuditLog.subject_version == 3,
+        )
+    ).one()
+    assert (log.field, log.old_value, log.new_value) == ("role", "HEAD_SEVADAR", "SECOND_INCHARGE")
+
+
 def test_event_seva_roster_is_scoped_and_survives_draft_removal(authz_client, session, data):
     event = session.get(Event, data.event)
     day = centre_today(session, data.mel) + timedelta(days=30)
@@ -143,6 +186,7 @@ def test_event_seva_roster_is_scoped_and_survives_draft_removal(authz_client, se
                 "display_name": "A.D.",
                 "source_location_slug": "adelaide",
                 "seva_area_label": "Kitchen",
+                "role": "SEVADAR",
                 "service_date": day.isoformat(),
                 "assignment_kind": "event_only",
                 "needs_review": False,
@@ -215,7 +259,10 @@ def test_event_seva_actions_require_permission_and_an_explicit_review(authz_clie
     assert authz_client.get(base).json() == {"total": 0, "items": []}
 
 
-def test_host_coordinator_can_apply_and_review_dated_seva(authz_client, session, data):
+@pytest.mark.parametrize("manual_change", ["role", "delete"])
+def test_host_coordinator_can_apply_and_review_dated_seva(
+    authz_client, session, data, manual_change
+):
     event = session.get(Event, data.event)
     day = centre_today(session, data.mel) + timedelta(days=20)
     event.start_date = event.end_date = day
@@ -243,27 +290,38 @@ def test_host_coordinator_can_apply_and_review_dated_seva(authz_client, session,
         user_with(session, "operator@example.test", (Role.TOUR_COORDINATOR, data.mel))
     )
     base = f"{BASE}/melbourne/{event.id}/event-seva"
-    for id_ in (data.mel_eoi, data.adl):
-        assert authz_client.post(data.url, json=_input(id_, data.a)).status_code == 204
+    for id_, role in ((data.mel_eoi, "HEAD_SEVADAR"), (data.adl, "SECOND_INCHARGE")):
+        assert (
+            authz_client.post(data.url, json={**_input(id_, data.a), "role": role}).status_code
+            == 204
+        )
     dates = {"dates": [day.isoformat()]}
     preview = authz_client.post(base + "/preview", json=dates)
     assert preview.status_code == 200 and preview.json()["ready_count"] == 2, preview.text
+    assert {r["role"] for r in preview.json()["rows"]} == {"HEAD_SEVADAR", "SECOND_INCHARGE"}
     assert authz_client.get(base).json()["total"] == 0
     body = {**dates, "preview_token": preview.json()["preview_token"]}
     result = authz_client.post(base + "/confirm", json=body)
     assert result.status_code == 200 and result.json()["created_count"] == 2, result.text
     assert authz_client.post(base + "/confirm", json=body).json()["created_count"] == 0
     saved = authz_client.get(base).json()["items"]
-    assert {r["assignment_kind"] for r in saved} == {"event_only", "profile"}
+    assert {(r["assignment_kind"], r["role"]) for r in saved} == {
+        ("event_only", "SECOND_INCHARGE"),
+        ("profile", "HEAD_SEVADAR"),
+    }
     assert not any(r["needs_review"] for r in saved)
     assert next(r for r in saved if r["source_location_slug"] == "adelaide")["display_name"] == "T."
     assignment = session.exec(select(Seva).where(Seva.event_id == event.id)).one()
+    assert assignment.role == SevaRole.HEAD_SEVADAR
     assert (assignment.start_date, assignment.end_date, assignment.seva_area_id) == (
         day,
         day,
         leaf.id,
     )
-    assignment.deleted_at = utc_now()
+    if manual_change == "role":
+        assignment.role = SevaRole.RELIEF_SEVADAR
+    else:
+        assignment.deleted_at = utc_now()
     session.add(assignment)
     session.commit()
     assert [

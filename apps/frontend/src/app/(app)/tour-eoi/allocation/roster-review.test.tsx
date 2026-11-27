@@ -78,6 +78,7 @@ function setup(
         source_centre_name: "Melbourne",
         target_id: "t-1",
         target_label: "Hall",
+        role: "SEVADAR",
 
         notes: "",
         version: 1,
@@ -571,7 +572,7 @@ it("focuses a named editor and allows a third distinct area, without duplicating
       action: "create",
       body: {
         target_id: "t-2",
-
+        role: "SEVADAR",
         notes: "",
         submission_id: "e-1",
       },
@@ -736,11 +737,20 @@ it("opens one searchable picker for many areas and commits the intended path onl
   expect(search).toHaveValue("South / Welcome desk");
   expect(save).toBeEnabled();
   expect(mutate).not.toHaveBeenCalled();
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Seva role" }),
+    "SECOND_INCHARGE",
+  );
   await user.click(save);
   await waitFor(() =>
     expect(mutate).toHaveBeenCalledWith({
       action: "create",
-      body: { submission_id: "e-2", target_id: "33", notes: "" },
+      body: {
+        submission_id: "e-2",
+        target_id: "33",
+        notes: "",
+        role: "SECOND_INCHARGE",
+      },
     }),
   );
   expect(mutate).toHaveBeenCalledTimes(1);

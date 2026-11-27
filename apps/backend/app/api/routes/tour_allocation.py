@@ -131,6 +131,7 @@ def list_tour_event_seva(
             s is None
             or s.deleted_at is not None
             or s.status != SevaStatus.ACTIVE
+            or s.role != row.role
             or (s.sevadar_id, s.event_id, s.seva_area_id)
             != (row.sevadar_id, row.event_id, row.seva_area_id)
             or (s.start_date is not None and s.start_date > row.service_date)
@@ -146,6 +147,7 @@ def list_tour_event_seva(
                 or row.display_name,
                 source_location_slug=row.source_location_slug,
                 seva_area_label=row.area_label,
+                role=row.role,
                 service_date=row.service_date,
                 assignment_kind="profile" if row.seva_id else "event_only",
                 needs_review=needs_review(row),
@@ -339,6 +341,7 @@ def create_tour_allocation(
             body.notes,
             user.id,
             config,
+            role=body.role,
         )
 
 
@@ -361,6 +364,7 @@ def bulk_create_tour_allocations(
             body.notes,
             user.id,
             config,
+            role=body.role,
         )
 
 
@@ -385,6 +389,7 @@ def update_tour_allocation(
             body.notes,
             user.id,
             config,
+            role=body.role,
         )
 
 

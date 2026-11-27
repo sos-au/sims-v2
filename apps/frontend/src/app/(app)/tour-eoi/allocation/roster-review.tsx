@@ -16,6 +16,7 @@ import {
   type AttendanceOp,
 } from "@/lib/tour-eoi";
 import { ApplicantAvatar } from "./applicant-avatar";
+import { tourRoleLabel } from "@/lib/tour-allocation";
 import styles from "./workspace.module.css";
 
 type Candidate = TourAllocationWorkspace["candidates"][number];
@@ -574,7 +575,9 @@ export function ReviewRow({
         {placements.length ? (
           placements.map((a) => (
             <div className={styles.savedPlacement} key={a.id}>
-              <span>{a.target_label}</span>
+              <span>
+                {a.target_label} <small>Role: {tourRoleLabel(a.role)}</small>
+              </span>
               {onRemove && (
                 <button
                   type="button"

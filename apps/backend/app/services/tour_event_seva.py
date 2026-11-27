@@ -16,7 +16,7 @@ from app.core.time import centre_timezone, centre_today, utc_now
 from app.models.centre import Centre
 from app.models.operational_placement import PlacementStatus, SevadarOperationalPlacement
 from app.models.sangat import Sangat, SangatStatus
-from app.models.seva import Seva, SevaStatus
+from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -164,8 +164,10 @@ def _build(
         if not row.seva_id:
             occupied[row.seva_area_id, row.service_date].add(key)
 
-    existing: dict[tuple[str, str, date], str] = {}
-    live_links: set[tuple[str, str, str, date]] = set()
+    # Keep all covering roles, not just the first row. A matching assignment
+    # must not hide another manual assignment with a conflicting role.
+    existing: dict[tuple[str, str, date], dict[SevaRole, str]] = defaultdict(dict)
+    live_links: set[tuple[str, str, str, date, SevaRole]] = set()
     seva_query = (
         select(Seva)
         .where(
@@ -184,8 +186,8 @@ def _build(
             if (not seva.start_date or seva.start_date <= d) and (
                 not seva.end_date or seva.end_date >= d
             ):
-                existing.setdefault((seva.sevadar_id, seva.seva_area_id, d), seva.id)
-                live_links.add((seva.id, seva.sevadar_id, seva.seva_area_id, d))
+                existing[seva.sevadar_id, seva.seva_area_id, d].setdefault(seva.role, seva.id)
+                live_links.add((seva.id, seva.sevadar_id, seva.seva_area_id, d, seva.role))
                 occupied[seva.seva_area_id, d].add(("person", seva.sevadar_id))
 
     persons = {p.sevadar_id for p in work.assignments if p.eligible and p.sevadar_id}
@@ -263,6 +265,7 @@ def _build(
         name = (
             v.display_name if eligible and (not sid or sid in readable_profiles) else source_label
         )
+        intended_role = SevaRole(draft.role)
         for d in dates:
             entry = _Day(
                 draft,
@@ -302,9 +305,20 @@ def _build(
                 ),
                 None,
             )
+            covering = existing.get((sid, entry.area, d), {}) if sid else {}
+            if match and match.role != intended_role:
+                entry.reason = (
+                    "The saved event role differs from this allocation; review the event roster."
+                )
+                continue
+            if any(role != intended_role for role in covering):
+                entry.reason = (
+                    "A covering SIMS assignment has a different role; review it before applying."
+                )
+                continue
             if match:
                 if match.seva_id and (
-                    not sid or (match.seva_id, sid, entry.area, d) not in live_links
+                    not sid or (match.seva_id, sid, entry.area, d, intended_role) not in live_links
                 ):
                     entry.reason = "The linked SIMS assignment changed; review the event roster."
                 elif match.identity_hash == draft.identity_hash and match.sevadar_id == sid:
@@ -314,7 +328,7 @@ def _build(
                         "An existing assignment has different identity evidence; review it."
                     )
             else:
-                entry.existing_seva = existing.get((sid, entry.area, d)) if sid else None
+                entry.existing_seva = covering.get(intended_role)
                 if entry.ordinary and not entry.existing_seva and depths[target.id] != 2:
                     entry.reason = "Choose a depth-2 sub-area for an operational SIMS assignment."
 
@@ -339,6 +353,7 @@ def _build(
         (
             x.plan.id,
             x.plan.version,
+            x.plan.role,
             x.plan.identity_hash,
             x.plan.source_location_slug,
             x.person,
@@ -372,6 +387,7 @@ def _build(
                 allocation_id=x.plan.id,
                 display_name=x.name,
                 area_label=x.area_label,
+                role=x.plan.role,
                 ready_dates=[],
                 already_assigned_dates=[],
                 skipped_dates=[],
@@ -435,6 +451,7 @@ def confirm(
                     sevadar_id=x.person,
                     event_id=event.id,
                     seva_area_id=x.area,
+                    role=SevaRole(x.plan.role),
                     start_date=x.day,
                     end_date=x.day,
                     created_by=actor_id,
@@ -466,6 +483,7 @@ def confirm(
                     event_id=event.id,
                     seva_area_id=x.area,
                     service_date=x.day,
+                    role=SevaRole(x.plan.role),
                     sevadar_id=x.person,
                     seva_id=seva_id,
                     identity_hash=x.plan.identity_hash,

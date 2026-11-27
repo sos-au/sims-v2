@@ -10094,6 +10094,8 @@ export interface components {
              * @default
              */
             notes: string;
+            /** @default SEVADAR */
+            role: components["schemas"]["TourAllocationRole"];
             /** Submission Ids */
             submission_ids: string[];
             /** Target Id */
@@ -10150,6 +10152,8 @@ export interface components {
              * @default
              */
             notes: string;
+            /** @default SEVADAR */
+            role: components["schemas"]["TourAllocationRole"];
             /** Submission Id */
             submission_id: string;
             /** Target Id */
@@ -10185,6 +10189,7 @@ export interface components {
             notes: string;
             /** Photo Url */
             photo_url?: string | null;
+            role: components["schemas"]["TourAllocationRole"];
             /** Sevadar Id */
             sevadar_id: string | null;
             /** Source Centre Name */
@@ -10200,6 +10205,11 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * TourAllocationRole
+         * @enum {string}
+         */
+        TourAllocationRole: "SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE";
         /**
          * TourAllocationSetup
          * @description Public-to-planners event metadata, without any applicant data.
@@ -10248,6 +10258,7 @@ export interface components {
              * @default
              */
             notes: string;
+            role?: components["schemas"]["TourAllocationRole"] | null;
             /** Target Id */
             target_id: string;
             /** Version */
@@ -10928,6 +10939,7 @@ export interface components {
             display_name: string;
             /** Ready Dates */
             ready_dates: string[];
+            role: components["schemas"]["TourAllocationRole"];
             /** Skipped Dates */
             skipped_dates: components["schemas"]["TourEventSevaSkippedDate"][];
         };
@@ -10963,6 +10975,7 @@ export interface components {
              * @default false
              */
             needs_review: boolean;
+            role: components["schemas"]["SevaRole"];
             /**
              * Service Date
              * Format: date

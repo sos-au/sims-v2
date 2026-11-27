@@ -496,8 +496,10 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    Use **Assign area** in the table to open an editor beneath that person, or
    select checkboxes to assign several people together.
    Open **Seva area** to browse, or type part of an area or parent name.
-   Each option shows its remaining places. Choose one, use **Add note** if
-   needed, then **Assign seva** to save.
+   Each option shows its remaining places. Choose an area and a **Seva role**:
+   **Sevadar** (the default), **Head Incharge**, or **Second Incharge**. A
+   bulk assignment applies the same area and role to everyone selected.
+   Use **Assign seva** to save. To change a draft role later, open **Allocations → Edit**.
    Full areas and duplicate placements cannot be selected. A person may serve
    in multiple distinct areas for the same event; each area counts once per
    person. The selected area must have a place for everyone in a bulk assignment.
@@ -534,18 +536,20 @@ Saving settings does not itself start a fetch or grant access to EOI records.
 8. When the plan is ready, the host's Tour Coordinator or a national tour
    planner opens **Allocations →
    Allocate seva to event**. Choose days inside the event’s start and end
-   dates. Review each applicant, area and day before confirming. The action
+   dates. Review each applicant, area, role and day before confirming. The action
    covers the event's saved allocations, not just the current table filters.
    Unavailable or unconfirmed partial days are skipped; the preview explains
    why. Applying the same plan twice does not create duplicate assignments.
 
    The saved event roster includes visitors and guests even without a local profile.
    For an eligible SIMS sevadar with a home or active placement at the host,
-   a matching operational seva is reused, or created for that day and sub-area.
+   an operational seva with the same role is reused, or a new one is created
+   for that day and sub-area. An existing assignment in a different role is
+   flagged for review instead of being overwritten or counted twice.
    No SIMS profile or centre membership is created. A subsequent draft change
    does not cancel an already confirmed event assignment, and applying the plan
    does not contact applicants. Back up the database and upgrade through
-   `0158_tour_event_seva_days` before using this action.
+   `0159_tour_allocation_roles` before using role-aware event allocations.
 
 When upgrading from ranked tour placements, release the frontend and API
 together and refresh any open planner tabs. Migration

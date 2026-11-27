@@ -1,18 +1,42 @@
 """Tour allocation drafts and the separately confirmed event-day roster."""
 
 from datetime import date, datetime
+from enum import Enum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import Field as PydanticField
-from sqlalchemy import CheckConstraint, Index, UniqueConstraint
+from sqlalchemy import CheckConstraint, Column, Index, UniqueConstraint
+from sqlalchemy import Enum as SqlEnum
 from sqlmodel import Field
 
 from app.core.time import UTCDateTime
 from app.models.base import AuditBase
+from app.models.seva import SevaRole
 from app.models.tour_eoi import TourEoiExistingSevaRead, TourEoiLastTourSevaRead
 
 TourHost = Literal["melbourne", "sydney", "perth"]
+
+
+class TourAllocationRole(str, Enum):
+    SEVADAR = "SEVADAR"
+    HEAD_SEVADAR = "HEAD_SEVADAR"
+    SECOND_INCHARGE = "SECOND_INCHARGE"
+
+
+def _role_column(roles: type[Enum], constraint_name: str) -> Column:
+    return Column(
+        SqlEnum(
+            roles,
+            native_enum=False,
+            length=32,
+            validate_strings=True,
+            create_constraint=True,
+            name=constraint_name,
+        ),
+        nullable=False,
+        server_default="SEVADAR",
+    )
 
 
 class TourAllocation(AuditBase, table=True):
@@ -42,6 +66,10 @@ class TourAllocation(AuditBase, table=True):
     # not silently delete a planner's work or reassign it to another submission.
     submission_id: str = Field(max_length=36)
     notes: str = Field(default="", max_length=500)
+    role: TourAllocationRole = Field(
+        default=TourAllocationRole.SEVADAR,
+        sa_column=_role_column(TourAllocationRole, "ck_tour_alloc_role"),
+    )
     version: int = Field(default=1)
 
 
@@ -81,6 +109,10 @@ class TourEventSevaDay(AuditBase, table=True):
     verified_reference_hash: str | None = Field(default=None, max_length=64)
     display_name: str = Field(max_length=300)
     area_label: str = Field(max_length=1024)
+    # 0158 could reuse an existing operational assignment with any historical SevaRole.
+    role: SevaRole = Field(
+        default=SevaRole.SEVADAR, sa_column=_role_column(SevaRole, "ck_tour_day_role")
+    )
     event_id: str = Field(foreign_key="event.id", max_length=36)
     seva_area_id: str = Field(foreign_key="seva_area.id", max_length=36)
     service_date: date
@@ -159,14 +191,17 @@ class _TargetInput(BaseModel):
 
 class TourAllocationCreate(_TargetInput):
     submission_id: Ref
+    role: TourAllocationRole = TourAllocationRole.SEVADAR
 
 
 class TourAllocationBulkCreate(_TargetInput):
     submission_ids: list[Ref] = PydanticField(min_length=1, max_length=100)
+    role: TourAllocationRole = TourAllocationRole.SEVADAR
 
 
 class TourAllocationUpdate(_TargetInput):
     version: int = PydanticField(ge=1)
+    role: TourAllocationRole | None = None  # Old clients omit this field; preserve the saved role.
 
 
 class TourAllocationEvent(BaseModel):
@@ -228,6 +263,7 @@ class TourAllocationRead(BaseModel):
     source_location_slug: str | None = None
     target_id: str
     target_label: str
+    role: TourAllocationRole
     notes: str
     version: int
     eligible: bool

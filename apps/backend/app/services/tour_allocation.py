@@ -30,6 +30,7 @@ from app.models.tour_allocation import (
     TourAllocationContact,
     TourAllocationEvent,
     TourAllocationRead,
+    TourAllocationRole,
     TourAllocationSetup,
     TourAllocationStarted,
     TourAllocationTarget,
@@ -660,6 +661,7 @@ def workspace(
             eligible=eligible,
             target_id=plan.target_id,
             target_label=labels[plan.target_id],
+            role=plan.role,
             notes=plan.notes,
             version=plan.version,
         )
@@ -744,6 +746,8 @@ def add(
     notes: str,
     actor_id: str,
     config: Settings,
+    *,
+    role: TourAllocationRole = TourAllocationRole.SEVADAR,
 ) -> None:
     if len(set(ids)) != len(ids):
         raise HTTPException(422, "Select each EOI only once.")
@@ -795,6 +799,7 @@ def add(
         plan = TourAllocation(
             event_id=event.id,
             target_id=target_id,
+            role=role,
             notes=notes,
             sevadar_id=person.sevadar_id,
             person_pinned=person.sevadar_id is not None,
@@ -818,6 +823,18 @@ def add(
             new_value=target_id,
             subject_version=1,
         )
+        if role != TourAllocationRole.SEVADAR:
+            audit_service.record_registered(
+                db,
+                action="tour_allocation.create",
+                entity_type="tour_eoi_allocation",
+                entity_id=plan.id,
+                actor_id=actor_id,
+                centre_id=event.centre_id,
+                field="role",
+                new_value=role.value,
+                subject_version=1,
+            )
 
 
 def _assignment(db: Session, event: Event, plan_id: str, version: int) -> TourAllocation:
@@ -843,6 +860,8 @@ def revise(
     notes: str,
     actor_id: str,
     config: Settings,
+    *,
+    role: TourAllocationRole | None = None,
 ) -> None:
     plan = _assignment(db, event, plan_id, version)
     source = _source_rows(db, [plan.submission_id]).get(plan.submission_id)
@@ -865,23 +884,29 @@ def revise(
         verified_reference=plan.verified_reference_hash,
         exclude=plan.id,
     )
-    previous = plan.target_id
-    plan.target_id, plan.notes = target_id, notes
+    previous_target, previous_role = plan.target_id, plan.role
+    plan.target_id, plan.notes, plan.role = target_id, notes, role or previous_role
     plan.sevadar_id, plan.person_pinned = person.sevadar_id, person.sevadar_id is not None
     plan.updated_by, plan.updated_at, plan.version = actor_id, utc_now(), version + 1
     db.add(plan)
-    audit_service.record_registered(
-        db,
-        action="tour_allocation.update",
-        entity_type="tour_eoi_allocation",
-        entity_id=plan.id,
-        actor_id=actor_id,
-        centre_id=event.centre_id,
-        field="target_id",
-        old_value=previous,
-        new_value=target_id,
-        subject_version=plan.version,
-    )
+    changes = []
+    if previous_role != plan.role:
+        changes.append(("role", previous_role.value, plan.role.value))
+    if previous_target != target_id or not changes:
+        changes.append(("target_id", previous_target, target_id))
+    for field, old, new in changes:
+        audit_service.record_registered(
+            db,
+            action="tour_allocation.update",
+            entity_type="tour_eoi_allocation",
+            entity_id=plan.id,
+            actor_id=actor_id,
+            centre_id=event.centre_id,
+            field=field,
+            old_value=old,
+            new_value=new,
+            subject_version=plan.version,
+        )
 
 
 def remove(db: Session, event: Event, plan_id: str, version: int, actor_id: str) -> None:

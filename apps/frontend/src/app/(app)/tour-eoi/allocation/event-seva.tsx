@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Pagination } from "@/components/pagination";
+import { roleLabel } from "@/components/primitives";
 import {
   Dialog,
   DialogContent,
@@ -14,7 +15,7 @@ import type {
   TourEventSevaPreview,
   TourEventSevaResult,
 } from "@/lib/api-types";
-import type { TourHost } from "@/lib/tour-allocation";
+import { tourRoleLabel, type TourHost } from "@/lib/tour-allocation";
 import {
   useConfirmEventSeva,
   useEventSevaPreview,
@@ -215,7 +216,10 @@ function ReviewRows({ preview }: { preview: TourEventSevaPreview }) {
               {rows.slice(page * pageSize, (page + 1) * pageSize).map((row) => (
                 <tr key={row.allocation_id}>
                   <td>{row.display_name}</td>
-                  <td>{row.area_label}</td>
+                  <td>
+                    {row.area_label}{" "}
+                    <small>Role: {tourRoleLabel(row.role)}</small>
+                  </td>
                   <td>
                     {row.ready_dates.length > 0 && (
                       <div>
@@ -498,7 +502,15 @@ function PublishedRoster({
                     ? sourceLabel(row.source_location_slug)
                     : "—"}
                 </td>
-                <td>{row.seva_area_label}</td>
+                <td>
+                  {row.seva_area_label}{" "}
+                  <small>
+                    Role:{" "}
+                    {row.role === "HEAD_SEVADAR"
+                      ? tourRoleLabel(row.role)
+                      : roleLabel(row.role ?? "SEVADAR")}
+                  </small>
+                </td>
                 <td>{labelDate(row.service_date)}</td>
               </tr>
             ))}

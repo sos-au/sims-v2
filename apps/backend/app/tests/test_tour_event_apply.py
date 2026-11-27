@@ -11,10 +11,10 @@ from sqlmodel import Session, create_engine, select
 from app.models.audit_log import AuditLog
 from app.models.base import new_uuid
 from app.models.role_enum import Role
-from app.models.seva import Seva, SevaStatus
+from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, SevaArea
 from app.models.seva_demand import SevaDemand
-from app.models.tour_allocation import TourAllocation, TourEventSevaDay
+from app.models.tour_allocation import TourAllocation, TourAllocationRole, TourEventSevaDay
 from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission
 from app.services import tour_event_seva
 from app.services.auth import get_effective_access
@@ -71,6 +71,13 @@ def apply(session, s, state):
     return tour_event_seva.confirm(
         session, "melbourne", s.event, state.dates, state.preview_token, s.access, s.actor
     )
+
+
+def set_draft_role(session, source, role):
+    draft = session.exec(select(TourAllocation).where(TourAllocation.submission_id == source)).one()
+    draft.role = role
+    session.add(draft)
+    session.commit()
 
 
 def test_current_form_answers_only_negatives_win_and_unknowns_fail_closed(
@@ -197,12 +204,106 @@ def test_interstate_and_guest_have_event_days_without_local_seva(
     session.commit()
     planned(s, authz_client, s.adl)
     planned(s, authz_client, guest.id)
+    set_draft_role(session, guest.id, TourAllocationRole.SECOND_INCHARGE)
     state = show(session, s, [TUE])
     assert apply(session, s, state).created_count == 2
     days = session.exec(select(TourEventSevaDay)).all()
     assert {r.sevadar_id for r in days} == {None, visiting.sevadar_id}
+    assert {r.submission_id: r.role for r in days} == {
+        s.adl: TourAllocationRole.SEVADAR,
+        guest.id: TourAllocationRole.SECOND_INCHARGE,
+    }
     assert all(not r.seva_id and r.event_id == s.event and r.service_date == TUE for r in days)
     assert not session.exec(select(Seva)).all()
+
+
+def test_draft_role_is_previewed_and_copied_to_event_and_profile_seva(
+    session, scheduled, authz_client
+):
+    s = scheduled
+    planned(s, authz_client, s.mel_eoi)
+    original = show(session, s, [MON])
+    set_draft_role(session, s.mel_eoi, TourAllocationRole.HEAD_SEVADAR)
+    with pytest.raises(HTTPException) as changed:
+        apply(session, s, original)
+    assert changed.value.status_code == 409
+    assert not session.exec(select(Seva)).all()
+    reviewed = show(session, s, [MON])
+    assert reviewed.rows[0].role == TourAllocationRole.HEAD_SEVADAR
+    assert apply(session, s, reviewed).created_count == 1
+    assert apply(session, s, reviewed).already_assigned_count == 1
+    assert session.exec(select(TourEventSevaDay)).one().role == TourAllocationRole.HEAD_SEVADAR
+    assert session.exec(select(Seva)).one().role == SevaRole.HEAD_SEVADAR
+    set_draft_role(session, s.mel_eoi, TourAllocationRole.SECOND_INCHARGE)
+    again = show(session, s, [MON])
+    assert again.ready_count == again.already_assigned_count == 0
+    assert "saved event role differs" in again.rows[0].skipped_dates[0].reason
+    assert apply(session, s, again).created_count == 0
+    assert session.exec(select(Seva)).one().role == SevaRole.HEAD_SEVADAR
+
+
+def test_conflicting_manual_roles_are_reviewed_not_overwritten(session, scheduled, authz_client):
+    s = scheduled
+    planned(s, authz_client, s.mel_eoi)
+    person = session.get(TourEoiSubmission, s.mel_eoi).sevadar_id
+    original = show(session, s, [MON, TUE])
+    session.add_all(
+        [
+            Seva(
+                event_id=s.event,
+                seva_area_id=s.leaf,
+                sevadar_id=person,
+                start_date=MON,
+                end_date=TUE,
+                role=SevaRole.SEVADAR,
+            ),
+            Seva(
+                event_id=s.event,
+                seva_area_id=s.leaf,
+                sevadar_id=person,
+                start_date=MON,
+                end_date=MON,
+                role=SevaRole.RELIEF_SEVADAR,
+            ),
+        ]
+    )
+    session.commit()
+    with pytest.raises(HTTPException) as changed:
+        apply(session, s, original)
+    assert changed.value.status_code == 409
+    review = show(session, s, [MON, TUE])
+    assert review.rows[0].ready_dates == [TUE]
+    assert review.rows[0].skipped_dates[0].date == MON
+    assert "different role" in review.rows[0].skipped_dates[0].reason
+    assert apply(session, s, review).created_count == 1
+    day = session.exec(select(TourEventSevaDay)).one()
+    linked = session.get(Seva, day.seva_id)
+    linked.role = SevaRole.HEAD_SEVADAR
+    session.add(linked)
+    session.commit()
+    replay = show(session, s, [TUE])
+    assert replay.already_assigned_count == 0 and replay.skipped_count == 1
+    assert apply(session, s, replay).created_count == 0
+    assert {r.role for r in session.exec(select(Seva))} == {
+        SevaRole.HEAD_SEVADAR,
+        SevaRole.RELIEF_SEVADAR,
+    }
+
+
+def test_one_applicant_can_hold_different_roles_in_separate_areas(session, scheduled, authz_client):
+    s = scheduled
+    planned(s, authz_client, s.adl)
+    set_draft_role(session, s.adl, TourAllocationRole.SECOND_INCHARGE)
+    second = authz_client.post(s.url, json=_input(s.adl, s.b))
+    assert second.status_code == 204, second.text
+    preview = show(session, s, [MON])
+    assert preview.ready_count == 2
+    assert apply(session, s, preview).created_count == 2
+    rows = session.exec(select(TourEventSevaDay)).all()
+    assert {(row.seva_area_id, row.role) for row in rows} == {
+        (s.leaf, SevaRole.SECOND_INCHARGE),
+        (session.get(SevaDemand, s.b).seva_area_id, SevaRole.SEVADAR),
+    }
 
 
 def test_two_confirmations_and_draft_deletion_do_not_duplicate(

@@ -17,7 +17,11 @@ import { Pagination } from "@/components/pagination";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import { feedback } from "@/lib/feedback";
-import type { TourHost } from "@/lib/tour-allocation";
+import {
+  tourRoleLabel,
+  type TourAllocationRole,
+  type TourHost,
+} from "@/lib/tour-allocation";
 import { useChangeTourAllocation } from "@/lib/tour-allocation-api";
 import {
   ageFilterFor,
@@ -140,8 +144,12 @@ export function AllocationRoster({
   const selectionDisabled =
     !data.event_id || !data.targets.length || change.isPending;
   const targetById = new Map(data.targets.map((t) => [t.id, t]));
-  const save = async (target_id: string, notes: string) => {
-    const body = { target_id, notes };
+  const save = async (
+    target_id: string,
+    notes: string,
+    role: TourAllocationRole,
+  ) => {
+    const body = { target_id, notes, role };
     try {
       if (editing)
         await change.mutateAsync({
@@ -530,6 +538,9 @@ export function AllocationRoster({
                         <td>{sourceDisplayName(a)}</td>
                         <td>
                           {targetById.get(a.target_id)?.label ?? a.target_label}
+                          <div>
+                            <small>Role: {tourRoleLabel(a.role)}</small>
+                          </div>
                         </td>
                         <td>{a.notes}</td>
                         <td>

@@ -81,7 +81,12 @@ it("loads just the saved event summaries and refreshes them after a placement ch
   );
   await result.current.change.mutateAsync({
     action: "create",
-    body: { submission_id: "person", target_id: "area", notes: "" },
+    body: {
+      submission_id: "person",
+      target_id: "area",
+      notes: "",
+      role: "SEVADAR",
+    },
   });
   await waitFor(() =>
     expect(result.current.list.data?.[0].placement_count).toBe(1),
@@ -150,11 +155,21 @@ it("refreshes both the demand totals and the filtered report for every placement
   const operations = [
     {
       action: "create",
-      body: { target_id: "a", submission_id: "first", notes: "" },
+      body: {
+        target_id: "a",
+        submission_id: "first",
+        notes: "",
+        role: "SEVADAR",
+      },
     },
     {
       action: "bulk",
-      body: { target_id: "a", submission_ids: ["second", "third"], notes: "" },
+      body: {
+        target_id: "a",
+        submission_ids: ["second", "third"],
+        notes: "",
+        role: "SEVADAR",
+      },
     },
     {
       action: "update",
@@ -189,7 +204,7 @@ it("sends all placement operations to the selected host/event and preserves revi
   const { result } = renderHook(() => useChangeTourAllocation("sydney", "ev"), {
     wrapper: provider(),
   });
-  const fields = { target_id: "t", notes: "" };
+  const fields = { target_id: "t", notes: "", role: "HEAD_SEVADAR" } as const;
   await result.current.mutateAsync({
     action: "create",
     body: { ...fields, submission_id: "sa" },

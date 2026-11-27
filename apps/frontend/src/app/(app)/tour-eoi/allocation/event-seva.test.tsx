@@ -38,6 +38,7 @@ const preview: TourEventSevaPreview = {
       allocation_id: "a",
       display_name: "Guest One",
       area_label: "Parking",
+      role: "HEAD_SEVADAR",
       ready_dates: [dates[0]],
       already_assigned_dates: [],
       skipped_dates: [{ date: dates[1], reason: "Unavailable on this day." }],
@@ -46,6 +47,7 @@ const preview: TourEventSevaPreview = {
       allocation_id: "b",
       display_name: "Test Two",
       area_label: "Ushering",
+      role: "SECOND_INCHARGE",
       ready_dates: [],
       already_assigned_dates: [dates[1]],
       skipped_dates: [{ date: dates[0], reason: "Unknown availability." }],
@@ -88,6 +90,7 @@ it("previews the selected event days before saving and shows the guest's event-o
           seva_area_label: "Parking",
           service_date: dates[0],
           assignment_kind: "event_only",
+          role: "HEAD_SEVADAR",
         },
         {
           id: "record-2",
@@ -97,6 +100,7 @@ it("previews the selected event days before saving and shows the guest's event-o
           service_date: dates[1],
           assignment_kind: "profile",
           needs_review: true,
+          role: "RELIEF_SEVADAR",
         },
       ],
     },
@@ -121,11 +125,13 @@ it("previews the selected event days before saving and shows the guest's event-o
   });
   expect(
     table.getByRole("row", {
-      name: /Guest One Parking Ready: 24 Apr 2027 Skipped: 25 Apr 2027/,
+      name: /Guest One Parking Role: Head Incharge Ready: 24 Apr 2027 Skipped: 25 Apr 2027/,
     }),
   ).toBeVisible();
   expect(
-    table.getByRole("row", { name: /Test Two Ushering Already assigned:/ }),
+    table.getByRole("row", {
+      name: /Test Two Ushering Role: Second Incharge Already assigned:/,
+    }),
   ).toBeVisible();
   await user.selectOptions(modal.getByRole("combobox"), "ready");
   expect(table.queryByText("Test Two")).toBeNull();
@@ -149,7 +155,14 @@ it("previews the selected event days before saving and shows the guest's event-o
     ),
   ).toBeVisible();
   expect(guestRow.getByRole("cell", { name: "Tasmania" })).toBeVisible();
-  expect(guestRow.getByRole("cell", { name: "Parking" })).toBeVisible();
+  expect(
+    guestRow.getByRole("cell", { name: "Parking Role: Head Incharge" }),
+  ).toBeVisible();
+  expect(
+    within(saved.getByRole("row", { name: /Test Two/ })).getByText(
+      "Role: Relief Sevadar",
+    ),
+  ).toBeVisible();
   expect(guestRow.getByRole("cell", { name: "24 Apr 2027" })).toBeVisible();
   expect(http.get).toHaveBeenCalledExactlyOnceWith(endpoint, {
     params: { offset: 0, limit: 25 },
