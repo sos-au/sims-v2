@@ -36,7 +36,6 @@ from app.legacy_migration.types import (
     issue_id_for,
 )
 from app.models.file import File
-from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.sangat import Sangat
 from app.models.sevadar import (
@@ -50,7 +49,6 @@ from app.services.identifiers import format_simsv1_card_id
 
 _SEVADAR_TABLE = "sevamgmt_sevadar"
 _LANGUAGE_TABLE = "sevamgmt_sevadar_languages"
-_ALIAS_NAMESPACE = "simsv1"
 _PROFILE_PHOTO_ARCHIVE_RATIONALE = (
     "approved omission of unavailable or content-mismatched legacy sevadar "
     "profile photo; sevadar metadata retained without a file reference"
@@ -141,21 +139,6 @@ def _card_identifier(database_centre_state: str, source_id: Any) -> str:
     if identifier is None:
         raise MappingError("database centre state is required for sevadar card IDs")
     return identifier
-
-
-def _alias_active_key(
-    source_system: str,
-    namespace: str,
-    entity_type: str,
-    external_id: str,
-    site_scope: str,
-) -> str:
-    payload = json.dumps(
-        [source_system, namespace, entity_type, external_id, site_scope],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode()
-    return hashlib.sha256(payload).hexdigest()
 
 
 def _source_datetime(value: Any) -> datetime:
@@ -674,23 +657,6 @@ def _preflight(
                 sangat = session.get(Sangat, str(context.target_id("sangat_person", person_id)))
                 if sangat is None:
                     mark(source_id, "source person is not present in the target person map")
-                else:
-                    active_key = _alias_active_key(
-                        context.source_system,
-                        _ALIAS_NAMESPACE,
-                        "sevadar",
-                        str(source_id),
-                        sangat.centre_id,
-                    )
-                    if (
-                        session.exec(
-                            select(ExternalIdentifierAlias).where(
-                                ExternalIdentifierAlias.active_key == active_key
-                            )
-                        ).first()
-                        is not None
-                    ):
-                        mark(source_id, "legacy identifier alias already exists")
         except (MappingError, TypeError, ValueError) as error:
             mark(source_id, str(error))
 
@@ -1026,34 +992,6 @@ def migrate_sevadars(
                         raise
                     for contact in contacts:
                         session.add(contact)
-                    alias_external_id = str(source_id)
-                    alias = ExternalIdentifierAlias(
-                        id=str(context.target_id("external_identifier_alias", source_id)),
-                        source_system=context.source_system,
-                        namespace=_ALIAS_NAMESPACE,
-                        identifier_type=IdentifierType.LEGACY,
-                        entity_type="sevadar",
-                        external_id=alias_external_id,
-                        site_scope=sangat.centre_id,
-                        entity_uuid=target_id,
-                        valid_from=created_at,
-                        source_row=source_ref.source_row_hash,
-                        confidence="exact",
-                        provenance={
-                            "source_table": _SEVADAR_TABLE,
-                            "source_row_hash": source_ref.source_row_hash,
-                        },
-                        active_key=_alias_active_key(
-                            context.source_system,
-                            _ALIAS_NAMESPACE,
-                            "sevadar",
-                            alias_external_id,
-                            sangat.centre_id,
-                        ),
-                        created_by=values.get("created_by"),
-                        updated_by=values.get("updated_by"),
-                    )
-                    session.add(alias)
                     token = _token(values)
                     if token is not None:
                         session.add(

@@ -174,7 +174,7 @@ def test_combined_free_text_languages_create_two_links(tmp_path: Path) -> None:
     assert [row[0] for row in codes] == ["hindi", "spanish", "swahili"]
 
 
-def test_sevadars_import_card_qr_alias_language_and_contact_projections(
+def test_sevadars_import_card_qr_language_and_contact_projections(
     tmp_path: Path,
 ) -> None:
     fixture = build_legacy_database(tmp_path / "source")
@@ -209,9 +209,9 @@ def test_sevadars_import_card_qr_alias_language_and_contact_projections(
         assert tuple(contact) == ("Synthetic Contact", "0400000001")
         assert (
             connection.execute(
-                "SELECT COUNT(*) FROM external_identifier_alias WHERE identifier_type = 'LEGACY'"
+                "SELECT COUNT(*) FROM external_identifier_alias WHERE entity_type = 'sevadar'"
             ).fetchone()[0]
-            == 2
+            == 0
         )
 
     media_manifest = result.target_db.parent.parent / "media-references.json"

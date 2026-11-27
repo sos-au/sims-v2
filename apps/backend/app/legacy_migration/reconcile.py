@@ -172,7 +172,6 @@ _FIXED_STAGE_DATA = (
             "sevadar_language",
             "emergency_contact",
             "qr_credential",
-            "external_identifier_alias",
         ),
         ("ledger.jsonl",),
     ),
