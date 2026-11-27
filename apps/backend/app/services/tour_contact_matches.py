@@ -11,7 +11,7 @@ from sqlalchemy.orm import defer, load_only
 from sqlmodel import Session, col
 
 from app.core import file_lock
-from app.core.config import settings
+from app.core.config import Settings
 from app.core.tour_eoi_identity import identity_digest_v1, verified_reference_hash
 from app.models.centre import Centre
 from app.models.sangat import Sangat, SangatStatus
@@ -42,6 +42,7 @@ from app.services.tour_allocation_identity import (
     identity_signature,
     record_confirmation,
 )
+from app.services.tour_eoi_settings import effective_settings
 
 
 def _name(value: str | None) -> str:
@@ -79,9 +80,9 @@ def _masked_phone(value: str | None) -> str | None:
     return ("••••" + digits[-4:] if len(digits) > 4 else "••••") if value else None
 
 
-def _source(db: Session, destination: TourHost, value: str) -> str:
+def _source(db: Session, destination: TourHost, value: str, config: Settings) -> str:
     slug = "-".join(value.casefold().split())
-    code = dict(settings.tour_eoi_location_centres).get(slug)
+    code = dict(config.tour_eoi_location_centres).get(slug)
     if (
         not code
         or source_destination(slug) != destination
@@ -204,7 +205,9 @@ class Reservations:
         )
 
 
-def _reservations(db: Session, destination: TourHost, *, lock: bool) -> Reservations:
+def _reservations(
+    db: Session, destination: TourHost, config: Settings, *, lock: bool
+) -> Reservations:
     result = Reservations()
     sub = TourEoiSubmission
     existing = select(
@@ -220,7 +223,7 @@ def _reservations(db: Session, destination: TourHost, *, lock: bool) -> Reservat
         col(sub.identity_mode),
         col(sub.external_reference_id),
         col(sub.access_active),
-    ).where(current_source_filter(), destination_filter(col(sub.location_slug), destination))
+    ).where(current_source_filter(config), destination_filter(col(sub.location_slug), destination))
     for sub_id, sid, slug, mode, reference, active in db.execute(
         native.with_for_update(read=True) if lock else native
     ):
@@ -229,7 +232,7 @@ def _reservations(db: Session, destination: TourHost, *, lock: bool) -> Reservat
         if active and sid:
             result.people[sid].add(sub_id)
     # A historical placement still reserves its SIMS identity after a source is removed.
-    host = host_centre(db, destination)
+    host = host_centre(db, destination, config)
     if host:
         drafts = (
             select(
@@ -292,14 +295,15 @@ def _base_status(key: Evidence, directory: Directory) -> tuple[MatchStatus, str,
 def _review(
     db: Session, destination: TourHost, location: str, access: EffectiveAccess, *, lock: bool
 ) -> tuple[TourContactMatchPreview, dict[str, tuple[TourEoiSubmission, TourAllocationContact]]]:
-    location = _source(db, destination, location)
+    config = effective_settings(db)
+    location = _source(db, destination, location, config)
     sub = TourEoiSubmission
     query = (
         select(sub, TourAllocationContact)
         .options(defer(col(sub.answers)), defer(col(sub.unavailable_dates)))
         .join(TourAllocationContact, col(TourAllocationContact.submission_id) == col(sub.id))
         .where(
-            current_source_filter(),
+            current_source_filter(config),
             destination_filter(col(sub.location_slug), destination),
             col(sub.access_active).is_(True),
         )
@@ -323,10 +327,10 @@ def _review(
     reviewed: dict[str, tuple[TourEoiSubmission, TourAllocationContact]] = {}
     if not any(row.location_slug == location for row, _, _ in contacts):
         return output, reviewed
-    reservations = _reservations(db, destination, lock=lock)
+    reservations = _reservations(db, destination, config, lock=lock)
     # The reviewer cannot confer eligibility: ranking, verified references, guest names,
     # willingness and home-centre legacy-ID collisions follow the board's exact rules.
-    eligible = {p.submission_id for p in candidates(db, destination)}
+    eligible = {p.submission_id for p in candidates(db, destination, config=config)}
     linked = {
         sid for row, c, _ in contacts for sid in (row.sevadar_id, c.confirmed_sevadar_id) if sid
     }

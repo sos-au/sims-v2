@@ -451,6 +451,13 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Link or unlink a guest Tour EOI after explicit identity review",
         ),
         _action(
+            "tour_eoi.settings_update",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Update national Tour EOI feed configuration",
+        ),
+        _action(
             "tour.eoi_key_rotate",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
@@ -1560,6 +1567,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.tour_allocation:remove",
         status=CoverageStatus.COVERED,
         action_codes=("tour_allocation.remove",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_eoi_settings:save_settings",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_eoi.settings_update",),
     ),
     CoverageEntry(
         site="app.services.tour_eoi_sync:run_sync",

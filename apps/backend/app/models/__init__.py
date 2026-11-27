@@ -94,6 +94,7 @@ from app.models.tour_eoi import (  # noqa: F401
     TourEoiSubmission,
     TourEoiSyncRun,
 )
+from app.models.tour_eoi_settings import TourEoiFeedSettings  # noqa: F401
 from app.models.user import (  # noqa: F401
     AuthSession,
     IdentityAccount,

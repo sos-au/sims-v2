@@ -585,8 +585,10 @@ def test_two_writers_cannot_take_the_last_place(session, data, tmp_path):
         with Session(engine) as db:
             start.wait(timeout=10)
             try:
-                with tour_allocation.mutation(db, "melbourne", data.event) as event:
-                    tour_allocation.add(db, "melbourne", event, [person], data.b, "", data.actor)
+                with tour_allocation.mutation(db, "melbourne", data.event) as (event, config):
+                    tour_allocation.add(
+                        db, "melbourne", event, [person], data.b, "", data.actor, config
+                    )
                 return 204
             except HTTPException as error:
                 return error.status_code

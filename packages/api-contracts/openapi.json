@@ -20587,6 +20587,25 @@
         "title": "TourEoiLastTourSevaRead",
         "type": "object"
       },
+      "TourEoiLocationMapping": {
+        "additionalProperties": false,
+        "properties": {
+          "centre_code": {
+            "title": "Centre Code",
+            "type": "string"
+          },
+          "location": {
+            "title": "Location",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location",
+          "centre_code"
+        ],
+        "title": "TourEoiLocationMapping",
+        "type": "object"
+      },
       "TourEoiQuestionRead": {
         "description": "A form question; ``id`` is the tour-eoi question id that answers refer to.",
         "properties": {
@@ -20872,6 +20891,126 @@
           "removed"
         ],
         "title": "TourEoiRunRead",
+        "type": "object"
+      },
+      "TourEoiSettingsRead": {
+        "properties": {
+          "api_url": {
+            "title": "Api Url",
+            "type": "string"
+          },
+          "has_api_key": {
+            "title": "Has Api Key",
+            "type": "boolean"
+          },
+          "include_guests": {
+            "title": "Include Guests",
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "location_centres": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiLocationMapping"
+            },
+            "title": "Location Centres",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "deployment",
+              "database"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "sync_enabled": {
+            "title": "Sync Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "api_url",
+          "has_api_key",
+          "location_centres",
+          "include_guests",
+          "sync_enabled",
+          "interval_minutes",
+          "source"
+        ],
+        "title": "TourEoiSettingsRead",
+        "type": "object"
+      },
+      "TourEoiSettingsWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "api_key": {
+            "format": "password",
+            "title": "Api Key",
+            "type": "string",
+            "writeOnly": true
+          },
+          "api_url": {
+            "maxLength": 512,
+            "title": "Api Url",
+            "type": "string"
+          },
+          "clear_api_key": {
+            "default": false,
+            "title": "Clear Api Key",
+            "type": "boolean"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
+          "include_guests": {
+            "title": "Include Guests",
+            "type": "boolean"
+          },
+          "interval_minutes": {
+            "maximum": 1440.0,
+            "minimum": 15.0,
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "location_centres": {
+            "items": {
+              "$ref": "#/components/schemas/TourEoiLocationMapping"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Location Centres",
+            "type": "array"
+          },
+          "sync_enabled": {
+            "title": "Sync Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "api_url",
+          "location_centres",
+          "include_guests",
+          "sync_enabled",
+          "interval_minutes"
+        ],
+        "title": "TourEoiSettingsWrite",
         "type": "object"
       },
       "TourEoiSevaAreaOptionRead": {
@@ -38568,6 +38707,66 @@
           }
         },
         "summary": "Get Tour Eoi Coverage",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/settings": {
+      "get": {
+        "operationId": "get_settings_api_v1_tour_eoi_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiSettingsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Settings",
+        "tags": [
+          "tour-eoi"
+        ]
+      },
+      "put": {
+        "operationId": "put_settings_api_v1_tour_eoi_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourEoiSettingsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEoiSettingsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Settings",
         "tags": [
           "tour-eoi"
         ]

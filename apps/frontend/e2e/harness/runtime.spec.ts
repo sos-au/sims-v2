@@ -189,6 +189,20 @@ harness.describe("generic browser runtime harness", () => {
         .analyze();
       expect(securityAccessibility.violations).toEqual([]);
 
+      await page.goto("/settings");
+      await page.getByRole("link", { name: /Tour EOI feed/ }).click();
+      await expect(
+        page.getByRole("heading", { name: "Tour EOI feed" }),
+      ).toBeVisible();
+      await expect(page.getByLabel("Feed URL")).toBeVisible();
+      await expect(page.getByLabel(/API key/i).first()).toHaveAttribute(
+        "type",
+        "password",
+      );
+      await expect(
+        page.getByRole("button", { name: "Save feed settings" }),
+      ).toBeEnabled();
+
       await page.goto("/settings/check-in");
       await expect(
         page.getByRole("heading", { name: "Check-in Policy", exact: true }),

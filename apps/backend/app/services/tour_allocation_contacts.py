@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import defer
 from sqlmodel import Session, col, select
 
-from app.core.config import settings
+from app.core.config import Settings
 from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.sangat import Sangat
@@ -28,6 +28,7 @@ from app.services import audit_service
 from app.services.auth import EffectiveAccess
 from app.services.tour_allocation_candidates import current_source_filter, source_destination
 from app.services.tour_allocation_identity import identity_signature
+from app.services.tour_eoi_settings import effective_settings
 
 
 def _source(value: str) -> str:
@@ -56,8 +57,9 @@ def _invalid(row: TourContactRow, location: str) -> str | None:
 def import_contacts(
     db: Session, destination: TourHost, body: TourContactImport, actor_id: str
 ) -> TourContactImportResult:
+    config = effective_settings(db)
     location = _source(body.location)
-    code = dict(settings.tour_eoi_location_centres).get(location)
+    code = dict(config.tour_eoi_location_centres).get(location)
     if not code or source_destination(location) != destination:
         raise HTTPException(422, "Select a configured source location for this host tour.")
     centre = db.exec(
@@ -83,7 +85,7 @@ def import_contacts(
                 TourAllocationContact, col(TourAllocationContact.submission_id) == submodel.id
             )
             .where(
-                current_source_filter(),
+                current_source_filter(config),
                 submodel.centre_id == centre.id,
                 submodel.location_slug == location,
                 or_(
@@ -182,7 +184,10 @@ def import_contacts(
 
 
 def enrich_contacts(
-    db: Session, candidates: list[TourAllocationCandidate], access: EffectiveAccess | None = None
+    db: Session,
+    candidates: list[TourAllocationCandidate],
+    access: EffectiveAccess | None,
+    config: Settings,
 ) -> None:
     """Read in batches only for people already present in the planner's workspace."""
     for i in range(0, len(candidates), 500):
@@ -202,7 +207,7 @@ def enrich_contacts(
                 )
                 .where(
                     col(TourEoiSubmission.id).in_(ids),
-                    current_source_filter(),
+                    current_source_filter(config),
                     col(TourEoiSubmission.access_active).is_(True),
                 )
             ).all()

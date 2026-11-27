@@ -6,6 +6,7 @@
 import type { BadgeKind } from "@/components/primitives";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/utils";
 import type {
+  CurrentUser,
   TourEoiAreaCoverage,
   TourEoiExistingSeva,
   TourEoiLastTourSeva,
@@ -23,6 +24,13 @@ import type {
   TourEoiEoiFilter,
   TourEoiSort,
 } from "@/lib/tour-eoi-api";
+
+/** Configuring the national feed is separate from reading submissions or running a sync. */
+export function mayManageTourEoiFeed(
+  user?: Pick<CurrentUser, "roles" | "is_national"> | null,
+) {
+  return !!(user?.is_national && user.roles.includes("NATIONAL_ADMIN"));
+}
 
 export interface TourEoiOption {
   value: string;

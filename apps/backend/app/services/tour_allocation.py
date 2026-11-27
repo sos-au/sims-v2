@@ -16,7 +16,7 @@ from sqlalchemy import select as sa_select
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Session, col, select
 
-from app.core.config import settings
+from app.core.config import Settings
 from app.core.time import centre_today, utc_now
 from app.core.tour_eoi_identity import identity_digest_v1, verified_reference_hash
 from app.models.centre import Centre
@@ -46,12 +46,18 @@ from app.services.tour_allocation_candidates import (
     source_destination,
 )
 from app.services.tour_allocation_identity import draft_guard, effective_person
+from app.services.tour_eoi_settings import effective_settings
 
 
 def _events(
-    db: Session, destination: Destination, *, event_id: str | None = None, lock: bool = False
+    db: Session,
+    destination: Destination,
+    config: Settings,
+    *,
+    event_id: str | None = None,
+    lock: bool = False,
 ) -> Sequence[Event]:
-    host = host_centre(db, destination)
+    host = host_centre(db, destination, config)
     if host is None:
         return []
     query = (
@@ -373,9 +379,12 @@ def pin_submission(db: Session, submission: TourEoiSubmission, sevadar_id: str |
             db.add(p)
 
 
-def setup(db: Session, destination: Destination) -> TourAllocationSetup:
+def setup(
+    db: Session, destination: Destination, config: Settings | None = None
+) -> TourAllocationSetup:
     """Discover host events without querying the applicant pool or loading any drafts."""
-    events = _events(db, destination)
+    config = config or effective_settings(db)
+    events = _events(db, destination, config)
     today = centre_today(db, events[0].centre_id) if events else None
     archived = {e.id for e in events if today and _archived(e, today)}
     if archived:
@@ -390,9 +399,9 @@ def setup(db: Session, destination: Destination) -> TourAllocationSetup:
     live = [e for e in events if e.id not in archived]
     return TourAllocationSetup(
         configured_sources=[
-            s for s, _ in settings.tour_eoi_location_centres if source_destination(s) == destination
+            s for s, _ in config.tour_eoi_location_centres if source_destination(s) == destination
         ],
-        guest_feed_enabled=settings.TOUR_EOI_INCLUDE_GUESTS,
+        guest_feed_enabled=config.TOUR_EOI_INCLUDE_GUESTS,
         events=[
             TourAllocationEvent(id=e.id, name=e.name, archived=e.id in archived) for e in events
         ],
@@ -402,10 +411,11 @@ def setup(db: Session, destination: Destination) -> TourAllocationSetup:
 
 def started(db: Session) -> list[TourAllocationStarted]:
     """Active tour plans with recorded work, ordered by the last surviving edit."""
+    config = effective_settings(db)
     hosts: tuple[Destination, ...] = ("melbourne", "sydney", "perth")
     live: list[tuple[Destination, Event]] = []
     for host in hosts:
-        events = _events(db, host)
+        events = _events(db, host, config)
         if events:
             today = centre_today(db, events[0].centre_id)
             live.extend((host, event) for event in events if not _archived(event, today))
@@ -462,7 +472,8 @@ def workspace(
     *,
     access: EffectiveAccess | None = None,
 ) -> TourAllocationWorkspace:
-    metadata = setup(db, destination)
+    config = effective_settings(db)
+    metadata = setup(db, destination, config)
     selected = event_id if event_id is not None else metadata.event_id
     if selected is not None and selected not in {e.id for e in metadata.events}:
         raise HTTPException(404, "Active Master Tour event not found for this destination.")
@@ -478,9 +489,10 @@ def workspace(
         return result
     archived = {e.id for e in metadata.events if e.archived}
     people = [
-        TourAllocationCandidate.model_validate(person) for person in candidates(db, destination)
+        TourAllocationCandidate.model_validate(person)
+        for person in candidates(db, destination, config=config)
     ]
-    tour_allocation_contacts.enrich_contacts(db, people, access)
+    tour_allocation_contacts.enrich_contacts(db, people, access, config)
     people.sort(key=lambda p: (p.display_name.casefold(), p.submission_id))
     if event_id not in archived:
         result.candidates = people
@@ -588,7 +600,9 @@ def workspace(
 
 
 @contextmanager
-def mutation(db: Session, destination: Destination, event_id: str) -> Iterator[Event]:
+def mutation(
+    db: Session, destination: Destination, event_id: str
+) -> Iterator[tuple[Event, Settings]]:
     """Serialize planners on an event, including SQLite which ignores FOR UPDATE."""
     try:
         if db.get_bind().dialect.name == "sqlite":
@@ -598,10 +612,11 @@ def mutation(db: Session, destination: Destination, event_id: str) -> Iterator[E
                 .where(TourAllocation.id == "")
                 .values(version=TourAllocation.version)
             )
-        event = _event(_events(db, destination, event_id=event_id, lock=True), event_id)
+        config = effective_settings(db)
+        event = _event(_events(db, destination, config, event_id=event_id, lock=True), event_id)
         if _archived(event, centre_today(db, event.centre_id)):
             raise HTTPException(409, "This Master Tour event is archived; its plan is read-only.")
-        yield event
+        yield event, config
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -657,6 +672,7 @@ def add(
     target_id: str,
     notes: str,
     actor_id: str,
+    config: Settings,
 ) -> None:
     if len(set(ids)) != len(ids):
         raise HTTPException(422, "Select each EOI only once.")
@@ -665,7 +681,9 @@ def add(
     contacts = _locked_contacts(db, ids)
     pool = {
         p.submission_id: p
-        for p in candidates(db, destination, submission_id=ids[0] if len(ids) == 1 else None)
+        for p in candidates(
+            db, destination, submission_id=ids[0] if len(ids) == 1 else None, config=config
+        )
     }
     drafts = _event_drafts(db, event.id)
     seen_people = set()
@@ -750,11 +768,12 @@ def revise(
     target_id: str,
     notes: str,
     actor_id: str,
+    config: Settings,
 ) -> None:
     plan = _assignment(db, event, plan_id, version)
     source = _source_rows(db, [plan.submission_id]).get(plan.submission_id)
     contact = _locked_contacts(db, [plan.submission_id]).get(plan.submission_id)
-    people = candidates(db, destination, submission_id=plan.submission_id)
+    people = candidates(db, destination, submission_id=plan.submission_id, config=config)
     if (
         not _same_applicant(plan, source, contact)
         or not people

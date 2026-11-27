@@ -146,8 +146,7 @@ services:
       ALLOWED_ORIGINS: https://${SIMS_CANONICAL_HOST:?Set SIMS_CANONICAL_HOST}
       TRUSTED_PROXY_IPS: ${SIMS_CADDY_IP:-172.30.0.2}
       SESSION_COOKIE_DOMAIN: ""
-      # Tour EOI pull sync (Decision 038). Optional: empty URL or key leaves
-      # the integration unconfigured and the backend makes no outbound call.
+      # Compatibility defaults for installations not yet managed from SIMS Settings.
       TOUR_EOI_API_URL: ${SIMS_TOUR_EOI_API_URL:-}
       TOUR_EOI_API_KEY: ${SIMS_TOUR_EOI_API_KEY:-}
       TOUR_EOI_SYNC_ENABLED: ${SIMS_TOUR_EOI_SYNC_ENABLED:-false}

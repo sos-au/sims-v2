@@ -77,6 +77,7 @@ import {
   lastTourSevaView,
   legacyIdLabel,
   matchMeta,
+  mayManageTourEoiFeed,
   runSummary,
   runTriggerLabel,
   segmentCount,
@@ -934,6 +935,11 @@ export default function TourEoiPage() {
           )}
         </div>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          {mayManageTourEoiFeed(user) && (
+            <Link className="btn btn-ghost" href="/settings/tour-eoi">
+              Feed settings
+            </Link>
+          )}
           {mayAllocateTour(user) && (
             <Link className="btn btn-ghost" href="/tour-eoi/allocation">
               Allocate tour seva

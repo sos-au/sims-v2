@@ -33,7 +33,7 @@ from urllib.parse import urlencode
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from app.core.config import HTTP_TIMEOUT_SECONDS, settings
+from app.core.config import HTTP_TIMEOUT_SECONDS, Settings, settings
 
 SUBMISSIONS_PATH = "/api/integrations/v1/submissions"
 ALLOCATION_SUBMISSIONS_PATH = "/api/integrations/v1/allocation/submissions"
@@ -44,7 +44,14 @@ NOT_CONFIGURED_ERROR = "tour-eoi integration is not configured"
 # Contract cap is 10,000 rows (~5 MB); anything far beyond that is not a snapshot.
 MAX_BODY_BYTES = 20 * 1024 * 1024
 _READ_CHUNK_BYTES = 64 * 1024
-_MAX_DETAIL_CHARS = 120
+# Only documented, public diagnostics may cross the trust boundary. Arbitrary
+# remote error text can contain credentials (including transformed or old keys).
+_SAFE_DETAILS = {
+    "Invalid API key",
+    "Bearer token required",
+    "Integration access is not configured",
+    "Not found",
+}
 
 # fetch(url, headers, timeout) -> (HTTP status, body chunks). Raises on transport
 # failure; a non-2xx response is a status, not an exception.
@@ -179,17 +186,17 @@ def urllib_fetch(
 # ---------------------------------------------------------------------------
 
 
-def _secrets() -> list[str]:
-    raw = settings.TOUR_EOI_API_KEY or ""
+def _secrets(config: Settings) -> list[str]:
+    raw = config.TOUR_EOI_API_KEY or ""
     # Longest first; skip trivially short (misconfigured) values that would
     # otherwise mangle every message they happen to occur in.
-    candidates = {raw, raw.strip(), settings.tour_eoi_api_key}
+    candidates = {raw, raw.strip(), config.tour_eoi_api_key}
     return sorted((s for s in candidates if len(s) >= 8), key=len, reverse=True)
 
 
-def scrub(message: str) -> str:
+def scrub(message: str, config: Settings = settings) -> str:
     """Remove the configured API key (raw or stripped) from *message*."""
-    for secret in _secrets():
+    for secret in _secrets(config):
         message = message.replace(secret, "[redacted]")
     return message
 
@@ -200,12 +207,7 @@ def _status_message(code: int, body: bytes) -> str:
         detail = json.loads(body).get("detail")
     except Exception:
         detail = None
-    if (
-        isinstance(detail, str)
-        and detail
-        and len(detail) <= _MAX_DETAIL_CHARS
-        and detail.isprintable()
-    ):
+    if isinstance(detail, str) and detail in _SAFE_DETAILS:
         message += f": {detail}"
     return message
 
@@ -237,13 +239,14 @@ def _get(
     url: str,
     key: str,
     location: str,
+    include_guests: bool,
     fetch: Fetch,
     deadline: float | None,
 ) -> tuple[int, bytes]:
     headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
     query = urlencode({"location": location})
     try:
-        path = ALLOCATION_SUBMISSIONS_PATH if settings.TOUR_EOI_INCLUDE_GUESTS else SUBMISSIONS_PATH
+        path = ALLOCATION_SUBMISSIONS_PATH if include_guests else SUBMISSIONS_PATH
         status_code, chunks = fetch(f"{url}{path}?{query}", headers, HTTP_TIMEOUT_SECONDS)
         return status_code, _read_body(chunks, deadline)
     except TourEoiError:
@@ -253,7 +256,7 @@ def _get(
         raise TourEoiError(f"tour-eoi unreachable ({type(exc).__name__})") from None
 
 
-def _parse(body: bytes, location: str) -> Snapshot:
+def _parse(body: bytes, location: str, include_guests: bool) -> Snapshot:
     try:
         payload = _SubmissionsResponse.model_validate_json(body)
     except ValidationError:
@@ -267,7 +270,7 @@ def _parse(body: bytes, location: str) -> Snapshot:
         if (item.identity_mode == "guest") != bool(item.guest_name and item.guest_name.strip()):
             raise TourEoiError(FORMAT_ERROR)
         if item.identity_mode == "guest" and (
-            not settings.TOUR_EOI_INCLUDE_GUESTS or item.external_reference_id or item.answers
+            not include_guests or item.external_reference_id or item.answers
         ):
             raise TourEoiError(FORMAT_ERROR)
         current = latest.get(item.id)
@@ -279,16 +282,18 @@ def _parse(body: bytes, location: str) -> Snapshot:
 def fetch_submissions(
     *,
     location: str | None = None,
+    config: Settings = settings,
     fetch: Fetch | None = None,
     deadline: float | None = None,
 ) -> list[RemoteSubmission]:
     """The submissions of :func:`fetch_snapshot`."""
-    return fetch_snapshot(location=location, fetch=fetch, deadline=deadline).items
+    return fetch_snapshot(location=location, config=config, fetch=fetch, deadline=deadline).items
 
 
 def fetch_snapshot(
     *,
     location: str | None = None,
+    config: Settings = settings,
     fetch: Fetch | None = None,
     deadline: float | None = None,
 ) -> Snapshot:
@@ -299,21 +304,28 @@ def fetch_snapshot(
     out". Raises :class:`TourEoiError` on any failure; never returns a partial
     list.
     """
-    url = settings.tour_eoi_api_url
-    key = settings.tour_eoi_api_key
-    requested_location = location or settings.tour_eoi_location
+    url = config.tour_eoi_api_url
+    key = config.tour_eoi_api_key
+    requested_location = location or config.tour_eoi_location
     try:
-        configured_locations = {slug for slug, _code in settings.tour_eoi_location_centres}
+        configured_locations = {slug for slug, _code in config.tour_eoi_location_centres}
         if (
-            not settings.tour_eoi_configured
+            not config.tour_eoi_configured
             or not requested_location
             or requested_location not in configured_locations
         ):
             raise TourEoiError(NOT_CONFIGURED_ERROR)
         _check_deadline(deadline)
-        status_code, body = _get(url, key, requested_location, fetch or urllib_fetch, deadline)
+        status_code, body = _get(
+            url,
+            key,
+            requested_location,
+            config.TOUR_EOI_INCLUDE_GUESTS,
+            fetch or urllib_fetch,
+            deadline,
+        )
         if status_code != 200:
             raise TourEoiError(_status_message(status_code, body))
-        return _parse(body, requested_location)
+        return _parse(body, requested_location, config.TOUR_EOI_INCLUDE_GUESTS)
     except TourEoiError as exc:
-        raise TourEoiError(scrub(exc.message)) from None
+        raise TourEoiError(scrub(exc.message, config)) from None

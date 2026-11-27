@@ -3909,6 +3909,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_v1_tour_eoi_settings_get"];
+        /** Put Settings */
+        put: operations["put_settings_api_v1_tour_eoi_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/sevadars": {
         parameters: {
             query?: never;
@@ -10503,6 +10521,13 @@ export interface components {
             /** Year */
             year?: number | null;
         };
+        /** TourEoiLocationMapping */
+        TourEoiLocationMapping: {
+            /** Centre Code */
+            centre_code: string;
+            /** Location */
+            location: string;
+        };
         /**
          * TourEoiQuestionRead
          * @description A form question; ``id`` is the tour-eoi question id that answers refer to.
@@ -10585,6 +10610,53 @@ export interface components {
             updated: number;
             /** Warning */
             warning?: string | null;
+        };
+        /** TourEoiSettingsRead */
+        TourEoiSettingsRead: {
+            /** Api Url */
+            api_url: string;
+            /** Has Api Key */
+            has_api_key: boolean;
+            /** Include Guests */
+            include_guests: boolean;
+            /** Interval Minutes */
+            interval_minutes: number;
+            /** Location Centres */
+            location_centres: components["schemas"]["TourEoiLocationMapping"][];
+            /** Revision */
+            revision: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "deployment" | "database";
+            /** Sync Enabled */
+            sync_enabled: boolean;
+        };
+        /** TourEoiSettingsWrite */
+        TourEoiSettingsWrite: {
+            /**
+             * Api Key
+             * Format: password
+             */
+            api_key?: string;
+            /** Api Url */
+            api_url: string;
+            /**
+             * Clear Api Key
+             * @default false
+             */
+            clear_api_key: boolean;
+            /** Expected Revision */
+            expected_revision?: number | null;
+            /** Include Guests */
+            include_guests: boolean;
+            /** Interval Minutes */
+            interval_minutes: number;
+            /** Location Centres */
+            location_centres: components["schemas"]["TourEoiLocationMapping"][];
+            /** Sync Enabled */
+            sync_enabled: boolean;
         };
         /**
          * TourEoiSevaAreaOptionRead
@@ -19806,6 +19878,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TourEoiCoverageResponse"];
+                };
+            };
+        };
+    };
+    get_settings_api_v1_tour_eoi_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiSettingsRead"];
+                };
+            };
+        };
+    };
+    put_settings_api_v1_tour_eoi_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourEoiSettingsWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEoiSettingsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
