@@ -215,6 +215,7 @@ ACTION_LABELS: dict[str, str] = {
     "tour_eoi.guest_review": "Guest EOI profile link reviewed",
     "tour_allocation.contacts_import": "Tour applicant contacts imported",
     "tour_allocation.contact_confirm": "Tour applicant linked to SIMS profile",
+    "tour_allocation.apply": "Tour assignments applied to event",
     "tour_allocation.create": "Tour placement added",
     "tour_allocation.update": "Tour placement changed",
     "tour_allocation.remove": "Tour placement removed",

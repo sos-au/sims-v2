@@ -3,14 +3,13 @@
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import MetaData, Table, insert
+from sqlalchemy import MetaData, Table, insert, select
 from sqlmodel import Session, create_engine
 
 from app.core.time import utc_now
 from app.models.base import new_uuid
 from app.models.seva_area import Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
-from app.models.tour_allocation import TourAllocation
 from app.models.tour_eoi import TourEoiSubmission
 from app.tests.tour_eoi_support import make_centre, make_sevadar
 
@@ -77,9 +76,10 @@ def test_migrate_existing_placement_then_save_eoi_without_person(tmp_path, monke
         # Exercise this specific transition, not a later migration's downgrade guard.
         command.upgrade(config, "0152_tour_eoi_applicant_plans")
         applicant_table = Table("tour_eoi_allocation", MetaData(), autoload_with=engine)
+        plan_query = select(applicant_table).where(applicant_table.c.id == plan_id)
         with Session(engine) as db:
-            plan = db.get(TourAllocation, plan_id)
-            assert plan and (plan.sevadar_id, plan.submission_id, plan.version, plan.notes) == (
+            plan = db.execute(plan_query).one()
+            assert (plan.sevadar_id, plan.submission_id, plan.version, plan.notes) == (
                 person_id,
                 sub_id,
                 3,
@@ -100,11 +100,14 @@ def test_migrate_existing_placement_then_save_eoi_without_person(tmp_path, monke
                 )
             )
             db.commit()
-            assert db.get(TourAllocation, guest_id).sevadar_id is None
+            guest_query = select(applicant_table.c.sevadar_id).where(
+                applicant_table.c.id == guest_id
+            )
+            assert db.execute(guest_query).scalar_one() is None
         # Rolling the schema back cannot silently drop or manufacture a person.
         with pytest.raises(RuntimeError, match="without a SIMS person"):
             command.downgrade(config, "0151_tour_eoi_sources")
         with Session(engine) as db:
-            assert db.get(TourAllocation, plan_id)
+            assert db.execute(plan_query).one().id == plan_id
     finally:
         engine.dispose()

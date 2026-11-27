@@ -3900,6 +3900,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/event-seva": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Tour Event Seva */
+        get: operations["list_tour_event_seva_api_v1_tour_eoi_allocation__destination___event_id__event_seva_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/event-seva/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Tour Event Seva */
+        post: operations["confirm_tour_event_seva_api_v1_tour_eoi_allocation__destination___event_id__event_seva_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/event-seva/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Tour Event Seva */
+        post: operations["preview_tour_event_seva_api_v1_tour_eoi_allocation__destination___event_id__event_seva_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/coverage": {
         parameters: {
             query?: never;
@@ -10043,6 +10094,8 @@ export interface components {
              * @default
              */
             notes: string;
+            /** @default SEVADAR */
+            role: components["schemas"]["TourAllocationRole"];
             /** Submission Ids */
             submission_ids: string[];
             /** Target Id */
@@ -10099,6 +10152,8 @@ export interface components {
              * @default
              */
             notes: string;
+            /** @default SEVADAR */
+            role: components["schemas"]["TourAllocationRole"];
             /** Submission Id */
             submission_id: string;
             /** Target Id */
@@ -10108,10 +10163,14 @@ export interface components {
         TourAllocationEvent: {
             /** Archived */
             archived: boolean;
+            /** End Date */
+            end_date?: string | null;
             /** Id */
             id: string;
             /** Name */
             name: string;
+            /** Start Date */
+            start_date?: string | null;
         };
         /** TourAllocationRead */
         TourAllocationRead: {
@@ -10130,6 +10189,7 @@ export interface components {
             notes: string;
             /** Photo Url */
             photo_url?: string | null;
+            role: components["schemas"]["TourAllocationRole"];
             /** Sevadar Id */
             sevadar_id: string | null;
             /** Source Centre Name */
@@ -10145,6 +10205,11 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * TourAllocationRole
+         * @enum {string}
+         */
+        TourAllocationRole: "SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE";
         /**
          * TourAllocationSetup
          * @description Public-to-planners event metadata, without any applicant data.
@@ -10193,6 +10258,7 @@ export interface components {
              * @default
              */
             notes: string;
+            role?: components["schemas"]["TourAllocationRole"] | null;
             /** Target Id */
             target_id: string;
             /** Version */
@@ -10202,6 +10268,11 @@ export interface components {
         TourAllocationWorkspace: {
             /** Assignments */
             assignments: components["schemas"]["TourAllocationRead"][];
+            /**
+             * Can Publish Event Seva
+             * @default false
+             */
+            can_publish_event_seva: boolean;
             /** Candidates */
             candidates: components["schemas"]["TourAllocationCandidate"][];
             /** Configured Sources */
@@ -10828,6 +10899,102 @@ export interface components {
             detail: string | {
                 [key: string]: string;
             };
+        };
+        /** TourEventSevaConfirm */
+        TourEventSevaConfirm: {
+            /** Dates */
+            dates: string[];
+            /** Preview Token */
+            preview_token: string;
+        };
+        /** TourEventSevaDates */
+        TourEventSevaDates: {
+            /** Dates */
+            dates: string[];
+        };
+        /** TourEventSevaPreview */
+        TourEventSevaPreview: {
+            /** Already Assigned Count */
+            already_assigned_count: number;
+            /** Dates */
+            dates: string[];
+            /** Preview Token */
+            preview_token: string;
+            /** Ready Count */
+            ready_count: number;
+            /** Rows */
+            rows: components["schemas"]["TourEventSevaPreviewRow"][];
+            /** Skipped Count */
+            skipped_count: number;
+        };
+        /** TourEventSevaPreviewRow */
+        TourEventSevaPreviewRow: {
+            /** Allocation Id */
+            allocation_id: string;
+            /** Already Assigned Dates */
+            already_assigned_dates: string[];
+            /** Area Label */
+            area_label: string;
+            /** Display Name */
+            display_name: string;
+            /** Ready Dates */
+            ready_dates: string[];
+            role: components["schemas"]["TourAllocationRole"];
+            /** Skipped Dates */
+            skipped_dates: components["schemas"]["TourEventSevaSkippedDate"][];
+        };
+        /** TourEventSevaResult */
+        TourEventSevaResult: {
+            /** Already Assigned Count */
+            already_assigned_count: number;
+            /** Created Count */
+            created_count: number;
+            /** Skipped Count */
+            skipped_count: number;
+        };
+        /** TourEventSevaRoster */
+        TourEventSevaRoster: {
+            /** Items */
+            items: components["schemas"]["TourEventSevaRosterItem"][];
+            /** Total */
+            total: number;
+        };
+        /** TourEventSevaRosterItem */
+        TourEventSevaRosterItem: {
+            /**
+             * Assignment Kind
+             * @enum {string}
+             */
+            assignment_kind: "profile" | "event_only";
+            /** Display Name */
+            display_name: string;
+            /** Id */
+            id: string;
+            /**
+             * Needs Review
+             * @default false
+             */
+            needs_review: boolean;
+            role: components["schemas"]["SevaRole"];
+            /**
+             * Service Date
+             * Format: date
+             */
+            service_date: string;
+            /** Seva Area Label */
+            seva_area_label: string;
+            /** Source Location Slug */
+            source_location_slug: string | null;
+        };
+        /** TourEventSevaSkippedDate */
+        TourEventSevaSkippedDate: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * TourSignatureAlgorithm
@@ -19889,6 +20056,113 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tour_event_seva_api_v1_tour_eoi_allocation__destination___event_id__event_seva_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEventSevaRoster"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_tour_event_seva_api_v1_tour_eoi_allocation__destination___event_id__event_seva_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourEventSevaConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEventSevaResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_tour_event_seva_api_v1_tour_eoi_allocation__destination___event_id__event_seva_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourEventSevaDates"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourEventSevaPreview"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -1,4 +1,15 @@
-import type { CurrentUser } from "@/lib/api-types";
+import type { CurrentUser, TourAllocationCreate } from "@/lib/api-types";
+
+export type TourAllocationRole = NonNullable<TourAllocationCreate["role"]>;
+export const tourRoleLabels = {
+  SEVADAR: "Sevadar",
+  HEAD_SEVADAR: "Head Incharge",
+  SECOND_INCHARGE: "Second Incharge",
+} as const satisfies Record<TourAllocationRole, string>;
+
+export function tourRoleLabel(role: TourAllocationRole | null | undefined) {
+  return tourRoleLabels[role ?? "SEVADAR"];
+}
 
 export const tourHosts = {
   melbourne: {

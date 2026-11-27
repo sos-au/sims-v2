@@ -41,6 +41,7 @@ function setup(
   host: TourHost = "melbourne",
 ) {
   const data: TourAllocationWorkspace = {
+    can_publish_event_seva: false,
     event_id: "event",
     events: [{ id: "event", name: "Master Tour", archived: false }],
     configured_sources: ["melbourne", "adelaide"],
@@ -77,6 +78,7 @@ function setup(
         source_centre_name: "Melbourne",
         target_id: "t-1",
         target_label: "Hall",
+        role: "SEVADAR",
 
         notes: "",
         version: 1,
@@ -85,7 +87,14 @@ function setup(
     ],
   };
   prepare?.(data);
-  render(<AllocationRoster data={data} host={host} canPlanDemand={false} />);
+  render(
+    <AllocationRoster
+      data={data}
+      host={host}
+      canPlanDemand={false}
+      accessKey="test"
+    />,
+  );
 }
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
@@ -563,7 +572,7 @@ it("focuses a named editor and allows a third distinct area, without duplicating
       action: "create",
       body: {
         target_id: "t-2",
-
+        role: "SEVADAR",
         notes: "",
         submission_id: "e-1",
       },
@@ -728,11 +737,20 @@ it("opens one searchable picker for many areas and commits the intended path onl
   expect(search).toHaveValue("South / Welcome desk");
   expect(save).toBeEnabled();
   expect(mutate).not.toHaveBeenCalled();
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "Seva role" }),
+    "SECOND_INCHARGE",
+  );
   await user.click(save);
   await waitFor(() =>
     expect(mutate).toHaveBeenCalledWith({
       action: "create",
-      body: { submission_id: "e-2", target_id: "33", notes: "" },
+      body: {
+        submission_id: "e-2",
+        target_id: "33",
+        notes: "",
+        role: "SECOND_INCHARGE",
+      },
     }),
   );
   expect(mutate).toHaveBeenCalledTimes(1);

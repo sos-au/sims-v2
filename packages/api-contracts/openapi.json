@@ -19127,6 +19127,10 @@
             "title": "Notes",
             "type": "string"
           },
+          "role": {
+            "$ref": "#/components/schemas/TourAllocationRole",
+            "default": "SEVADAR"
+          },
           "submission_ids": {
             "items": {
               "maxLength": 36,
@@ -19337,6 +19341,10 @@
             "title": "Notes",
             "type": "string"
           },
+          "role": {
+            "$ref": "#/components/schemas/TourAllocationRole",
+            "default": "SEVADAR"
+          },
           "submission_id": {
             "maxLength": 36,
             "minLength": 1,
@@ -19363,6 +19371,18 @@
             "title": "Archived",
             "type": "boolean"
           },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -19370,6 +19390,18 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
           }
         },
         "required": [
@@ -19437,6 +19469,9 @@
             ],
             "title": "Photo Url"
           },
+          "role": {
+            "$ref": "#/components/schemas/TourAllocationRole"
+          },
           "sevadar_id": {
             "anyOf": [
               {
@@ -19488,12 +19523,22 @@
           "source_centre_name",
           "target_id",
           "target_label",
+          "role",
           "notes",
           "version",
           "eligible"
         ],
         "title": "TourAllocationRead",
         "type": "object"
+      },
+      "TourAllocationRole": {
+        "enum": [
+          "SEVADAR",
+          "HEAD_SEVADAR",
+          "SECOND_INCHARGE"
+        ],
+        "title": "TourAllocationRole",
+        "type": "string"
       },
       "TourAllocationSetup": {
         "description": "Public-to-planners event metadata, without any applicant data.",
@@ -19612,6 +19657,16 @@
             "title": "Notes",
             "type": "string"
           },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourAllocationRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "target_id": {
             "maxLength": 36,
             "minLength": 1,
@@ -19639,6 +19694,11 @@
             },
             "title": "Assignments",
             "type": "array"
+          },
+          "can_publish_event_seva": {
+            "default": false,
+            "title": "Can Publish Event Seva",
+            "type": "boolean"
           },
           "candidates": {
             "items": {
@@ -21489,6 +21549,272 @@
           "detail"
         ],
         "title": "TourError",
+        "type": "object"
+      },
+      "TourEventSevaConfirm": {
+        "additionalProperties": false,
+        "properties": {
+          "dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 31,
+            "minItems": 1,
+            "title": "Dates",
+            "type": "array"
+          },
+          "preview_token": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Preview Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dates",
+          "preview_token"
+        ],
+        "title": "TourEventSevaConfirm",
+        "type": "object"
+      },
+      "TourEventSevaDates": {
+        "additionalProperties": false,
+        "properties": {
+          "dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 31,
+            "minItems": 1,
+            "title": "Dates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "dates"
+        ],
+        "title": "TourEventSevaDates",
+        "type": "object"
+      },
+      "TourEventSevaPreview": {
+        "properties": {
+          "already_assigned_count": {
+            "title": "Already Assigned Count",
+            "type": "integer"
+          },
+          "dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Dates",
+            "type": "array"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "ready_count": {
+            "title": "Ready Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TourEventSevaPreviewRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "preview_token",
+          "dates",
+          "rows",
+          "ready_count",
+          "already_assigned_count",
+          "skipped_count"
+        ],
+        "title": "TourEventSevaPreview",
+        "type": "object"
+      },
+      "TourEventSevaPreviewRow": {
+        "properties": {
+          "allocation_id": {
+            "title": "Allocation Id",
+            "type": "string"
+          },
+          "already_assigned_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Already Assigned Dates",
+            "type": "array"
+          },
+          "area_label": {
+            "title": "Area Label",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "ready_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Ready Dates",
+            "type": "array"
+          },
+          "role": {
+            "$ref": "#/components/schemas/TourAllocationRole"
+          },
+          "skipped_dates": {
+            "items": {
+              "$ref": "#/components/schemas/TourEventSevaSkippedDate"
+            },
+            "title": "Skipped Dates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "allocation_id",
+          "display_name",
+          "area_label",
+          "role",
+          "ready_dates",
+          "already_assigned_dates",
+          "skipped_dates"
+        ],
+        "title": "TourEventSevaPreviewRow",
+        "type": "object"
+      },
+      "TourEventSevaResult": {
+        "properties": {
+          "already_assigned_count": {
+            "title": "Already Assigned Count",
+            "type": "integer"
+          },
+          "created_count": {
+            "title": "Created Count",
+            "type": "integer"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "created_count",
+          "already_assigned_count",
+          "skipped_count"
+        ],
+        "title": "TourEventSevaResult",
+        "type": "object"
+      },
+      "TourEventSevaRoster": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TourEventSevaRosterItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "TourEventSevaRoster",
+        "type": "object"
+      },
+      "TourEventSevaRosterItem": {
+        "properties": {
+          "assignment_kind": {
+            "enum": [
+              "profile",
+              "event_only"
+            ],
+            "title": "Assignment Kind",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "needs_review": {
+            "default": false,
+            "title": "Needs Review",
+            "type": "boolean"
+          },
+          "role": {
+            "$ref": "#/components/schemas/SevaRole"
+          },
+          "service_date": {
+            "format": "date",
+            "title": "Service Date",
+            "type": "string"
+          },
+          "seva_area_label": {
+            "title": "Seva Area Label",
+            "type": "string"
+          },
+          "source_location_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Location Slug"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "source_location_slug",
+          "seva_area_label",
+          "role",
+          "service_date",
+          "assignment_kind"
+        ],
+        "title": "TourEventSevaRosterItem",
+        "type": "object"
+      },
+      "TourEventSevaSkippedDate": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "reason"
+        ],
+        "title": "TourEventSevaSkippedDate",
         "type": "object"
       },
       "TourSignatureAlgorithm": {
@@ -38723,6 +39049,217 @@
           }
         },
         "summary": "Update Tour Allocation",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/event-seva": {
+      "get": {
+        "operationId": "list_tour_event_seva_api_v1_tour_eoi_allocation__destination___event_id__event_seva_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEventSevaRoster"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Tour Event Seva",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/event-seva/confirm": {
+      "post": {
+        "operationId": "confirm_tour_event_seva_api_v1_tour_eoi_allocation__destination___event_id__event_seva_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourEventSevaConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEventSevaResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Tour Event Seva",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/event-seva/preview": {
+      "post": {
+        "operationId": "preview_tour_event_seva_api_v1_tour_eoi_allocation__destination___event_id__event_seva_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourEventSevaDates"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourEventSevaPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Tour Event Seva",
         "tags": [
           "tour-eoi"
         ]

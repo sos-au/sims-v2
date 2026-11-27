@@ -30,10 +30,12 @@ from app.models.tour_allocation import (
     TourAllocationContact,
     TourAllocationEvent,
     TourAllocationRead,
+    TourAllocationRole,
     TourAllocationSetup,
     TourAllocationStarted,
     TourAllocationTarget,
     TourAllocationWorkspace,
+    TourEventSevaDay,
 )
 from app.models.tour_eoi import TourEoiSubmission
 from app.services import audit_service, seva_demand, tour_allocation_contacts
@@ -125,6 +127,14 @@ def _event(rows: Sequence[Event], event_id: str) -> Event:
         if row.id == event_id:
             return row
     raise HTTPException(404, "Active Master Tour event not found for this destination.")
+
+
+def readable_event(
+    db: Session, destination: Destination, event_id: str, access: EffectiveAccess
+) -> Event:
+    """Same host boundary for current and historical operational rosters."""
+    host_id = _require_host(db, destination, effective_settings(db), access)
+    return _event(_events(db, host_id, event_id=event_id), event_id)
 
 
 def _digest(row: TourEoiSubmission) -> str:
@@ -288,7 +298,7 @@ def _source_rows(db: Session, ids: list[str]) -> dict[str, TourEoiSubmission]:
 
 def _current_source(
     row: TourEoiSubmission,
-    person: AllocationCandidate,
+    person: AllocationCandidate | TourAllocationCandidate,
     destination: Destination,
     contact: TourAllocationContact | None,
 ) -> bool:
@@ -428,6 +438,13 @@ def setup(
                 .distinct()
             ).all()
         )
+        with_history.update(
+            db.exec(
+                select(TourEventSevaDay.event_id)
+                .where(col(TourEventSevaDay.event_id).in_(archived))
+                .distinct()
+            ).all()
+        )
         events = [e for e in events if e.id not in archived or e.id in with_history]
     live = [e for e in events if e.id not in archived]
     return TourAllocationSetup(
@@ -436,7 +453,14 @@ def setup(
         ],
         guest_feed_enabled=config.TOUR_EOI_INCLUDE_GUESTS,
         events=[
-            TourAllocationEvent(id=e.id, name=e.name, archived=e.id in archived) for e in events
+            TourAllocationEvent(
+                id=e.id,
+                name=e.name,
+                archived=e.id in archived,
+                start_date=e.start_date,
+                end_date=e.end_date,
+            )
+            for e in events
         ],
         event_id=live[0].id if len(live) == 1 else None,
     )
@@ -473,10 +497,20 @@ def started(db: Session, access: EffectiveAccess) -> list[TourAllocationStarted]
         )
     }
     entries: list[tuple[datetime, TourAllocationStarted]] = []
+    event_seva_edits = dict(
+        db.exec(
+            select(TourEventSevaDay.event_id, func.max(TourEventSevaDay.created_at))
+            .where(col(TourEventSevaDay.event_id).in_(ids))
+            .group_by(TourEventSevaDay.event_id)
+        ).all()
+    )
     for host, event in live:
         area_count, area_edit = demand.get(event.id, (0, None))
         placement_count, plan_edit = placements.get(event.id, (0, None))
-        last_work = max((d for d in (area_edit, plan_edit) if d is not None), default=None)
+        last_work = max(
+            (d for d in (area_edit, plan_edit, event_seva_edits.get(event.id)) if d is not None),
+            default=None,
+        )
         if last_work is not None:
             entries.append(
                 (
@@ -512,6 +546,8 @@ def workspace(
     result = TourAllocationWorkspace(
         **metadata.model_dump(exclude={"event_id"}),
         event_id=event_id,
+        # setup() has already enforced the destination's host planning grant.
+        can_publish_event_seva=any(e.id == selected and not e.archived for e in metadata.events),
         candidates=[],
         targets=[],
         assignments=[],
@@ -625,6 +661,7 @@ def workspace(
             eligible=eligible,
             target_id=plan.target_id,
             target_label=labels[plan.target_id],
+            role=plan.role,
             notes=plan.notes,
             version=plan.version,
         )
@@ -709,6 +746,8 @@ def add(
     notes: str,
     actor_id: str,
     config: Settings,
+    *,
+    role: TourAllocationRole = TourAllocationRole.SEVADAR,
 ) -> None:
     if len(set(ids)) != len(ids):
         raise HTTPException(422, "Select each EOI only once.")
@@ -760,6 +799,7 @@ def add(
         plan = TourAllocation(
             event_id=event.id,
             target_id=target_id,
+            role=role,
             notes=notes,
             sevadar_id=person.sevadar_id,
             person_pinned=person.sevadar_id is not None,
@@ -783,6 +823,18 @@ def add(
             new_value=target_id,
             subject_version=1,
         )
+        if role != TourAllocationRole.SEVADAR:
+            audit_service.record_registered(
+                db,
+                action="tour_allocation.create",
+                entity_type="tour_eoi_allocation",
+                entity_id=plan.id,
+                actor_id=actor_id,
+                centre_id=event.centre_id,
+                field="role",
+                new_value=role.value,
+                subject_version=1,
+            )
 
 
 def _assignment(db: Session, event: Event, plan_id: str, version: int) -> TourAllocation:
@@ -808,6 +860,8 @@ def revise(
     notes: str,
     actor_id: str,
     config: Settings,
+    *,
+    role: TourAllocationRole | None = None,
 ) -> None:
     plan = _assignment(db, event, plan_id, version)
     source = _source_rows(db, [plan.submission_id]).get(plan.submission_id)
@@ -830,23 +884,29 @@ def revise(
         verified_reference=plan.verified_reference_hash,
         exclude=plan.id,
     )
-    previous = plan.target_id
-    plan.target_id, plan.notes = target_id, notes
+    previous_target, previous_role = plan.target_id, plan.role
+    plan.target_id, plan.notes, plan.role = target_id, notes, role or previous_role
     plan.sevadar_id, plan.person_pinned = person.sevadar_id, person.sevadar_id is not None
     plan.updated_by, plan.updated_at, plan.version = actor_id, utc_now(), version + 1
     db.add(plan)
-    audit_service.record_registered(
-        db,
-        action="tour_allocation.update",
-        entity_type="tour_eoi_allocation",
-        entity_id=plan.id,
-        actor_id=actor_id,
-        centre_id=event.centre_id,
-        field="target_id",
-        old_value=previous,
-        new_value=target_id,
-        subject_version=plan.version,
-    )
+    changes = []
+    if previous_role != plan.role:
+        changes.append(("role", previous_role.value, plan.role.value))
+    if previous_target != target_id or not changes:
+        changes.append(("target_id", previous_target, target_id))
+    for field, old, new in changes:
+        audit_service.record_registered(
+            db,
+            action="tour_allocation.update",
+            entity_type="tour_eoi_allocation",
+            entity_id=plan.id,
+            actor_id=actor_id,
+            centre_id=event.centre_id,
+            field=field,
+            old_value=old,
+            new_value=new,
+            subject_version=plan.version,
+        )
 
 
 def remove(db: Session, event: Event, plan_id: str, version: int, actor_id: str) -> None:

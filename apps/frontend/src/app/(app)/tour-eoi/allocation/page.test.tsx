@@ -55,6 +55,7 @@ const user = {
 };
 function board(host = "melbourne"): TourAllocationWorkspace {
   return {
+    can_publish_event_seva: false,
     events: [{ id: "e", name: "Test master tour", archived: false }],
     event_id: "e",
     configured_sources: [host],
@@ -123,7 +124,7 @@ function openGuestMatching() {
   expect(mock.guests).toHaveBeenCalledWith("sydney", "unmatched", 0);
 }
 describe("Tour EOI allocation", () => {
-  it("allows only the assigned host and draft tools for a Tour Coordinator", () => {
+  it("scopes Tour Coordinators to their assigned host and hides contact management", () => {
     mock.me.mockReturnValue({
       user: {
         is_national: false,
@@ -366,6 +367,14 @@ describe("Tour EOI allocation", () => {
     });
     await user.click(parking);
     expect(area).toHaveAttribute("aria-expanded", "false");
+    const role = screen.getByRole("combobox", { name: "Seva role" });
+    expect(role).toHaveValue("SEVADAR");
+    expect(
+      within(role)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Sevadar", "Head Incharge", "Second Incharge"]);
+    await user.selectOptions(role, "HEAD_SEVADAR");
     expect(mock.change).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
     await waitFor(() =>
@@ -373,7 +382,7 @@ describe("Tour EOI allocation", () => {
         action: "bulk",
         body: {
           target_id: "t",
-
+          role: "HEAD_SEVADAR",
           notes: "",
           submission_ids: ["sa", "sb"],
         },
@@ -453,7 +462,7 @@ describe("Tour EOI allocation", () => {
         action: "bulk",
         body: {
           target_id: "t",
-
+          role: "SEVADAR",
           notes: "",
           submission_ids: Array.from({ length: 25 }, (_, i) => `eoi-${26 + i}`),
         },
@@ -504,7 +513,7 @@ describe("Tour EOI allocation", () => {
         action: "create",
         body: {
           target_id: "t",
-
+          role: "SEVADAR",
           notes: "",
           submission_id: "sa",
         },
@@ -522,7 +531,7 @@ describe("Tour EOI allocation", () => {
         action: "bulk",
         body: {
           target_id: "t",
-
+          role: "SEVADAR",
           notes: "",
           submission_ids: ["sa", "sb"],
         },
@@ -548,7 +557,7 @@ describe("Tour EOI allocation", () => {
         target_label: "Parking",
         eligible: true,
         notes: "",
-
+        role: "SEVADAR",
         version: 1,
       },
     ];
@@ -578,6 +587,7 @@ describe("Tour EOI allocation", () => {
       target_label: "Parking",
       eligible: true,
       notes: "",
+      role: "SEVADAR" as const,
       version: 1,
     };
     data.assignments = [
@@ -653,6 +663,7 @@ describe("Tour EOI allocation", () => {
       target_label: "Parking",
       eligible: true,
       notes: "",
+      role: "SEVADAR" as const,
       version: 1,
     };
     data.assignments = [
@@ -688,17 +699,30 @@ describe("Tour EOI allocation", () => {
         target_label: "Parking",
         eligible: true,
         notes: "before",
-
+        role: "HEAD_SEVADAR",
         version: 3,
       },
     ];
     mock.board.mockReturnValue({ data });
     const view = render(boardView());
+    expect(
+      within(screen.getByLabelText("Select Person a").closest("tr")!).getByText(
+        "Role: Head Incharge",
+      ),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+    expect(
+      within(
+        screen.getByRole("table", { name: "Saved allocations" }),
+      ).getByText("Role: Head Incharge"),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const currentArea = screen.getByRole("combobox", { name: "Seva area" });
     expect(currentArea).toHaveValue("Parking");
     expect(currentArea).toBeEnabled();
+    const role = screen.getByRole("combobox", { name: "Seva role" });
+    expect(role).toHaveValue("HEAD_SEVADAR");
+    fireEvent.change(role, { target: { value: "SECOND_INCHARGE" } });
     expect(screen.getByLabelText("Allocation notes (optional)")).toHaveValue(
       "before",
     );
@@ -714,7 +738,12 @@ describe("Tour EOI allocation", () => {
       expect(mock.change).toHaveBeenCalledWith({
         action: "update",
         id: "assignment",
-        body: { target_id: "t", notes: "Updated", version: 3 },
+        body: {
+          target_id: "t",
+          notes: "Updated",
+          role: "SECOND_INCHARGE",
+          version: 3,
+        },
       }),
     );
   });
@@ -730,6 +759,7 @@ describe("Tour EOI allocation", () => {
       target_label: "Parking",
       eligible: true,
       notes: "",
+      role: "SEVADAR" as const,
       version: 2,
     };
     const hall = {
@@ -814,7 +844,7 @@ describe("Tour EOI allocation", () => {
         target_label: "Parking",
         eligible: false,
         notes: "",
-
+        role: "SEVADAR",
         version: 1,
       },
     ];

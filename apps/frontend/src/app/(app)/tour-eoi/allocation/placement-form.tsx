@@ -4,6 +4,7 @@ import { useId, useMemo, useRef, useState, type Ref } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Icon } from "@/components/icon";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
+import { tourRoleLabels, type TourAllocationRole } from "@/lib/tour-allocation";
 import styles from "./placement-editor.module.css";
 
 type Placement = TourAllocationWorkspace["assignments"][number];
@@ -72,7 +73,11 @@ export function PlacementForm({
   current?: Placement;
   placements: Placement[];
   pending: boolean;
-  onSave: (target: string, notes: string) => Promise<void>;
+  onSave: (
+    target: string,
+    notes: string,
+    role: TourAllocationRole,
+  ) => Promise<void>;
   onCancel: () => void;
 }) {
   const uid = useId();
@@ -81,6 +86,9 @@ export function PlacementForm({
     notes: current?.notes ?? "",
   });
   const [noteOpen, setNoteOpen] = useState(Boolean(notes));
+  const [role, setRole] = useState<TourAllocationRole>(
+    current?.role ?? "SEVADAR",
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
   const noteInput = useRef<HTMLInputElement>(null);
   const options = useMemo(() => {
@@ -103,7 +111,7 @@ export function PlacementForm({
       aria-labelledby={uid + "-heading"}
       onSubmit={(e) => {
         e.preventDefault();
-        if (canSave) void onSave(target, notes);
+        if (canSave) void onSave(target, notes, role);
       }}
       onKeyDown={(e) => {
         // Enter in the input browses or picks; only the explicit save action assigns.
@@ -212,6 +220,23 @@ export function PlacementForm({
               : "No area has available places for everyone selected. Try a smaller selection."}
           </p>
         )}
+      </div>
+      <div className={styles.role}>
+        <label className={styles.label} htmlFor={uid + "-role"}>
+          Seva role
+        </label>
+        <select
+          id={uid + "-role"}
+          value={role}
+          disabled={pending}
+          onChange={(e) => setRole(e.target.value as TourAllocationRole)}
+        >
+          {Object.entries(tourRoleLabels).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
       </div>
       {noteOpen && (
         <label className={styles.note} htmlFor={uid + "-note"}>

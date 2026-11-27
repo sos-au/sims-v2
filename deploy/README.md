@@ -480,8 +480,9 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    select **Next**. You can bookmark
    the table or use **Change tour or event** to switch. Set the required
    headcount on the event's allocatable areas before assigning.
-   Only a national administrator holding both national `tour_eoi.read` and
-   `tour.manage` can use this screen or its API.
+   A national tour planner can plan and confirm assignments across hosts. A
+   Tour Coordinator can plan, confirm and read the event roster only for their
+   assigned host tours. A contributing centre is not itself a host grant.
 5. The allocation table shows each applicant’s current and previous tour
    seva beside their placement. Use **Placement status** to see who is assigned
    or unassigned. The **Attendance (last 12 months)** column counts distinct
@@ -495,8 +496,10 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    Use **Assign area** in the table to open an editor beneath that person, or
    select checkboxes to assign several people together.
    Open **Seva area** to browse, or type part of an area or parent name.
-   Each option shows its remaining places. Choose one, use **Add note** if
-   needed, then **Assign seva** to save.
+   Each option shows its remaining places. Choose an area and a **Seva role**:
+   **Sevadar** (the default), **Head Incharge**, or **Second Incharge**. A
+   bulk assignment applies the same area and role to everyone selected.
+   Use **Assign seva** to save. To change a draft role later, open **Allocations → Edit**.
    Full areas and duplicate placements cannot be selected. A person may serve
    in multiple distinct areas for the same event; each area counts once per
    person. The selected area must have a place for everyone in a bulk assignment.
@@ -530,6 +533,23 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    or change a saved placement. Recheck corrected contacts before confirming.
    Upgrade the API database to Alembic head (including
    `0155_tour_contact_links`) before releasing the matching UI.
+8. When the plan is ready, the host's Tour Coordinator or a national tour
+   planner opens **Allocations →
+   Allocate seva to event**. Choose days inside the event’s start and end
+   dates. Review each applicant, area, role and day before confirming. The action
+   covers the event's saved allocations, not just the current table filters.
+   Unavailable or unconfirmed partial days are skipped; the preview explains
+   why. Applying the same plan twice does not create duplicate assignments.
+
+   The saved event roster includes visitors and guests even without a local profile.
+   For an eligible SIMS sevadar with a home or active placement at the host,
+   an operational seva with the same role is reused, or a new one is created
+   for that day and sub-area. An existing assignment in a different role is
+   flagged for review instead of being overwritten or counted twice.
+   No SIMS profile or centre membership is created. A subsequent draft change
+   does not cancel an already confirmed event assignment, and applying the plan
+   does not contact applicants. Back up the database and upgrade through
+   `0159_tour_allocation_roles` before using role-aware event allocations.
 
 When upgrading from ranked tour placements, release the frontend and API
 together and refresh any open planner tabs. Migration
@@ -560,10 +580,10 @@ does not import guest phone numbers, emails or free-text answers. The planner's
 contact upload above is separate from that feed. Switching off
 the guest feed removes guests from the candidate list.
 
-Assignments are **SIMS planning drafts**, not live seva assignments. Refreshing
-EOIs cannot overwrite them. Review flagged drafts when someone withdraws or
-loses eligibility. Nothing is published, sent to a sevadar, or written back
-to the EOI service by this workspace.
+Saving an allocation creates a **planning draft**. Refreshing EOIs cannot
+overwrite it. Review flagged drafts when someone withdraws or loses eligibility.
+Only **Allocate seva to event** creates dated event assignments. Neither saving
+nor confirming sends a message to a sevadar or writes back to the EOI service.
 
 For national tour planners with allocation-report access, **Allocation** and
 the **Allocation report** count saved tour placements against each Master Tour
