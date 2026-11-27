@@ -28,7 +28,7 @@ from app.api.routes.attendance import (
     sevadar_details_visible,
 )
 from app.core.time import centre_timezone, centre_today
-from app.models.attendance import AttendanceCreate, AttendanceRecord
+from app.models.attendance import AttendanceCreate, AttendanceRecord, AttendanceSource
 from app.models.check_in import (
     CheckInPersonRead,
     QrCheckInPreviewResponse,
@@ -247,14 +247,15 @@ def _attendance_status(
 ) -> tuple[str, datetime | None]:
     # Use the authorised ops centre only for the local business day. A session
     # may belong to a placement centre, so do not filter rows by that centre.
+    # Imported v1 rows are history, so they never set today's live status.
     today = centre_today(db, centre_id)
     row = db.execute(
         text(
             "SELECT event_time, end_time FROM sevadar_attendance "
             "WHERE sevadar_id = :sid AND business_day = :today AND deleted_at IS NULL "
-            "ORDER BY event_time DESC LIMIT 1"
+            "AND source <> :legacy ORDER BY event_time DESC LIMIT 1"
         ),
-        {"sid": sevadar_id, "today": today},
+        {"sid": sevadar_id, "today": today, "legacy": AttendanceSource.LEGACY.value},
     ).first()
     if row is None:
         return "NONE", None

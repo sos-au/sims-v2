@@ -115,14 +115,19 @@ def _resolve_ops_centre_id(db, sevadar_id: str, requested: str | None) -> str:
 
 
 def _open_attendance_row(db: SessionDep, *, sevadar_id: str, business_day: date):
+    # Imported v1 rows are history: they are never checked in or out live.
     return db.execute(
         text(
             "SELECT id, centre_id, event_time, end_time, business_day FROM sevadar_attendance "
             "WHERE sevadar_id = :sid AND deleted_at IS NULL "
-            "AND business_day = :business_day AND end_time IS NULL "
+            "AND business_day = :business_day AND end_time IS NULL AND source <> :legacy "
             "ORDER BY event_time DESC LIMIT 1"
         ),
-        {"sid": sevadar_id, "business_day": business_day},
+        {
+            "sid": sevadar_id,
+            "business_day": business_day,
+            "legacy": AttendanceSource.LEGACY.value,
+        },
     ).first()
 
 

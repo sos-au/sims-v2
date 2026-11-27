@@ -13,7 +13,7 @@ from sqlmodel import Session, select
 
 from app.api.routes.sangat import SangatUpdate, SangatWaitlistPayload, update_sangat
 from app.api.routes.sevadars import SevadarUpdate, update_sevadar
-from app.models.attendance import SevadarAttendance
+from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.centre import Centre
 from app.models.sangat import GenderEnum, Sangat
 from app.models.seva import Seva, SevaRole, SevaStatus
@@ -594,3 +594,24 @@ def test_sevadar_route_rejects_a_centre_move_blocked_by_live_seva(
 
     assert caught.value.status_code == 409
     assert "seva" in str(caught.value.detail).lower()
+
+
+def test_open_v1_attendance_does_not_block_status_change(migrated_session: Session) -> None:
+    world = _world(migrated_session)
+    world.sevadar_a.status = SevadarStatus.ACTIVE
+    migrated_session.add(world.sevadar_a)
+    migrated_session.add(
+        SevadarAttendance(
+            sevadar_id=world.sevadar_a.id,
+            centre_id=world.centre_a.id,
+            start_time=datetime(2026, 8, 1, 9),
+            source=AttendanceSource.LEGACY,
+        )
+    )
+    migrated_session.commit()
+
+    assert_no_open_attendance_before_status_change(
+        migrated_session,
+        world.sevadar_a.id,
+        SevadarStatus.CLOSED,
+    )
