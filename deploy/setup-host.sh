@@ -724,6 +724,7 @@ load_config() {
     [[ -f "$ENV_FILE" ]] || fail "missing deploy/.env; run deploy/setup-host.sh init"
     [[ $((8#$(stat_mode "$ENV_FILE") & 8#0077)) -eq 0 ]] || fail "deploy/.env mode is broader than 0600"
     local line key value required seen_keys=""
+    SIMS_ALLOW_TOUR_EOI_EGRESS=""  # Never inherit firewall permission from the shell.
     while IFS= read -r line || [[ -n "$line" ]]; do
         [[ -z "$line" || "$line" == \#* ]] && continue
         [[ "$line" =~ ^([A-Z][A-Z0-9_]*)=([^[:cntrl:]]*)$ ]] || fail "invalid .env line"
@@ -731,6 +732,9 @@ load_config() {
         case " $seen_keys " in *" $key "*) fail "duplicate .env key: $key";; esac
         seen_keys="$seen_keys $key"
         case "$key" in
+            SIMS_ALLOW_TOUR_EOI_EGRESS)
+                case "$value" in true|false|"") SIMS_ALLOW_TOUR_EOI_EGRESS=$value ;; *) fail "invalid SIMS_ALLOW_TOUR_EOI_EGRESS" ;; esac
+                ;;
             SIMS_CANONICAL_HOST|SIMS_LEGACY_HOST|SIMS_EXPECTED_LAN_IP|SIMS_LAN_INTERFACE|SIMS_LAN_CIDRS|SIMS_ADMIN_CIDR|SIMS_ACME_EMAIL|SIMS_ACME_CA|SIMS_ACME_STORAGE_MODE|SIMS_CLOUDFLARE_API_TOKEN|SIMS_SECRET_KEY|SIMS_APP_REVISION|SIMS_APP_VERSION|SIMS_BUILD_ID|SIMS_DATA_DIR|SIMS_BACKUP_DIR|SIMS_BACKUP_PASSPHRASE_FILE|SIMS_BACKUP_RETENTION_COUNT|SIMS_UID|SIMS_GID|SIMS_COMPOSE_PROJECT|SIMS_COMPOSE_SUBNET|SIMS_CADDY_IP|SIMS_BACKEND_IP|SIMS_FRONTEND_IP|SIMS_CADDY_IMAGE|SIMS_MDNS_IMAGE|SIMS_FRONTEND_IMAGE|SIMS_BACKEND_IMAGE|SIMS_MAX_SOURCE_BYTES|SIMS_MAX_MEDIA_BYTES|SIMS_MAX_MEDIA_FILES|SIMS_MAX_BACKUP_BYTES|SIMS_MAX_BACKUP_FILES|SIMS_MIN_FREE_BYTES|SIMS_TOUR_EOI_API_URL|SIMS_TOUR_EOI_API_KEY|SIMS_TOUR_EOI_SYNC_ENABLED|SIMS_TOUR_EOI_INTERVAL_MINUTES|SIMS_TOUR_EOI_INCLUDE_GUESTS|SIMS_TOUR_EOI_LOCATION_CENTRES|SIMS_TOUR_EOI_LOCATION|SIMS_TOUR_EOI_CENTRE_CODE)
                 [[ "$value" != *'$'* && "$value" != *'`'* && "$value" != *';'* && "$value" != *'|'* && "$value" != *'&'* && "$value" != *'<'* && "$value" != *'>'* && "$value" != *'\\'* && "$value" != *\"* && "$value" != *"'"* ]] || fail "unsafe .env value for $key"
                 printf -v "$key" '%s' "$value"
@@ -2014,9 +2018,9 @@ firewall_install() {
         firewall_abort "unable to build firewall Caddy egress rule"
         return 1
     fi
-    # Decision 038: the backend's one outbound call is HTTPS to the tour EOI
-    # integration API, and only when that integration is configured.
-    if [[ -n "$SIMS_TOUR_EOI_API_URL" ]] && ! iptables -A "$replacement" -p tcp -s "$SIMS_BACKEND_IP" --dport 443 -j ACCEPT; then
+    # Host network policy is separate from the national admin's feed settings.
+    # Unset preserves legacy behaviour; an explicit false always denies egress.
+    if [[ "${SIMS_ALLOW_TOUR_EOI_EGRESS:-}" = true || ( -z "${SIMS_ALLOW_TOUR_EOI_EGRESS:-}" && -n "$SIMS_TOUR_EOI_API_URL" ) ]] && ! iptables -A "$replacement" -p tcp -s "$SIMS_BACKEND_IP" --dport 443 -j ACCEPT; then
         iptables -F "$replacement" || true
         iptables -X "$replacement" || true
         firewall_abort "unable to build firewall tour EOI egress rule"

@@ -322,6 +322,18 @@ afterEach(() => {
 });
 
 describe("TourEoiPage", () => {
+  it("links to feed settings for national admins but not centre operators", () => {
+    const view = render(<TourEoiPage />);
+    expect(screen.getByRole("link", { name: "Feed settings" })).toHaveAttribute(
+      "href",
+      "/settings/tour-eoi",
+    );
+    signedIn(["tour_eoi.read", "tour_eoi.sync"], ["CENTRE_ADMIN"]);
+    view.rerender(<TourEoiPage />);
+    expect(
+      screen.queryByRole("link", { name: "Feed settings" }),
+    ).not.toBeInTheDocument();
+  });
   it("links to allocation only for national tour planners", () => {
     signedIn(["tour_eoi.read", "tour.manage"]);
     const view = render(<TourEoiPage />);

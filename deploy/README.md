@@ -403,40 +403,35 @@ authenticated with an API key. It makes no other Internet call. A failed or
 partial fetch changes nothing: the last national mirror stays in place and the
 page shows the failed run.
 
-Configure it in `/opt/sims/deploy/.env`:
+**Configure from SIMS:** sign in as a national admin and open **Settings → Tour EOI feed**.
+Enter the feed origin (normally `https://tour-eoi.azurewebsites.net`), its API key,
+and the source location → SIMS centre mappings. Choose whether to include guest
+EOIs and whether to schedule refreshes, set the interval, then save.
+To fetch immediately, use **Tour EOIs → Refresh now** with tour sync access.
+Saving settings does not itself start a fetch or grant access to EOI records.
 
-```text
-SIMS_TOUR_EOI_API_URL=https://<tour EOI host>
-SIMS_TOUR_EOI_API_KEY=<teoi_ key from the tour EOI operator>
-SIMS_TOUR_EOI_SYNC_ENABLED=true
-SIMS_TOUR_EOI_INTERVAL_MINUTES=180
-SIMS_TOUR_EOI_LOCATION_CENTRES=melbourne:MEL,adelaide:ADL,tasmania:HBA,darwin:DRW,sydney:SYD,sydney-regional:SYD,canberra:CAN,brisbane:BNE,perth:PER
-SIMS_TOUR_EOI_INCLUDE_GUESTS=true
-SIMS_TOUR_EOI_LOCATION=melbourne
-SIMS_TOUR_EOI_CENTRE_CODE=MEL
-```
-
-- The URL must use `https`. A URL that is not HTTPS, a key that is not a
-  well-formed `teoi_` key, or a location that is not a lowercase slug reads as
-  not configured: no call is made and the page says so. With the URL or key
-  empty the integration is off.
-- The tour EOI operator issues the key with access to every configured location.
-  Receive it through
-  the approved secret channel, keep `.env` at mode `0600`, and never commit it
-  or paste it into a ticket, shell transcript or chat. `simsctl logs` redacts
-  API-key fields, but review output before sharing it.
-- `SIMS_TOUR_EOI_LOCATION_CENTRES` maps every upstream location slug to the
-  SIMS centre that owns its Tour EOI view. The complete set is fetched and
-  committed atomically. When this setting is empty, the legacy single
-  `SIMS_TOUR_EOI_LOCATION` / `SIMS_TOUR_EOI_CENTRE_CODE` pair is used.
-- `SIMS_TOUR_EOI_SYNC_ENABLED` turns the scheduled sync on. A scheduled sync
-  is due once `SIMS_TOUR_EOI_INTERVAL_MINUTES` (held between 15 and 1,440) have
-  passed since the last successful sync. After a failure it is retried after
-  30 minutes, then 60, 120 and so on, never waiting longer than the interval.
+- SIMS accepts the official feed or the installation's operator-approved URL.
+  Changing the destination requires a new key or explicit removal of the old
+  one, so a key is never silently forwarded to a different service.
+- Obtain a `teoi_` key authorised for every selected source from the EOI
+  operator. Guest access must also be granted upstream. Never paste the key
+  into a ticket, shell transcript or chat. SIMS does not display a stored key.
+  Leave the replacement field blank to keep it. Removing it disconnects the
+  feed without deleting previously synced EOIs.
+- Existing installations keep their deployment defaults until the first save.
+  After that, the saved configuration is authoritative for manual and scheduled
+  fetches, including when a key is removed. No per-change restart, image build
+  or deployment edit is needed.
+- Map each upstream location slug to the local SIMS centre that owns its Tour
+  EOI view. The complete set is fetched and committed atomically.
+- The schedule interval is 15 to 1,440 minutes. A scheduled sync is due once
+  that many minutes have passed since the last successful sync. After a failure
+  it is retried after 30 minutes, then 60, 120 and so on, up to the interval.
   While the URL and key are set, users with `tour_eoi.sync` can still use
   **Refresh now** with scheduling off.
-- Submissions are matched only to sevadars in their mapped SIMS centre. If any
-  mapped centre is missing, the whole sync fails and the page reports it.
+- Saving an unchanged mapping preserves the installation's existing identity
+  matching rules. If any mapped centre is missing or inactive, the whole
+  sync stops before contacting the feed.
 - SIMS uses the **existing** verified EOI `external_reference_id` for both
   lookups: the numeric legacy sevadar ID and the exact SIMS card ID (including
   leading zeros). If the two lookups identify different people, the EOI is
@@ -447,8 +442,12 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
   submissions. No Tour EOI release, new feed field, upload or applicant action
   is needed. If the source returned a legacy ID instead of the printed number,
   SIMS can use the legacy ID but does not reconstruct the number someone typed.
-- The backend reads these settings when its container is created. Run
-  `simsctl update` after any change.
+- The saved key is encrypted. Preserve the installation's existing
+  `SIMS_SECRET_KEY` securely for recovery. For standalone SQLite installations
+  without a deployment secret, preserve the private `.tour-eoi-wrapping-key`
+  file beside the database separately from shared database copies. If the
+  wrapping key is lost or rotated, a national admin can enter a replacement
+  feed credential. Do not export or distribute the wrapping key with reports.
 
 ### Enable national tour allocation
 
@@ -456,7 +455,7 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
    verified-only endpoint and its location grants alone. Give a dedicated SIMS
    planning key access to the new allocation endpoint: its digest must be in
    both `INTEGRATION_API_KEY_SHA256S` and `INTEGRATION_GUEST_KEY_SHA256S`.
-   Allow the source slugs above in `INTEGRATION_ALLOCATION_LOCATIONS`. Do not
+   Allow the chosen source slugs in `INTEGRATION_ALLOCATION_LOCATIONS`. Do not
    reuse a legacy consumer's credential for national guest access.
 2. Back up the SIMS database, apply the release's migrations through Alembic head,
    and configure the mapping and guest toggle shown above. Keep the original
@@ -466,7 +465,7 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
    endpoint, whose key must have access to the locations requested.
 
    For a **Melbourne-only SIMS database** without interstate centre records,
-   use `SIMS_TOUR_EOI_LOCATION_CENTRES=melbourne:MEL,adelaide:MEL,tasmania:MEL,darwin:MEL`.
+   map `melbourne`, `adelaide`, `tasmania` and `darwin` to `MEL` in the form.
    The code after the colon selects local mirror storage. The source form
    still determines the visitor's origin; its numeric IDs are never matched
    against unrelated Melbourne people. Only the configured sources are synced.
@@ -575,12 +574,14 @@ area. Report readers without tour-planning access see operational seva counts,
 not the private tour planning figures.
 
 The host needs outbound HTTPS (TCP 443) to the tour EOI host only, plus name
-resolution for it. With `SIMS_TOUR_EOI_API_URL` set, rerun
-`deploy/setup-host.sh firewall install`; it then permits the backend container
-to open TCP 443 connections. The host firewall cannot pin that rule to a host
-name, so restrict the destination to the tour EOI host at the centre's
-upstream firewall, for example with a PfSense host alias. With the URL empty,
-the firewall adds no backend egress rule.
+resolution for it. On firewalled Linux installations this is a one-time
+infrastructure prerequisite: restrict the destination to the approved Tour EOI
+host at the upstream firewall, then set `SIMS_ALLOW_TOUR_EOI_EGRESS=true` and
+run `deploy/setup-host.sh firewall install`. The host-level rule permits TCP
+443 from the backend IP; it cannot itself pin a hostname. Leave egress closed
+on installations that do not use this integration. With no explicit host
+policy the legacy rule (based on whether a deployment URL exists) is preserved.
+Changing a SIMS setting never changes firewall rules.
 
 Run a sync from the host:
 
@@ -623,10 +624,10 @@ runs only when the timer starts it. The backup units in `deploy/systemd/`
 install the same way, but keep the backup timer disabled as described in
 section 9.
 
-To stop scheduled syncs, run `systemctl disable --now sims-tour-eoi-sync.timer`
-or set `SIMS_TOUR_EOI_SYNC_ENABLED=false` and run `simsctl update`. To remove
-the integration, also clear the URL and key, run `simsctl update` and rerun
-`deploy/setup-host.sh firewall install`. The mirror keeps its last snapshot.
+To pause scheduled syncs, turn off scheduled refreshes in **Settings → Tour EOI feed**.
+To disconnect, remove the saved key as well. The mirror keeps its last snapshot.
+To decommission host access, also disable the timer, set the host egress policy
+to false and reinstall the firewall rules.
 
 ## 11. Upgrade and rollback
 
@@ -688,7 +689,7 @@ restore health failure.
      privilege replacement, update `.env` with mode `0600` and run the host-only
      ingress checks.
    - Tour EOI API key: ask the tour EOI operator to revoke it and issue a
-     replacement, update `.env` with mode `0600` and run `simsctl update`.
+     replacement; a national admin saves the replacement in **Settings → Tour EOI feed**.
 6. Keep publication and service access closed until containment completes. Record
    the credential type, audit event, owner, UTC time and resulting revocation or
    rotation without recording the token value.

@@ -762,7 +762,7 @@ def test_key_never_reaches_run_error_audit_or_logs(session, mel, monkeypatch, ca
     ]
 
     assert [r.status for r in runs] == ["FAILED", "FAILED"]
-    assert runs[0].error == "tour-eoi returned HTTP 401: no [redacted]"
+    assert runs[0].error == "tour-eoi returned HTTP 401"
     assert runs[1].error == "tour-eoi unreachable (ConnectionError)"
     for run in session.exec(select(TourEoiSyncRun)).all():
         assert KEY not in (run.error or "")

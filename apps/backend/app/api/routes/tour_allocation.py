@@ -201,7 +201,7 @@ def create_tour_allocation(
     db: SessionDep,
     user: CurrentUser,
 ) -> None:
-    with plans.mutation(db, destination, event_id) as event:
+    with plans.mutation(db, destination, event_id) as (event, config):
         plans.add(
             db,
             destination,
@@ -210,6 +210,7 @@ def create_tour_allocation(
             body.target_id,
             body.notes,
             user.id,
+            config,
         )
 
 
@@ -221,7 +222,7 @@ def bulk_create_tour_allocations(
     db: SessionDep,
     user: CurrentUser,
 ) -> None:
-    with plans.mutation(db, destination, event_id) as event:
+    with plans.mutation(db, destination, event_id) as (event, config):
         plans.add(
             db,
             destination,
@@ -230,6 +231,7 @@ def bulk_create_tour_allocations(
             body.target_id,
             body.notes,
             user.id,
+            config,
         )
 
 
@@ -242,7 +244,7 @@ def update_tour_allocation(
     db: SessionDep,
     user: CurrentUser,
 ) -> None:
-    with plans.mutation(db, destination, event_id) as event:
+    with plans.mutation(db, destination, event_id) as (event, config):
         plans.revise(
             db,
             destination,
@@ -252,6 +254,7 @@ def update_tour_allocation(
             body.target_id,
             body.notes,
             user.id,
+            config,
         )
 
 
@@ -264,5 +267,5 @@ def delete_tour_allocation(
     db: SessionDep,
     user: CurrentUser,
 ) -> None:
-    with plans.mutation(db, destination, event_id) as event:
+    with plans.mutation(db, destination, event_id) as (event, _config):
         plans.remove(db, event, assignment_id, version, user.id)

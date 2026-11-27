@@ -31,7 +31,7 @@ from app.api.deps import (
     assert_centre_permission,
     require_permission,
 )
-from app.core.config import MANUAL_COOLDOWN_SECONDS, settings
+from app.core.config import MANUAL_COOLDOWN_SECONDS, Settings
 from app.core.sql import iso_weekday_expr
 from app.core.time import centre_today, utc_now
 from app.models.attendance import SevadarAttendance
@@ -65,6 +65,7 @@ from app.services import tour_eoi_sync
 from app.services.auth import EffectiveAccess
 from app.services.tour_allocation_candidates import source_uses_host
 from app.services.tour_eoi_schedule import next_due_at
+from app.services.tour_eoi_settings import effective_settings
 
 router = APIRouter(prefix="/tour-eoi", tags=["tour-eoi"])
 
@@ -112,26 +113,28 @@ _NO_SUBMISSION = datetime.min.replace(tzinfo=UTC)
 # ---------------------------------------------------------------------------
 
 
-def _eoi_centre_for(db: Session, access: EffectiveAccess, permission: str) -> Centre:
+def _eoi_centre_for(
+    db: Session, access: EffectiveAccess, permission: str, config: Settings
+) -> Centre:
     """The EOI centre, after checking *permission* is held for it specifically."""
-    centre = tour_eoi_sync.eoi_centre(db)
+    centre = tour_eoi_sync.eoi_centre(db, config)
     if centre is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=tour_eoi_sync.centre_not_found_message(
-                [settings.tour_eoi_location_centres[0][1]]
-                if settings.tour_eoi_location_centres
-                else None
+                [config.tour_eoi_location_centres[0][1]]
+                if config.tour_eoi_location_centres
+                else [config.tour_eoi_centre_code or "(unset)"]
             ),
         )
     assert_centre_permission(access, permission, centre.id)
     return centre
 
 
-def _report_source(model: type[TourEoiQuestion] | type[TourEoiSubmission]):
+def _report_source(model: type[TourEoiQuestion] | type[TourEoiSubmission], config: Settings):
     # The existing reporting screen displays the first source, not a union of
     # different forms that happen to share a SIMS centre.
-    return tour_eoi_sync.mirror_source(model, settings.tour_eoi_location_centres[0][0])
+    return tour_eoi_sync.mirror_source(model, config.tour_eoi_location_centres[0][0], config)
 
 
 def _centre_read(centre: Centre) -> TourEoiCentreRead:
@@ -154,12 +157,12 @@ def _run_read(run: TourEoiSyncRun) -> TourEoiRunRead:
     )
 
 
-def _status(db: Session) -> TourEoiStatusRead:
+def _status(db: Session, config: Settings) -> TourEoiStatusRead:
     now = utc_now()
     history = tour_eoi_sync.sync_history(db)
-    configured = settings.tour_eoi_configured
-    enabled = settings.tour_eoi_sync_enabled
-    interval = settings.tour_eoi_interval_minutes
+    configured = config.tour_eoi_configured
+    enabled = config.tour_eoi_sync_enabled
+    interval = config.tour_eoi_interval_minutes
     if history.last_success_at is None:
         stale = configured
     else:
@@ -586,9 +589,9 @@ def _ordered_answers(
     ]
 
 
-def _eligible_filters(centre_id: str) -> list[Any]:
+def _eligible_filters(centre_id: str, config: Settings) -> list[Any]:
     """An active sevadar of the EOI centre: active person and active sevadar."""
-    if source_uses_host(settings.tour_eoi_location_centres[0][0]):
+    if source_uses_host(config.tour_eoi_location_centres[0][0], config):
         # The selected interstate form is stored here; host people are not its
         # invited population. In particular a same-numbered host sevadar must
         # never appear to have submitted a visitor's EOI in coverage reports.
@@ -648,7 +651,8 @@ def list_tour_eoi_sevadars(
     details are null for people outside the caller's scope, and filters on those
     details never match them. ``counts`` applies every filter except ``eoi``.
     """
-    centre = _eoi_centre_for(db, access, "tour_eoi.read")
+    config = effective_settings(db)
+    centre = _eoi_centre_for(db, access, "tour_eoi.read", config)
     answer_filters = _parse_answer_filters(answer)
     today = centre_today(db, centre.id)
 
@@ -664,7 +668,7 @@ def list_tour_eoi_sevadars(
         )
         .select_from(Sevadar)
         .join(Sangat, Sangat.id == Sevadar.sangat_id)
-        .where(*_eligible_filters(centre.id))
+        .where(*_eligible_filters(centre.id, config))
     ).all()
     rows: dict[str, _ListRow] = {}
     for sevadar_id, legacy_id, first_name, last_name, sangat_gender, birth_year in eligible:
@@ -699,7 +703,7 @@ def list_tour_eoi_sevadars(
         .where(
             TourEoiSubmission.centre_id == centre.id,
             TourEoiSubmission.identity_mode == "verified",
-            _report_source(TourEoiSubmission),
+            _report_source(TourEoiSubmission, config),
         )
         # Newest first, so a sevadar linked to two EOIs shows the latest one.
         .order_by(TourEoiSubmission.remote_submitted_at.desc(), TourEoiSubmission.remote_id)
@@ -851,7 +855,7 @@ def list_tour_eoi_sevadars(
 
     questions = db.exec(
         select(TourEoiQuestion)
-        .where(TourEoiQuestion.centre_id == centre.id, _report_source(TourEoiQuestion))
+        .where(TourEoiQuestion.centre_id == centre.id, _report_source(TourEoiQuestion, config))
         .order_by(TourEoiQuestion.position, TourEoiQuestion.remote_id)
     ).all()
     positions = {q.remote_id: (q.position, q.remote_id) for q in questions}
@@ -904,7 +908,7 @@ def list_tour_eoi_sevadars(
 
     return TourEoiSevadarListResponse(
         centre=_centre_read(centre),
-        status=_status(db),
+        status=_status(db, config),
         total=len(kept),
         counts=counts,
         attendance_day=attendance_day,
@@ -948,14 +952,15 @@ def get_tour_eoi_coverage(
     both. Property areas are returned as filter options but deliberately do not
     appear in the Satsang-only breakdown.
     """
-    centre = _eoi_centre_for(db, access, "tour_eoi.read")
+    config = effective_settings(db)
+    centre = _eoi_centre_for(db, access, "tour_eoi.read", config)
     today = centre_today(db, centre.id)
     eligible = db.exec(
         select(Sevadar.id)
         .select_from(Sevadar)
         .join(Sangat, Sangat.id == Sevadar.sangat_id)
         # Same eligibility as the sevadar list, so "View missing" matches.
-        .where(*_eligible_filters(centre.id))
+        .where(*_eligible_filters(centre.id, config))
     ).all()
     eligible_ids = set(eligible)
 
@@ -966,7 +971,7 @@ def get_tour_eoi_coverage(
                 TourEoiSubmission.centre_id == centre.id,
                 TourEoiSubmission.identity_mode == "verified",
                 col(TourEoiSubmission.match_status).in_(_ATTRIBUTED_STATUSES),
-                _report_source(TourEoiSubmission),
+                _report_source(TourEoiSubmission, config),
             )
         ).all()
         submitted_ids = eligible_ids.intersection(submission_rows)
@@ -1045,7 +1050,7 @@ def get_tour_eoi_coverage(
 
     return TourEoiCoverageResponse(
         centre=_centre_read(centre),
-        status=_status(db),
+        status=_status(db, config),
         categories=categories,
         areas=areas,
         sub_areas=sub_areas,
@@ -1066,8 +1071,9 @@ def get_tour_eoi_status(
     current_user: CurrentUser,
     access: CurrentAccess,
 ) -> TourEoiStatusRead:
-    _eoi_centre_for(db, access, "tour_eoi.read")
-    return _status(db)
+    config = effective_settings(db)
+    _eoi_centre_for(db, access, "tour_eoi.read", config)
+    return _status(db, config)
 
 
 @router.post(
@@ -1085,16 +1091,17 @@ def sync_tour_eoi(
 ) -> TourEoiRunRead:
     """Refresh now. Runs in the request's worker thread; a FAILED run is still a
     200 so the UI can show its error."""
-    _eoi_centre_for(db, access, "tour_eoi.sync")
+    config = effective_settings(db)
+    _eoi_centre_for(db, access, "tour_eoi.sync", config)
     # Refresh is atomic across every configured source; a grant for the
     # first centre alone must never allow an operator to refresh the others.
     try:
-        targets = tour_eoi_sync.eoi_location_centres(db)
+        targets = tour_eoi_sync.eoi_location_centres(db, config)
     except tour_eoi_sync.TourEoiError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     for target in targets:
         assert_centre_permission(access, "tour_eoi.sync", target.centre.id)
-    if not settings.tour_eoi_configured:
+    if not config.tour_eoi_configured:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Tour EOI integration is not configured",
@@ -1110,7 +1117,7 @@ def sync_tour_eoi(
             headers={"Retry-After": str(MANUAL_COOLDOWN_SECONDS)},
         )
     run = tour_eoi_sync.run_sync(
-        db, trigger=TourEoiSyncTrigger.MANUAL.value, actor_id=current_user.id
+        db, trigger=TourEoiSyncTrigger.MANUAL.value, actor_id=current_user.id, config=config
     )
     if run is None:
         raise HTTPException(

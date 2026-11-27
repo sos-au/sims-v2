@@ -14,6 +14,7 @@ from sqlmodel import Session, col
 from app.api.deps import CurrentUser, SessionDep
 from app.api.routes.tour_allocation import require_tour_planner
 from app.core import file_lock
+from app.core.config import Settings
 from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.sangat import Sangat, SangatStatus
@@ -27,8 +28,9 @@ from app.services.tour_allocation_candidates import (
     current_source_filter,
     destination_filter,
     matching_home_centre_ids,
-    source_label,
+    source_labels,
 )
+from app.services.tour_eoi_settings import effective_settings
 
 router = APIRouter(
     prefix="/tour-eoi/allocation/{destination}/guests",
@@ -80,7 +82,7 @@ def _revision(row: TourEoiSubmission) -> str:
     return hashlib.sha256(json.dumps(evidence, ensure_ascii=True).encode()).hexdigest()
 
 
-def _guest_query(destination: Destination):
+def _guest_query(destination: Destination, config: Settings):
     sub = TourEoiSubmission
     return (
         sa_select(sub, col(Centre.name), col(Sangat.first_name), col(Sangat.last_name))
@@ -94,14 +96,14 @@ def _guest_query(destination: Destination):
                 col(Sangat.id) == col(Sevadar.sangat_id),
                 col(Sevadar.status) == SevadarStatus.ACTIVE,
                 col(Sangat.status) == SangatStatus.ACTIVE,
-                col(Sangat.centre_id).in_(active_submission_home_ids()),
+                col(Sangat.centre_id).in_(active_submission_home_ids(config)),
             ),
         )
         .where(
             sub.identity_mode == "guest",
             col(sub.access_active).is_(True),
             col(Centre.is_active).is_(True),
-            current_source_filter(),
+            current_source_filter(config),
             destination_filter(col(sub.location_slug), destination),
             # Contact-confirmed guests are managed by the planner reconciliation flow.
             # Do not advertise them as unmatched or allow this legacy editor to overwrite one.
@@ -115,13 +117,13 @@ def _guest_query(destination: Destination):
     )
 
 
-def _guest_read(result) -> ReviewedGuest:
+def _guest_read(result, labels: dict[str, str]) -> ReviewedGuest:
     row, centre, first, last = result
     return ReviewedGuest(
         id=row.id,
         guest_name=row.guest_name,
         source_location=row.location_slug,
-        source_centre_name=source_label(row.location_slug, centre),
+        source_centre_name=labels.get(row.location_slug, centre),
         sevadar_id=row.sevadar_id,
         display_name=" ".join(part for part in (first, last) if part) or None,
         revision=_revision(row),
@@ -129,9 +131,9 @@ def _guest_read(result) -> ReviewedGuest:
 
 
 def _guest(
-    db: Session, destination: Destination, guest_id: str, *, lock: bool = False
+    db: Session, destination: Destination, guest_id: str, config: Settings, *, lock: bool = False
 ) -> TourEoiSubmission:
-    query = _guest_query(destination).where(TourEoiSubmission.id == guest_id)
+    query = _guest_query(destination, config).where(TourEoiSubmission.id == guest_id)
     if lock:
         query = query.with_for_update().execution_options(populate_existing=True)
     result = db.execute(query).first()
@@ -148,7 +150,8 @@ def list_guests(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
 ) -> GuestPage:
-    query = _guest_query(destination)
+    config = effective_settings(db)
+    query = _guest_query(destination, config)
     if status == "matched":
         query = query.where(col(TourEoiSubmission.sevadar_id).is_not(None))
     elif status == "unmatched":
@@ -159,10 +162,11 @@ def list_guests(
         .offset(offset)
         .limit(limit)
     ).all()
-    return GuestPage(total=total, items=[_guest_read(result) for result in items])
+    labels = source_labels(config)
+    return GuestPage(total=total, items=[_guest_read(result, labels) for result in items])
 
 
-def _people(db: Session, row: TourEoiSubmission):
+def _people(db: Session, row: TourEoiSubmission, config: Settings):
     assert row.location_slug
     return (
         sa_select(
@@ -176,7 +180,9 @@ def _people(db: Session, row: TourEoiSubmission):
         .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
         .join(Centre, col(Centre.id) == col(Sangat.centre_id))
         .where(
-            col(Centre.id).in_(matching_home_centre_ids(db, row.location_slug, row.centre_id)),
+            col(Centre.id).in_(
+                matching_home_centre_ids(db, row.location_slug, row.centre_id, config)
+            ),
             col(Centre.is_active).is_(True),
             col(Sevadar.status) == SevadarStatus.ACTIVE,
             col(Sangat.status) == SangatStatus.ACTIVE,
@@ -191,7 +197,8 @@ def search_guest_people(
     guest_id: str,
     search: str = Query(min_length=2, max_length=80),
 ) -> list[GuestPerson]:
-    row = _guest(db, destination, guest_id)
+    config = effective_settings(db)
+    row = _guest(db, destination, guest_id, config)
     term = " ".join(search.split())
     if len(term) < 2:
         raise HTTPException(422, "Enter at least two characters.")
@@ -202,7 +209,9 @@ def search_guest_people(
     predicate = name.icontains(term, autoescape=True)
     if term.isascii() and term.isdigit() and len(term) <= 9:
         predicate = or_(predicate, col(Sevadar.simsv1_sevadar_id) == int(term))
-    matches = db.execute(_people(db, row).where(predicate).order_by(name, Sevadar.id).limit(30))
+    matches = db.execute(
+        _people(db, row, config).where(predicate).order_by(name, Sevadar.id).limit(30)
+    )
     return [
         GuestPerson(
             sevadar_id=s,
@@ -236,13 +245,14 @@ def review_guest(
                 .where(TourEoiSubmission.id == "")
                 .values(guest_match_version=col(TourEoiSubmission.guest_match_version))
             )
-        row = _guest(db, destination, guest_id, lock=True)
+        config = effective_settings(db)
+        row = _guest(db, destination, guest_id, config, lock=True)
         if _revision(row) != body.revision:
             raise HTTPException(409, "This guest EOI changed. Refresh before reviewing it.")
         before, after = row.sevadar_id, body.sevadar_id
         if after is not None:
             if not db.execute(
-                _people(db, row).where(Sevadar.id == after).with_for_update()
+                _people(db, row, config).where(Sevadar.id == after).with_for_update()
             ).first():
                 raise HTTPException(
                     422, "Choose an active sevadar from this guest's source centre."
@@ -255,7 +265,7 @@ def review_guest(
                         TourEoiSubmission.sevadar_id == after,
                         TourEoiSubmission.match_status == TourEoiMatchStatus.MATCHED.value,
                         col(TourEoiSubmission.access_active).is_(True),
-                        current_source_filter(),
+                        current_source_filter(config),
                         destination_filter(col(TourEoiSubmission.location_slug), destination),
                     )
                     .limit(1)
@@ -312,10 +322,11 @@ def review_guest(
         db.flush()
         response = _guest_read(
             db.execute(
-                _guest_query(destination)
+                _guest_query(destination, config)
                 .where(TourEoiSubmission.id == guest_id)
                 .execution_options(populate_existing=True)
-            ).one()
+            ).one(),
+            source_labels(config),
         )
         db.commit()
         return response

@@ -183,3 +183,15 @@ SIMS owns manual identity decisions and draft tour allocations; neither changes
 the original EOI. The extra endpoint, access requirements, host routing and
 deployment sequence are documented in the [national allocation runbook](../../deploy/README.md#enable-national-tour-allocation).
 This does not implement freeze, publication or Prashad distribution.
+
+## Implementation extension: national administrator feed settings (2026-11-27)
+
+National-scope administrators now manage the source, write-only API key,
+location mappings, guest access toggle and schedule in SIMS Settings. Existing
+deployment values are compatibility defaults only until the first save. The
+backend remains the only feed client. Both manual refresh and the scheduled
+worker resolve the persisted configuration; the API never returns the saved
+credential. This does not extend access to EOI records or allow SIMS users to
+grant themselves access at the upstream service. Host egress, scheduling
+infrastructure and key recovery remain operator responsibilities; see the
+[runbook](../../deploy/README.md#10-tour-eoi-sync).

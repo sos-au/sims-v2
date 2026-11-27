@@ -35,7 +35,7 @@ from sqlalchemy.engine import make_url
 from sqlmodel import Session, col, select
 
 from app.core import file_lock
-from app.core.config import REMOVAL_GUARD_FRACTION, RUN_DEADLINE_SECONDS, settings
+from app.core.config import REMOVAL_GUARD_FRACTION, RUN_DEADLINE_SECONDS, Settings, settings
 from app.core.sqlite import is_sqlite_url
 from app.core.time import utc_now
 from app.core.tour_eoi_identity import is_card_reference
@@ -64,6 +64,7 @@ from app.services.tour_eoi_client import (
     fetch_snapshot,
     scrub,
 )
+from app.services.tour_eoi_settings import effective_settings
 
 logger = logging.getLogger(__name__)
 
@@ -221,19 +222,22 @@ class EoiLocationCentre:
     centre: Centre
 
 
-def eoi_location_centres(session: Session) -> list[EoiLocationCentre]:
+def eoi_location_centres(session: Session, config: Settings) -> list[EoiLocationCentre]:
     """Configured tour-eoi locations resolved to their SIMS centres.
 
     The configured order is retained for a stable default selection. A missing
     centre makes the complete configuration invalid so a national sync cannot
     silently omit one location.
     """
-    pairs = settings.tour_eoi_location_centres
+    pairs = config.tour_eoi_location_centres
     if not pairs:
         return []
     codes = [code for _location, code in pairs]
     centres = {
-        centre.code: centre for centre in session.exec(select(Centre).where(Centre.code.in_(codes)))
+        centre.code: centre
+        for centre in session.exec(
+            select(Centre).where(Centre.code.in_(codes), col(Centre.is_active).is_(True))
+        )
     }
     missing = [code for code in codes if code not in centres]
     if missing:
@@ -241,24 +245,32 @@ def eoi_location_centres(session: Session) -> list[EoiLocationCentre]:
     return [EoiLocationCentre(location=location, centre=centres[code]) for location, code in pairs]
 
 
-def eoi_centre(session: Session, location: str | None = None) -> Centre | None:
+def eoi_centre(session: Session, config: Settings, location: str | None = None) -> Centre | None:
     """The SIMS centre for *location*, or the first configured location."""
-    pairs = settings.tour_eoi_location_centres
+    pairs = config.tour_eoi_location_centres
     code = next((code for slug, code in pairs if location is None or slug == location), None)
-    return session.exec(select(Centre).where(Centre.code == code)).first() if code else None
+    return (
+        session.exec(
+            select(Centre).where(Centre.code == code, col(Centre.is_active).is_(True))
+        ).first()
+        if code
+        else None
+    )
 
 
-def mirror_source(model: type[TourEoiQuestion] | type[TourEoiSubmission], location: str):
+def mirror_source(
+    model: type[TourEoiQuestion] | type[TourEoiSubmission], location: str, config: Settings
+):
     """Only the original single-site feed can adopt untagged pre-migration rows."""
     exact = col(model.location_slug) == location
-    if location != settings.tour_eoi_location:
+    if location != config.tour_eoi_location:
         return exact
-    original = sa_select(col(Centre.id)).where(Centre.code == settings.tour_eoi_centre_code)
+    original = sa_select(col(Centre.id)).where(Centre.code == config.tour_eoi_centre_code)
     return or_(exact, col(model.location_slug).is_(None) & col(model.centre_id).in_(original))
 
 
-def centre_not_found_message(codes: Iterable[str] | None = None) -> str:
-    missing = list(codes or [settings.tour_eoi_centre_code or "(unset)"])
+def centre_not_found_message(codes: Iterable[str]) -> str:
+    missing = list(codes)
     label = ", ".join(missing)
     return f"Tour EOI centre{'s' if len(missing) != 1 else ''} {label} not found"
 
@@ -369,10 +381,11 @@ def _apply_questions(
     location: str,
     questions: list[RemoteQuestion],
     actor_id: str | None,
+    config: Settings,
 ) -> None:
     """Mirror the form's questions: upsert by remote id, drop ones no longer sent."""
     latest = {question.id: question for question in questions}
-    scope = mirror_source(TourEoiQuestion, location)
+    scope = mirror_source(TourEoiQuestion, location, config)
     existing = {
         row.remote_id: row
         for row in session.exec(
@@ -417,10 +430,11 @@ def _apply_snapshot(
     snapshot: list[RemoteSubmission],
     deadline: float,
     actor_id: str | None,
+    config: Settings,
 ) -> tuple[int, int, int, str | None]:
     """Upsert + mirror-delete. Returns (created, updated, removed, warning)."""
     remote_ids = [item.id for item in snapshot]
-    scope = mirror_source(TourEoiSubmission, location)
+    scope = mirror_source(TourEoiSubmission, location, config)
     existing = {
         row.remote_id: row
         for row in session.exec(
@@ -450,13 +464,13 @@ def _apply_snapshot(
             and _same_verified_identity(item, row)
         ],
     )
-    homes = matching_home_centre_ids(session, location, centre_id)
+    homes = matching_home_centre_ids(session, location, centre_id, config)
     sevadars, card_owners = _matching_directory(
         session,
         legacy_ids,
         card_ids,
         homes,
-        bool(settings.TOUR_EOI_LOCATION_CENTRES.strip()) or source_uses_host(location),
+        config.tour_eoi_scope_legacy or source_uses_host(location, config),
     )
 
     created = updated = 0
@@ -612,6 +626,7 @@ def _run_locked(
     trigger: str,
     actor_id: str | None,
     fetch: Fetch | None,
+    config: Settings | None,
 ) -> TourEoiSyncRun:
     # End the caller's read-only transaction (status / cooldown checks) so the
     # upsert sees rows committed by a run that finished just before we got the
@@ -622,7 +637,8 @@ def _run_locked(
     manual = trigger == TourEoiSyncTrigger.MANUAL.value
     audit_centre_id: str | None = None
     try:
-        targets = eoi_location_centres(session)
+        config = config or effective_settings(session)
+        targets = eoi_location_centres(session, config)
         if not targets:
             raise TourEoiError("tour-eoi integration is not configured")
         audit_centre_id = targets[0].centre.id if len(targets) == 1 else None
@@ -634,6 +650,7 @@ def _run_locked(
                 target,
                 fetch_snapshot(
                     location=target.location,
+                    config=config,
                     fetch=fetch,
                     deadline=deadline,
                 ),
@@ -646,11 +663,17 @@ def _run_locked(
         warnings: list[str] = []
         for target, snapshot in snapshots:
             location_created, location_updated, location_removed, warning = _apply_snapshot(
-                session, target.centre.id, target.location, snapshot.items, deadline, actor_id
+                session,
+                target.centre.id,
+                target.location,
+                snapshot.items,
+                deadline,
+                actor_id,
+                config,
             )
             if snapshot.questions is not None:
                 _apply_questions(
-                    session, target.centre.id, target.location, snapshot.questions, actor_id
+                    session, target.centre.id, target.location, snapshot.questions, actor_id, config
                 )
             fetched += len(snapshot.items)
             created += location_created
@@ -693,7 +716,7 @@ def _run_locked(
             message = exc.message
         else:
             message = f"internal error ({type(exc).__name__})"
-        message = scrub(message)[:_ERROR_MAX]
+        message = (scrub(message, config) if config is not None else message)[:_ERROR_MAX]
         logger.warning("tour-eoi sync (%s) failed: %s", trigger, message)
         run = TourEoiSyncRun(
             trigger=trigger,
@@ -738,6 +761,7 @@ def run_sync(
     trigger: str,
     actor_id: str | None = None,
     fetch: Fetch | None = None,
+    config: Settings | None = None,
 ) -> TourEoiSyncRun | None:
     """Run one sync and return its run row, or ``None`` if one is already running
     in this or another process.
@@ -752,7 +776,9 @@ def run_sync(
         if handle is None:
             return None
         try:
-            return _run_locked(session, trigger=trigger, actor_id=actor_id, fetch=fetch)
+            return _run_locked(
+                session, trigger=trigger, actor_id=actor_id, fetch=fetch, config=config
+            )
         finally:
             file_lock.release(handle)
     finally:
