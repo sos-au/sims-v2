@@ -2599,6 +2599,27 @@
         "title": "Body_create_batch_api_v1_attendance_intake_batches_post",
         "type": "object"
       },
+      "Body_upload_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_upload_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "location": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Location",
+            "type": "string"
+          }
+        },
+        "required": [
+          "location",
+          "file"
+        ],
+        "title": "Body_upload_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_upload_post",
+        "type": "object"
+      },
       "Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post": {
         "properties": {
           "file": {
@@ -19125,6 +19146,18 @@
       },
       "TourAllocationCandidate": {
         "properties": {
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Age reached this calendar year, from a readable SIMS profile.",
+            "title": "Age"
+          },
           "attendance_12m": {
             "anyOf": [
               {
@@ -19162,6 +19195,17 @@
             ],
             "title": "External Reference Id"
           },
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
           "identity_mode": {
             "enum": [
               "verified",
@@ -19169,6 +19213,17 @@
             ],
             "title": "Identity Mode",
             "type": "string"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
           },
           "last_tour_seva": {
             "anyOf": [
@@ -19179,6 +19234,17 @@
                 "type": "null"
               }
             ]
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Number"
           },
           "photo_url": {
             "anyOf": [
@@ -19351,6 +19417,17 @@
           "notes": {
             "title": "Notes",
             "type": "string"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
           },
           "sevadar_id": {
             "anyOf": [
@@ -19617,6 +19694,328 @@
         ],
         "title": "TourCanonicalisationVersion",
         "type": "string"
+      },
+      "TourContactImport": {
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Location",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TourContactRow"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "location",
+          "rows"
+        ],
+        "title": "TourContactImport",
+        "type": "object"
+      },
+      "TourContactImportResult": {
+        "properties": {
+          "created": {
+            "default": 0,
+            "title": "Created",
+            "type": "integer"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/TourContactIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "skipped": {
+            "default": 0,
+            "title": "Skipped",
+            "type": "integer"
+          },
+          "unchanged": {
+            "default": 0,
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "updated": {
+            "default": 0,
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "title": "TourContactImportResult",
+        "type": "object"
+      },
+      "TourContactIssue": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "reason"
+        ],
+        "title": "TourContactIssue",
+        "type": "object"
+      },
+      "TourContactMatchConfirm": {
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Location",
+            "type": "string"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/TourContactMatchPair"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Pairs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "location",
+          "pairs"
+        ],
+        "title": "TourContactMatchConfirm",
+        "type": "object"
+      },
+      "TourContactMatchPair": {
+        "additionalProperties": false,
+        "properties": {
+          "review_token": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Review Token",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Sevadar Id",
+            "type": "string"
+          },
+          "submission_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Submission Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id",
+          "sevadar_id",
+          "review_token"
+        ],
+        "title": "TourContactMatchPair",
+        "type": "object"
+      },
+      "TourContactMatchPreview": {
+        "properties": {
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TourContactMatchRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "location",
+          "rows"
+        ],
+        "title": "TourContactMatchPreview",
+        "type": "object"
+      },
+      "TourContactMatchResult": {
+        "properties": {
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "confirmed"
+        ],
+        "title": "TourContactMatchResult",
+        "type": "object"
+      },
+      "TourContactMatchRow": {
+        "properties": {
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TourContactProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "review_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Token"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "linked",
+              "incomplete",
+              "no_match",
+              "possible",
+              "ambiguous",
+              "sangat_only",
+              "conflict"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "submission_id": {
+            "title": "Submission Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id",
+          "reference",
+          "first_name",
+          "last_name",
+          "phone_number",
+          "status",
+          "reason",
+          "match",
+          "review_token"
+        ],
+        "title": "TourContactMatchRow",
+        "type": "object"
+      },
+      "TourContactProfile": {
+        "properties": {
+          "centre_name": {
+            "title": "Centre Name",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sevadar_id",
+          "display_name",
+          "centre_name"
+        ],
+        "title": "TourContactProfile",
+        "type": "object"
+      },
+      "TourContactRow": {
+        "additionalProperties": false,
+        "properties": {
+          "first_name": {
+            "default": "",
+            "title": "First Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_name": {
+            "default": "",
+            "title": "Last Name",
+            "type": "string"
+          },
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "phone_number": {
+            "default": "",
+            "title": "Phone Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "location"
+        ],
+        "title": "TourContactRow",
+        "type": "object"
       },
       "TourCycleAction": {
         "enum": [
@@ -37402,6 +37801,235 @@
         ]
       }
     },
+    "/api/v1/tour-eoi/allocation/{destination}/contacts/import": {
+      "post": {
+        "operationId": "import_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourContactImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourContactImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Allocation Contacts",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/allocation/{destination}/contacts/matches": {
+      "get": {
+        "operationId": "preview_tour_contact_matches_api_v1_tour_eoi_allocation__destination__contacts_matches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "location",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Location",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourContactMatchPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Tour Contact Matches",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/allocation/{destination}/contacts/matches/confirm": {
+      "post": {
+        "operationId": "confirm_tour_contact_matches_api_v1_tour_eoi_allocation__destination__contacts_matches_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourContactMatchConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourContactMatchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Tour Contact Matches",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/allocation/{destination}/contacts/upload": {
+      "post": {
+        "operationId": "upload_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_upload_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourContactImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Allocation Contacts",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
     "/api/v1/tour-eoi/allocation/{destination}/guests": {
       "get": {
         "operationId": "list_guests_api_v1_tour_eoi_allocation__destination__guests_get",
@@ -37947,7 +38575,7 @@
     },
     "/api/v1/tour-eoi/sevadars": {
       "get": {
-        "description": "Every active sevadar of the EOI centre, each with their EOI when one is on\nrecord, plus every EOI not linked to one.\n\nAn EOI belongs to an eligible sevadar when it was matched to them or carries\ntheir SIMS v1 ID (initials needing a check still count as submitted). SIMS\ndetails are null for people outside the caller's scope, and filters on those\ndetails never match them. ``counts`` applies every filter except ``eoi``.",
+        "description": "Every active sevadar of the EOI centre, each with their EOI when one is on\nrecord, plus every EOI not linked to one.\n\nAttribute an EOI only to the person identified by sync (a unique candidate\nwhose initials need a check still counts as submitted). SIMS\ndetails are null for people outside the caller's scope, and filters on those\ndetails never match them. ``counts`` applies every filter except ``eoi``.",
         "operationId": "list_tour_eoi_sevadars_api_v1_tour_eoi_sevadars_get",
         "parameters": [
           {

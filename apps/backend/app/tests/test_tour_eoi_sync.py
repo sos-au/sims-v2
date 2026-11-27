@@ -18,8 +18,10 @@ from app.core.config import settings
 from app.models.audit_log import AuditLog
 from app.models.role_enum import Role
 from app.models.sevadar import SevadarStatus
+from app.models.tour_allocation import TourAllocationContact
 from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission, TourEoiSyncRun
 from app.services import tour_eoi_sync
+from app.services.tour_allocation_identity import effective_person, identity_signature
 from app.services.tour_eoi_client import FORMAT_ERROR
 from app.tests.tour_eoi_support import (
     KEY,
@@ -471,7 +473,7 @@ def test_match_statuses(session, mel):
         9: ("NOT_FOUND", None),
         10: ("INVALID_REFERENCE", None),
         11: ("INVALID_REFERENCE", None),
-        12: ("INVALID_REFERENCE", None),
+        12: ("NOT_FOUND", None),  # too long for a v1 ID but a valid card format
         13: ("INVALID_REFERENCE", None),
         14: ("MATCHED", surname.id),  # last word of a multi-word surname
         15: ("MATCHED", surname.id),  # first word of a multi-word surname
@@ -497,6 +499,124 @@ def test_overlong_reference_is_truncated_and_invalid(session, mel):
     assert row.external_reference_id == ref[:64]
     assert (row.match_status, row.legacy_sevadar_id) == ("INVALID_REFERENCE", None)
     assert _sync(session, payload(rows)).updated == 0  # truncation is stable
+
+
+def test_verified_feed_reference_matches_exact_local_card_or_legacy_id(session, mel):
+    other = make_centre(session, "SYD", "Sydney")
+    both = make_sevadar(session, mel, 101, "Ada", "Roy")
+    card_only = make_sevadar(session, mel, None, "Ada", "Roy")
+    long_card = make_sevadar(session, mel, None, "Ada", "Roy")
+    foreign = make_sevadar(session, other, None, "Ada", "Roy")
+    legacy_only = make_sevadar(session, mel, 404, "Ada", "Roy")
+    both.card_id, card_only.card_id = "101", "00302"
+    long_card.card_id, foreign.card_id, legacy_only.card_id = "7" * 32, "00203", "00404"
+    session.add_all([both, card_only, long_card, foreign, legacy_only])
+    session.commit()
+
+    items = [
+        item(1, "101", "AR"),  # two lookup paths, one person
+        item(2, "00302", "AR"),
+        item(3, "302", "AR"),  # do not strip leading zeros from cards
+        item(4, "00302", "JR"),  # a card does not bypass initials
+        item(5, "7" * 32, "AR"),
+        item(6, "00203", "AR"),  # foreign card alone cannot identify a local applicant
+        item(7, "404", "AR"),  # canonical v1 reference; a different local card is fine
+        item(8, "3302", "AR"),  # do not remove a guessed centre prefix
+        item(9, "7" * 33, "AR"),
+        item(10, "００３０２", "AR"),
+        item(11, "00404", "AR"),  # historical zero-padded v1 reference and exact card
+        item(12, "00302", "AR", access_active=False),
+    ]
+    run = _sync(session, payload(items))
+    assert run.status == "SUCCEEDED", run.error
+    assert {
+        int(r.remote_id[-2:]): (r.match_status, r.sevadar_id) for r in _rows(session).values()
+    } == {
+        1: ("MATCHED", both.id),
+        2: ("MATCHED", card_only.id),
+        3: ("NOT_FOUND", None),
+        4: ("CHECK_INITIALS", card_only.id),
+        5: ("MATCHED", long_card.id),
+        6: ("NOT_FOUND", None),
+        7: ("MATCHED", legacy_only.id),
+        8: ("NOT_FOUND", None),
+        9: ("INVALID_REFERENCE", None),
+        10: ("INVALID_REFERENCE", None),
+        11: ("MATCHED", legacy_only.id),
+        12: ("NOT_FOUND", None),
+    }
+    assert _sync(session, payload(items)).updated == 0
+
+
+def test_hosted_interstate_feed_uses_source_home_for_both_identifier_types(
+    session, mel, monkeypatch
+):
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "adelaide:MEL")
+    adl = make_centre(session, "ADL", "Adelaide")
+    home = make_sevadar(session, adl, None, "Test", "Person")
+    host = make_sevadar(session, mel, 30123, "Test", "Person")
+    home.card_id, host.card_id = "30123", "30456"
+    session.add_all([home, host])
+    session.commit()
+    items = [item(1, "30123", "TP"), item(2, "30456", "TP")]
+    run = _sync(session, {**payload(items), "location": "adelaide"})
+    assert run.status == "SUCCEEDED", run.error
+    rows = _rows(session)
+    assert rows[items[0]["id"]].centre_id == mel.id  # stored at the host
+    assert rows[items[0]["id"]].sevadar_id == home.id  # but matched to the source home
+    assert rows[items[1]["id"]].match_status == "NOT_FOUND"
+
+
+def test_new_local_card_is_rechecked_on_refresh_and_never_breaks_an_id_tie(session, mel):
+    before = item(1, "777", "TO")
+
+    def sync():
+        run = _sync(session, payload([before]))
+        assert run.status == "SUCCEEDED", run.error
+        row = _rows(session)[before["id"]]
+        return row.match_status, row.sevadar_id
+
+    assert sync() == ("NOT_FOUND", None)
+    card_owner = make_sevadar(session, mel, None, "Test", "One")
+    card_owner.card_id = "777"
+    session.add(card_owner)
+    session.commit()
+    assert sync() == ("MATCHED", card_owner.id)
+    make_sevadar(session, mel, 777, "Different", "Initials")
+    assert sync() == ("AMBIGUOUS", None)
+    card_owner.simsv1_sevadar_id = 777
+    session.add(card_owner)
+    session.commit()
+    assert sync() == ("AMBIGUOUS", None)  # two legacy owners; card cannot break the tie
+
+
+def test_existing_reference_never_overrides_a_reviewed_contact(session, mel):
+    first = make_sevadar(session, mel, None, "Test", "Person")
+    second = make_sevadar(session, mel, None, "Test", "Person")
+    before = item(1, "120", "TP")
+    assert _sync(session, payload([before])).status == "SUCCEEDED"
+    row = _rows(session)[before["id"]]
+    contact = TourAllocationContact(
+        submission_id=row.id,
+        identity_hash=identity_signature(row),
+        confirmed_host="melbourne",
+        confirmed_sevadar_id=first.id,
+    )
+    session.add(contact)
+    session.commit()
+    for profile, card, status, native, effective in [
+        (second, "120", "AMBIGUOUS", None, None),
+        (second, None, "NOT_FOUND", None, first.id),
+        (first, "120", "MATCHED", first.id, first.id),
+    ]:
+        profile.card_id = card
+        session.add(profile)
+        session.commit()
+        assert _sync(session, payload([before])).status == "SUCCEEDED"
+        updated = _rows(session)[row.remote_id]
+        assert (updated.match_status, updated.sevadar_id) == (status, native)
+        assert effective_person(updated, contact) == effective
+        assert contact.confirmed_sevadar_id == first.id
 
 
 # ---------------------------------------------------------------------------

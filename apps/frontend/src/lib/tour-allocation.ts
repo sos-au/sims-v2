@@ -14,11 +14,6 @@ export const tourHosts = {
 } as const;
 
 export type TourHost = keyof typeof tourHosts;
-export const expectedSources: Record<TourHost, string[]> = {
-  melbourne: ["melbourne", "adelaide", "tasmania", "darwin"],
-  sydney: ["sydney", "sydney-regional", "canberra", "brisbane"],
-  perth: ["perth"],
-};
 
 // Aggregate permissions can include a grant for just one centre. That is
 // insufficient here: the allocation workspace combines multiple home centres.

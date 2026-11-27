@@ -1,12 +1,14 @@
 """Tour allocation drafts. A plan is not an operational seva assignment."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import Field as PydanticField
 from sqlalchemy import CheckConstraint, UniqueConstraint
 from sqlmodel import Field
 
+from app.core.time import UTCDateTime
 from app.models.base import AuditBase
 from app.models.tour_eoi import TourEoiExistingSevaRead, TourEoiLastTourSevaRead
 
@@ -44,6 +46,65 @@ class TourAllocation(AuditBase, table=True):
 
 
 Ref = Annotated[str, PydanticField(min_length=1, max_length=36)]
+
+
+class TourAllocationContact(AuditBase, table=True):
+    """Planner-only, locally supplied contact details; never feed or profile data."""
+
+    __tablename__ = "tour_allocation_contact"
+    __table_args__ = (
+        UniqueConstraint("submission_id", name="uq_tour_contact_submission"),
+        UniqueConstraint(
+            "confirmed_host", "confirmed_sevadar_id", name="uq_tour_contact_host_person"
+        ),
+    )
+
+    submission_id: str = Field(
+        foreign_key="tour_eoi_submission.id", ondelete="CASCADE", max_length=36
+    )
+    identity_hash: str = Field(max_length=64)
+    first_name: str | None = Field(default=None, max_length=150)
+    last_name: str | None = Field(default=None, max_length=150)
+    phone_number: str | None = Field(default=None, max_length=48)
+    # Planner-only reconciliation. Never written into the source mirror or the SIMS profile.
+    confirmed_host: str | None = Field(default=None, max_length=16)
+    confirmed_sevadar_id: str | None = Field(
+        default=None, foreign_key="sevadar.id", ondelete="SET NULL", max_length=36
+    )
+    # Keep a non-identifying reservation for any pre-existing EOI-only placement if the
+    # evidence changes or the profile disappears. Never silently transfer such a draft.
+    last_confirmed_person_hash: str | None = Field(default=None, max_length=64)
+    last_confirmed_at: datetime | None = Field(default=None, sa_type=UTCDateTime)
+
+
+class TourContactRow(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    id: str
+    location: str
+    first_name: str = ""
+    last_name: str = ""
+    phone_number: str = ""
+
+
+class TourContactImport(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    location: str = PydanticField(min_length=1, max_length=64)
+    rows: list[TourContactRow] = PydanticField(min_length=1, max_length=5000)
+
+
+class TourContactIssue(BaseModel):
+    row: int
+    reason: str
+
+
+class TourContactImportResult(BaseModel):
+    created: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    skipped: int = 0
+    issues: list[TourContactIssue] = PydanticField(default_factory=list)
 
 
 class _TargetInput(BaseModel):
@@ -91,12 +152,18 @@ class TourAllocationCandidate(BaseModel):
     identity_mode: Literal["verified", "guest"]
     submission_id: str
     display_name: str
+    first_name: str | None = None
+    last_name: str | None = None
+    phone_number: str | None = None
     source_centre_id: str
     source_centre_name: str
     source_location_slug: str | None = None
     availability: str
     unavailable_dates: list[str] | None
     external_reference_id: str | None
+    age: int | None = PydanticField(
+        default=None, description="Age reached this calendar year, from a readable SIMS profile."
+    )
     attendance_12m: int | None = None
     existing_seva: list[TourEoiExistingSevaRead] = PydanticField(default_factory=list)
     last_tour_seva: TourEoiLastTourSevaRead | None = None
@@ -104,6 +171,9 @@ class TourAllocationCandidate(BaseModel):
 
 
 class TourAllocationRead(BaseModel):
+    # Internal enrichment key: the public sevadar_id may be a historical reservation.
+    _photo_profile_id: str | None = PrivateAttr(default=None)
+
     id: str
     submission_id: str
     sevadar_id: str | None
@@ -115,6 +185,7 @@ class TourAllocationRead(BaseModel):
     notes: str
     version: int
     eligible: bool
+    photo_url: str | None = None
     attendance_12m: int | None = None
     existing_seva: list[TourEoiExistingSevaRead] = PydanticField(default_factory=list)
     last_tour_seva: TourEoiLastTourSevaRead | None = None

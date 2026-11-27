@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { Field, inputStyle } from "@/components/primitives";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import {
-  expectedSources,
   tourHosts,
   mayAllocateTour,
   type TourHost,
@@ -17,6 +16,7 @@ import {
   useTourAllocationSetup,
 } from "@/lib/tour-allocation-api";
 import { AllocationRoster } from "./roster";
+import { ContactImportPanel } from "./contact-import";
 import { GuestReconciliation } from "./guests";
 import styles from "./flow.module.css";
 
@@ -110,8 +110,8 @@ function AllocationHome() {
                         {plan.area_count === 1 ? "seva area" : "seva areas"} ·{" "}
                         {plan.placement_count}{" "}
                         {plan.placement_count === 1
-                          ? "placement"
-                          : "placements"}
+                          ? "allocation"
+                          : "allocations"}
                       </p>
                     </div>
                     <Link
@@ -228,7 +228,7 @@ function ChooseTour() {
         ) : null}
         {event?.archived && (
           <p className={styles.hint}>
-            Archived event. You can review placements but cannot change them.
+            Archived event. You can review allocations but cannot change them.
           </p>
         )}
         <footer className={styles.footer}>
@@ -237,6 +237,13 @@ function ChooseTour() {
           </button>
         </footer>
       </form>
+      {host && setup.data && !setup.isError && (
+        <ContactImportPanel
+          key={host}
+          host={host}
+          sources={setup.data.configured_sources}
+        />
+      )}
       {host && (
         <div>
           <button
@@ -302,9 +309,6 @@ function PeopleBoard({ host, eventId }: EventProps) {
         Loading {tourHosts[host].name} allocation…
       </p>
     );
-  const missing = expectedSources[host].filter(
-    (slug) => !data.configured_sources.includes(slug),
-  );
   return (
     <div className="page page-wide field-sheet field-sheet-list">
       <header className={styles.boardHead}>
@@ -315,37 +319,19 @@ function PeopleBoard({ host, eventId }: EventProps) {
         {back}
       </header>
       {event.archived && (
-        <p role="note">Archived event: placements are read-only.</p>
+        <p role="note">Archived event: allocations are read-only.</p>
       )}
       <AllocationRoster
+        rosterTools={
+          !event.archived && (
+            <ContactImportPanel host={host} sources={data.configured_sources} />
+          )
+        }
         canOpenProfile={(centreId) => !!canInCentre?.("sevadar.read", centreId)}
         host={host}
         data={data}
         canPlanDemand={can("seva_demand.read")}
       />
-      <details className={`card card-pad ${styles.details}`}>
-        <summary>
-          EOI feed details
-          {missing.length || !data.guest_feed_enabled
-            ? " · check coverage"
-            : ""}
-        </summary>
-        <p>
-          <b>Configured EOI sources:</b>{" "}
-          {data.configured_sources.join(", ") || "None"}
-        </p>
-        {missing.length > 0 && (
-          <p role="note">
-            Coverage is incomplete. Missing source configuration:{" "}
-            {missing.join(", ")}.
-          </p>
-        )}
-        {!data.guest_feed_enabled && (
-          <p role="note">
-            Guest sync is off. New guest EOIs will not appear for allocation.
-          </p>
-        )}
-      </details>
     </div>
   );
 }

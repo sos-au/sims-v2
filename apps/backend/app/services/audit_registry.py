@@ -458,6 +458,16 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Rotate tour EOI source key id",
         ),
         _action(
+            "tour_allocation.contact_confirm",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Confirm an explicitly reviewed EOI contact to SIMS profile link",
+        ),
+        _action(
+            "tour_allocation.contacts_import",
+            event_class=AuditEventClass.SYSTEM_IMPORT,
+            description="Import contact details for submitted EOIs in one source location",
+        ),
+        _action(
             "tour_allocation.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Plan a Tour EOI assignment",
@@ -1525,6 +1535,16 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.api.routes.tour:upsert_eoi_source",
         status=CoverageStatus.COVERED,
         action_codes=("tour.eoi_key_rotate",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_contact_matches:confirm",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.contact_confirm",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation_contacts:import_contacts",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.contacts_import",),
     ),
     CoverageEntry(
         site="app.services.tour_allocation:add",

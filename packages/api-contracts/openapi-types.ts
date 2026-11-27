@@ -3695,6 +3695,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/allocation/{destination}/contacts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Allocation Contacts */
+        post: operations["import_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/contacts/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Tour Contact Matches */
+        get: operations["preview_tour_contact_matches_api_v1_tour_eoi_allocation__destination__contacts_matches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/contacts/matches/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Tour Contact Matches */
+        post: operations["confirm_tour_contact_matches_api_v1_tour_eoi_allocation__destination__contacts_matches_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-eoi/allocation/{destination}/contacts/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Allocation Contacts */
+        post: operations["upload_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/allocation/{destination}/guests": {
         parameters: {
             query?: never;
@@ -3853,8 +3921,8 @@ export interface paths {
          * @description Every active sevadar of the EOI centre, each with their EOI when one is on
          *     record, plus every EOI not linked to one.
          *
-         *     An EOI belongs to an eligible sevadar when it was matched to them or carries
-         *     their SIMS v1 ID (initials needing a check still count as submitted). SIMS
+         *     Attribute an EOI only to the person identified by sync (a unique candidate
+         *     whose initials need a check still counts as submitted). SIMS
          *     details are null for people outside the caller's scope, and filters on those
          *     details never match them. ``counts`` applies every filter except ``eoi``.
          */
@@ -5092,6 +5160,13 @@ export interface components {
              * @default attendance-csv
              */
             source_system: string;
+        };
+        /** Body_upload_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_upload_post */
+        Body_upload_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_upload_post: {
+            /** File */
+            file: string;
+            /** Location */
+            location: string;
         };
         /** Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post */
         Body_upload_certificate_evidence_api_v1_sevadars__sevadar_id__certificates__certificate_id__evidence_post: {
@@ -9938,6 +10013,11 @@ export interface components {
         };
         /** TourAllocationCandidate */
         TourAllocationCandidate: {
+            /**
+             * Age
+             * @description Age reached this calendar year, from a readable SIMS profile.
+             */
+            age?: number | null;
             /** Attendance 12M */
             attendance_12m?: number | null;
             /** Availability */
@@ -9948,12 +10028,18 @@ export interface components {
             existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][];
             /** External Reference Id */
             external_reference_id: string | null;
+            /** First Name */
+            first_name?: string | null;
             /**
              * Identity Mode
              * @enum {string}
              */
             identity_mode: "verified" | "guest";
+            /** Last Name */
+            last_name?: string | null;
             last_tour_seva?: components["schemas"]["TourEoiLastTourSevaRead"] | null;
+            /** Phone Number */
+            phone_number?: string | null;
             /** Photo Url */
             photo_url?: string | null;
             /** Sevadar Id */
@@ -10005,6 +10091,8 @@ export interface components {
             last_tour_seva?: components["schemas"]["TourEoiLastTourSevaRead"] | null;
             /** Notes */
             notes: string;
+            /** Photo Url */
+            photo_url?: string | null;
             /** Sevadar Id */
             sevadar_id: string | null;
             /** Source Centre Name */
@@ -10095,6 +10183,127 @@ export interface components {
          * @enum {string}
          */
         TourCanonicalisationVersion: "RFC8785-1";
+        /** TourContactImport */
+        TourContactImport: {
+            /** Location */
+            location: string;
+            /** Rows */
+            rows: components["schemas"]["TourContactRow"][];
+        };
+        /** TourContactImportResult */
+        TourContactImportResult: {
+            /**
+             * Created
+             * @default 0
+             */
+            created: number;
+            /** Issues */
+            issues?: components["schemas"]["TourContactIssue"][];
+            /**
+             * Skipped
+             * @default 0
+             */
+            skipped: number;
+            /**
+             * Unchanged
+             * @default 0
+             */
+            unchanged: number;
+            /**
+             * Updated
+             * @default 0
+             */
+            updated: number;
+        };
+        /** TourContactIssue */
+        TourContactIssue: {
+            /** Reason */
+            reason: string;
+            /** Row */
+            row: number;
+        };
+        /** TourContactMatchConfirm */
+        TourContactMatchConfirm: {
+            /** Location */
+            location: string;
+            /** Pairs */
+            pairs: components["schemas"]["TourContactMatchPair"][];
+        };
+        /** TourContactMatchPair */
+        TourContactMatchPair: {
+            /** Review Token */
+            review_token: string;
+            /** Sevadar Id */
+            sevadar_id: string;
+            /** Submission Id */
+            submission_id: string;
+        };
+        /** TourContactMatchPreview */
+        TourContactMatchPreview: {
+            /** Location */
+            location: string;
+            /** Rows */
+            rows: components["schemas"]["TourContactMatchRow"][];
+        };
+        /** TourContactMatchResult */
+        TourContactMatchResult: {
+            /** Confirmed */
+            confirmed: number;
+        };
+        /** TourContactMatchRow */
+        TourContactMatchRow: {
+            /** First Name */
+            first_name: string | null;
+            /** Last Name */
+            last_name: string | null;
+            match: components["schemas"]["TourContactProfile"] | null;
+            /** Phone Number */
+            phone_number: string | null;
+            /** Reason */
+            reason: string;
+            /** Reference */
+            reference: string;
+            /** Review Token */
+            review_token: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "linked" | "incomplete" | "no_match" | "possible" | "ambiguous" | "sangat_only" | "conflict";
+            /** Submission Id */
+            submission_id: string;
+        };
+        /** TourContactProfile */
+        TourContactProfile: {
+            /** Centre Name */
+            centre_name: string;
+            /** Display Name */
+            display_name: string;
+            /** Sevadar Id */
+            sevadar_id: string;
+        };
+        /** TourContactRow */
+        TourContactRow: {
+            /**
+             * First Name
+             * @default
+             */
+            first_name: string;
+            /** Id */
+            id: string;
+            /**
+             * Last Name
+             * @default
+             */
+            last_name: string;
+            /** Location */
+            location: string;
+            /**
+             * Phone Number
+             * @default
+             */
+            phone_number: string;
+        };
         /**
          * TourCycleAction
          * @enum {string}
@@ -19158,6 +19367,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TourAllocationWorkspace"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourContactImport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourContactImportResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_tour_contact_matches_api_v1_tour_eoi_allocation__destination__contacts_matches_get: {
+        parameters: {
+            query: {
+                location: string;
+            };
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourContactMatchPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_tour_contact_matches_api_v1_tour_eoi_allocation__destination__contacts_matches_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TourContactMatchConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourContactMatchResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TourContactImportResult"];
                 };
             };
             /** @description Validation Error */

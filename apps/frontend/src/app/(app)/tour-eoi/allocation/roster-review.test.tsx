@@ -119,12 +119,15 @@ it.each([
         .slice(1)
         .map((o) => o.textContent),
     ).toEqual(labels.map((label) => `${label} (0 eligible)`));
+    expect(
+      screen.getByText(/No eligible EOIs are in the synced roster/),
+    ).toBeVisible();
+    expect(screen.queryByText(/EOI feed details/i)).not.toBeInTheDocument();
     changeFilter("Source centre", sources[0]);
     expect(
-      screen.getByText(
-        /No eligible EOIs from .* are in the synced roster.*EOI feed details/,
-      ),
+      screen.getByText(/No eligible EOIs from .* are in the synced roster/),
     ).toBeVisible();
+    expect(screen.queryByText(/EOI feed details/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Select all matching EOIs")).toBeNull();
     expect(mutate).not.toHaveBeenCalled();
   },
@@ -177,7 +180,9 @@ it("uses the EOI source instead of the storage centre, keeps real history discov
   expect(shownApplicants()).toEqual(["Guest"]);
   const guest = screen.getByRole("row", { name: /Select Test Guest/ });
   expect(within(guest).getByText("Adelaide")).toBeVisible();
-  expect(screen.getByRole("heading", { name: "Placements (1)" })).toBeVisible();
+  expect(
+    screen.getByRole("tab", { name: /^Allocations\s*\(3\)$/ }),
+  ).toBeVisible();
   changeFilter("Availability", "partial");
   expect(
     screen.getByText(/No eligible EOIs from Adelaide match these filters/),
@@ -191,7 +196,17 @@ it("uses the EOI source instead of the storage centre, keeps real history discov
       /No eligible EOIs from Legacy Centre are in the synced roster/,
     ),
   ).toBeVisible();
-  expect(screen.getByText("Prior applicant")).toBeVisible();
+  expect(screen.queryByText("Prior applicant")).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+  changeFilter("Source centre", "legacy-centre");
+  expect(screen.getByRole("row", { name: /Prior applicant/ })).toBeVisible();
+  expect(screen.queryByRole("row", { name: /Test Guest/ })).toBeNull();
+  expect(
+    screen.getByRole("heading", { name: "Allocations (1)" }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("tab", { name: /^Allocations\s*\(3\)$/ }),
+  ).toHaveAttribute("aria-selected", "true");
 });
 it("shows saved placement counts instead of unknown eligibility for archived events", () => {
   setup((data) => {
@@ -201,13 +216,18 @@ it("shows saved placement counts instead of unknown eligibility for archived eve
   });
   const menu = within(screen.getByLabelText("Source centre"));
   expect(
-    menu.getByRole("option", { name: "Adelaide (1 placement)" }),
+    menu.getByRole("option", { name: "Adelaide (1 allocation)" }),
   ).toBeInTheDocument();
   expect(
-    menu.getByRole("option", { name: "Melbourne (0 placements)" }),
+    menu.getByRole("option", { name: "Melbourne (0 allocations)" }),
   ).toBeInTheDocument();
   changeFilter("Source centre", "adelaide");
-  expect(screen.getByRole("heading", { name: "Placements (1)" })).toBeVisible();
+  expect(screen.getByRole("row", { name: /Test Volunteer/ })).toBeVisible();
+  expect(
+    screen.queryByRole("table", { name: "Eligible EOI roster" }),
+  ).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
 });
 function attendanceRoster() {
   setup((data) => {
@@ -236,6 +256,127 @@ function shownApplicants() {
     .map((box) => box.getAttribute("aria-label")!.slice("Select Test ".length))
     .sort();
 }
+const ageLabel = "Age (approx.)";
+it("switches to saved allocations, keeps roster-only filters out of this view, and restores the roster age filter", () => {
+  setup((data) => {
+    data.candidates[0] = { ...data.candidates[0], age: 35 };
+  });
+  const roster = screen.getByRole("tab", { name: /^Roster\b/ });
+  const allocations = screen.getByRole("tab", {
+    name: /^Allocations\s*\(1\)$/,
+  });
+  expect(roster).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  changeFilter(ageLabel, "unknown");
+  expect(shownApplicants()).toEqual(["Guest"]);
+  fireEvent.click(allocations);
+  expect(allocations).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByLabelText(ageLabel)).toBeNull();
+  expect(
+    screen.queryByRole("table", { name: "Eligible EOI roster" }),
+  ).toBeNull();
+  const saved = within(screen.getByRole("row", { name: /Test Volunteer/ }));
+  expect(saved.getByRole("button", { name: "Edit" })).toBeEnabled();
+  expect(saved.getByRole("button", { name: "Remove" })).toBeEnabled();
+  fireEvent.click(saved.getByRole("button", { name: "Remove" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(
+    dialog.getByRole("button", { name: "Remove allocation" }),
+  ).toBeEnabled();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(roster);
+  expect(screen.getByLabelText(ageLabel)).toHaveValue("unknown");
+  expect(shownApplicants()).toEqual(["Guest"]);
+  expect(mutate).not.toHaveBeenCalled();
+});
+it("opens the empty Allocations tab using the keyboard and returns to the roster", async () => {
+  setup((data) => {
+    data.assignments = [];
+  });
+  const roster = screen.getByRole("tab", { name: /^Roster\b/ });
+  const allocations = screen.getByRole("tab", {
+    name: /^Allocations\s*\(0\)$/,
+  });
+  const user = userEvent.setup();
+  roster.focus();
+  await user.keyboard("{ArrowRight}");
+  expect(allocations).toHaveFocus();
+  expect(allocations).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByText(/^No allocations\b/i)).toBeVisible();
+  await user.keyboard("{ArrowLeft}");
+  expect(roster).toHaveFocus();
+  expect(roster).toHaveAttribute("aria-selected", "true");
+  expect(
+    screen.getByRole("table", { name: "Eligible EOI roster" }),
+  ).toBeVisible();
+});
+it("filters by the same non-overlapping age bands as Tour EOIs, keeping unknown ages separate", () => {
+  setup((data) => {
+    data.candidates[0] = { ...sample, age: null };
+    for (const age of [0, 17, 18, 40, 41, 50, 51, 60, 61, 70, 71]) {
+      data.candidates.push({
+        ...sample,
+        display_name: "Test " + age,
+        submission_id: "eoi-" + age,
+        sevadar_id: "sim-" + age,
+        age,
+      });
+    }
+  });
+  const ageSelect = screen.getByRole("combobox", { name: ageLabel });
+  expect(
+    within(ageSelect).getByRole("option", { name: "Any age" }),
+  ).toBeVisible();
+  expect(shownApplicants()).toHaveLength(13);
+  for (const [label, names] of [
+    ["Under 18", ["0", "17"]],
+    ["18–40", ["18", "40"]],
+    ["41–50", ["41", "50"]],
+    ["51–60", ["51", "60"]],
+    ["61–70", ["61", "70"]],
+    ["Over 70", ["71"]],
+    ["Age unknown", ["Guest", "Volunteer"]],
+  ] as const) {
+    const option = within(ageSelect).getByRole<HTMLOptionElement>("option", {
+      name: label,
+    });
+    changeFilter(ageLabel, option.value);
+    expect(shownApplicants()).toEqual(names);
+  }
+  changeFilter("Source centre", "adelaide");
+  expect(shownApplicants()).toEqual(["Guest"]);
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(ageSelect).toHaveValue("");
+  expect(shownApplicants()).toHaveLength(13);
+  expect(mutate).not.toHaveBeenCalled();
+});
+it("supports one-sided and inclusive custom age bounds and selects only matching applicants", () => {
+  setup((data) => {
+    data.candidates[0] = { ...sample, age: 21 };
+    data.candidates.push({
+      ...sample,
+      display_name: "Test Older",
+      submission_id: "e-3",
+      sevadar_id: "s-3",
+      age: 65,
+    });
+  });
+  changeFilter(ageLabel, "custom");
+  expect(shownApplicants()).toEqual(["Guest", "Older", "Volunteer"]);
+  changeFilter("Maximum age", "21");
+  expect(shownApplicants()).toEqual(["Volunteer"]);
+  changeFilter("Minimum age", "65"); // reversed bounds normalize to 21–65
+  expect(shownApplicants()).toEqual(["Older", "Volunteer"]);
+  changeFilter("Maximum age", "");
+  expect(shownApplicants()).toEqual(["Older"]);
+  fireEvent.click(screen.getByLabelText("Select all matching EOIs"));
+  expect(screen.getByLabelText("Select Test Older")).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getByLabelText("Select Test Older")).not.toBeChecked();
+  expect(screen.queryByLabelText("Minimum age")).toBeNull();
+  expect(shownApplicants()).toEqual(["Guest", "Older", "Volunteer"]);
+  expect(mutate).not.toHaveBeenCalled();
+});
 it("shows matched history without expanding, falls back to initials if the photo fails and combines roster filters", () => {
   setup();
   const row = screen.getByRole("row", { name: /Select Test Volunteer/ });
@@ -252,7 +393,7 @@ it("shows matched history without expanding, falls back to initials if the photo
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
   choose("Current seva", "area:Kitchen");
   choose("Last Master Tour seva", "area:Hall");
-  choose("Placement status", "assigned");
+  choose("Allocation status", "assigned");
   choose("Search people", "12345");
   expect(
     screen.getByRole("checkbox", { name: "Select Test Volunteer" }),
@@ -271,6 +412,33 @@ it("shows matched history without expanding, falls back to initials if the photo
     screen.getByRole("checkbox", { name: "Select Test Guest" }),
   ).toBeVisible();
   expect(mutate).not.toHaveBeenCalled();
+});
+it("shows an interstate applicant's contact name and phone even without a local SIMS match", () => {
+  setup((data) => {
+    Object.assign(data.candidates[1], {
+      display_name: "Example Volunteer",
+      first_name: "Example",
+      last_name: "Volunteer",
+      phone_number: "+61 491 570 006",
+    });
+  });
+  changeFilter("Search people", "example");
+  const row = screen.getByRole("row", { name: /Select Example Volunteer/ });
+  expect(within(row).getByText("Example Volunteer")).toBeVisible();
+  expect(within(row).getByText("+61 491 570 006")).toBeVisible();
+  fireEvent.click(within(row).getByText("Guest submission ID"));
+  expect(within(row).getByText("e-2")).toBeVisible();
+  expect(within(row).getByText(/No local SIMS match/)).toBeVisible();
+  expect(screen.queryByLabelText("Select Test Volunteer")).toBeNull();
+  const table = within(
+    screen.getByRole("table", { name: "Eligible EOI roster" }),
+  );
+  expect(table.getAllByRole("row")).toHaveLength(2);
+  changeFilter("Search people", "e-2");
+  expect(table.getAllByRole("row")).toHaveLength(2);
+  expect(
+    within(table.getAllByRole("row")[1]).getByText("Example Volunteer"),
+  ).toBeVisible();
 });
 it("puts attendance in its own table column, keeping zero distinct from missing history", () => {
   attendanceRoster();

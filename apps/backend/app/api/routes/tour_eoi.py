@@ -71,6 +71,9 @@ router = APIRouter(prefix="/tour-eoi", tags=["tour-eoi"])
 MatchStatusFilter = Literal[
     "MATCHED", "CHECK_INITIALS", "NOT_FOUND", "AMBIGUOUS", "INVALID_REFERENCE"
 ]
+# An unresolved identifier is not a person's submission. In particular, never
+# attach an ambiguous card match to the owner of a same-numbered legacy ID.
+_ATTRIBUTED_STATUSES = ("MATCHED", "CHECK_INITIALS")
 AvailabilityFilter = Literal["yes", "partial", "no", "unknown"]
 AttendanceDay = Literal["all", "saturday", "sunday"]
 SevaCategoryFilter = Literal["Satsang", "Property"]
@@ -640,8 +643,8 @@ def list_tour_eoi_sevadars(
     """Every active sevadar of the EOI centre, each with their EOI when one is on
     record, plus every EOI not linked to one.
 
-    An EOI belongs to an eligible sevadar when it was matched to them or carries
-    their SIMS v1 ID (initials needing a check still count as submitted). SIMS
+    Attribute an EOI only to the person identified by sync (a unique candidate
+    whose initials need a check still counts as submitted). SIMS
     details are null for people outside the caller's scope, and filters on those
     details never match them. ``counts`` applies every filter except ``eoi``.
     """
@@ -664,7 +667,6 @@ def list_tour_eoi_sevadars(
         .where(*_eligible_filters(centre.id))
     ).all()
     rows: dict[str, _ListRow] = {}
-    legacy_to_ids: dict[int, set[str]] = {}
     for sevadar_id, legacy_id, first_name, last_name, sangat_gender, birth_year in eligible:
         rows[sevadar_id] = _ListRow(
             key=sevadar_id,
@@ -680,8 +682,6 @@ def list_tour_eoi_sevadars(
             gender=sangat_gender,
             birth_year=birth_year,
         )
-        if legacy_id is not None:
-            legacy_to_ids.setdefault(legacy_id, set()).add(sevadar_id)
 
     submissions = db.execute(
         sa_select(
@@ -715,15 +715,15 @@ def list_tour_eoi_sevadars(
         sangat_gender,
         birth_year,
     ) in submissions:
-        targets = set(legacy_to_ids.get(sub.legacy_sevadar_id, set()))
-        if sub.sevadar_id in rows:
-            targets.add(sub.sevadar_id)
-        if targets:
-            for sevadar_id in targets:
-                if rows[sevadar_id].submission is None:
-                    rows[sevadar_id].submission = sub
+        if sub.sevadar_id in rows and sub.match_status in _ATTRIBUTED_STATUSES:
+            if rows[sub.sevadar_id].submission is None:
+                rows[sub.sevadar_id].submission = sub
             continue
-        visible = sangat_id is not None and access.can_access_centre(sangat_centre_id)
+        visible = (
+            sub.match_status in _ATTRIBUTED_STATUSES
+            and sangat_id is not None
+            and access.can_access_centre(sangat_centre_id)
+        )
         extra.append(
             _ListRow(
                 key=f"eoi:{sub.id}",
@@ -951,32 +951,25 @@ def get_tour_eoi_coverage(
     centre = _eoi_centre_for(db, access, "tour_eoi.read")
     today = centre_today(db, centre.id)
     eligible = db.exec(
-        select(Sevadar.id, Sevadar.simsv1_sevadar_id)
+        select(Sevadar.id)
         .select_from(Sevadar)
         .join(Sangat, Sangat.id == Sevadar.sangat_id)
         # Same eligibility as the sevadar list, so "View missing" matches.
         .where(*_eligible_filters(centre.id))
     ).all()
-    eligible_ids = {sevadar_id for sevadar_id, _ in eligible}
-    legacy_to_ids: dict[int, set[str]] = {}
-    for sevadar_id, legacy_id in eligible:
-        if legacy_id is not None:
-            legacy_to_ids.setdefault(legacy_id, set()).add(sevadar_id)
+    eligible_ids = set(eligible)
 
     submitted_ids: set[str] = set()
     if eligible_ids:
         submission_rows = db.exec(
-            select(TourEoiSubmission.sevadar_id, TourEoiSubmission.legacy_sevadar_id).where(
+            select(TourEoiSubmission.sevadar_id).where(
                 TourEoiSubmission.centre_id == centre.id,
                 TourEoiSubmission.identity_mode == "verified",
+                col(TourEoiSubmission.match_status).in_(_ATTRIBUTED_STATUSES),
                 _report_source(TourEoiSubmission),
             )
         ).all()
-        for sevadar_id, legacy_id in submission_rows:
-            if sevadar_id in eligible_ids:
-                submitted_ids.add(sevadar_id)
-            if legacy_id is not None:
-                submitted_ids.update(legacy_to_ids.get(legacy_id, set()))
+        submitted_ids = eligible_ids.intersection(submission_rows)
 
     # Keyed by (category, _name_key(area)) so the card groups areas exactly as the
     # seva_area filter matches them; display_names keeps one readable name each.

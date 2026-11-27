@@ -30,11 +30,11 @@ from app.models.base import AuditBase
 
 
 class TourEoiMatchStatus(str, Enum):
-    MATCHED = "MATCHED"  # one sevadar with this SIMS v1 id, initials agree
+    MATCHED = "MATCHED"  # the feed reference identifies one sevadar; initials agree
     CHECK_INITIALS = "CHECK_INITIALS"  # one sevadar, initials disagree
-    NOT_FOUND = "NOT_FOUND"  # no sevadar with this SIMS v1 id
-    AMBIGUOUS = "AMBIGUOUS"  # more than one sevadar with this SIMS v1 id
-    INVALID_REFERENCE = "INVALID_REFERENCE"  # reference is not a 1-9 digit number
+    NOT_FOUND = "NOT_FOUND"  # no sevadar found for the supplied reference
+    AMBIGUOUS = "AMBIGUOUS"  # the reference does not identify one person across both ID fields
+    INVALID_REFERENCE = "INVALID_REFERENCE"  # no usable identifier
 
 
 class TourEoiSyncTrigger(str, Enum):

@@ -2,9 +2,11 @@
 
 from collections import defaultdict
 from datetime import date
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
+from fastapi import File as FileParam
+from sqlalchemy import and_
 from sqlmodel import Session, col, select
 
 from app.api.deps import CurrentAccess, CurrentUser, SessionDep
@@ -22,11 +24,15 @@ from app.models.tour_allocation import (
     TourAllocationStarted,
     TourAllocationUpdate,
     TourAllocationWorkspace,
+    TourContactImport,
+    TourContactImportResult,
 )
 from app.services import tour_allocation as plans
+from app.services import tour_allocation_contacts as contacts
 from app.services.auth import EffectiveAccess
 from app.services.files import photo_url
 from app.services.tour_allocation_candidates import Destination
+from app.services.tour_contact_sheet import MAX_FILE_BYTES, parse_contact_sheet
 
 
 def require_tour_planner(access: CurrentAccess) -> None:
@@ -51,37 +57,85 @@ def get_tour_allocation_setup(destination: Destination, db: SessionDep) -> TourA
     return plans.setup(db, destination)
 
 
-def _photo_urls(db: Session, ids: set[str], access: EffectiveAccess) -> dict[str, str | None]:
-    # Apply the normal sevadar read permission at the person's actual centre. A
-    # pointer to another person's file, a document or a retired photo is not a
-    # headshot; keep these null. The files endpoint independently guards access.
-    rows = db.exec(
-        select(Sevadar.id, Sangat.centre_id, File.id)
-        .select_from(Sevadar)
-        .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
-        .join(File, col(File.id) == col(Sevadar.photo_file_id))
-        .where(
-            col(Sevadar.id).in_(ids),
-            File.entity_type == "sevadar",
-            File.document_type == "profile_photo",
-            col(File.entity_id) == col(Sevadar.id),
-            File.variant == "master",
-            col(File.deleted_at).is_(None),
+@router.post("/{destination}/contacts/import")
+def import_allocation_contacts(
+    destination: Destination, body: TourContactImport, db: SessionDep, user: CurrentUser
+) -> TourContactImportResult:
+    return contacts.import_contacts(db, destination, body, user.id)
+
+
+@router.post("/{destination}/contacts/upload")
+def upload_allocation_contacts(
+    destination: Destination,
+    db: SessionDep,
+    user: CurrentUser,
+    location: Annotated[str, Form(min_length=1, max_length=64)],
+    file: Annotated[UploadFile, FileParam()],
+) -> TourContactImportResult:
+    if not location.strip():
+        raise HTTPException(422, "Select a source location.")
+    rows, lines = parse_contact_sheet(file.filename or "", file.file.read(MAX_FILE_BYTES + 1))
+    body = TourContactImport(location=location, rows=rows)
+    result = contacts.import_contacts(db, destination, body, user.id)
+    # Row diagnostics refer to the actual sheet even when it contains empty lines.
+    for issue in result.issues:
+        issue.row = lines[issue.row - 2]
+    return result
+
+
+class _ReadableProfile(NamedTuple):
+    home_id: str
+    photo_url: str | None
+    birth_year: int | None
+
+
+def _readable_profiles(
+    db: Session, ids: list[str], access: EffectiveAccess
+) -> dict[str, _ReadableProfile]:
+    # Source form, host event and SIMS home can be three different centres.
+    # Evaluate access to history and photos at the person's actual SIMS home.
+    result = {}
+    for i in range(0, len(ids), 500):
+        rows = db.exec(
+            select(Sevadar.id, Sangat.centre_id, File.id, Sevadar.birth_year)
+            .select_from(Sevadar)
+            .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+            .outerjoin(
+                File,
+                and_(
+                    col(File.id) == col(Sevadar.photo_file_id),
+                    File.entity_type == "sevadar",
+                    File.document_type == "profile_photo",
+                    col(File.entity_id) == col(Sevadar.id),
+                    File.variant == "master",
+                    col(File.deleted_at).is_(None),
+                ),
+            )
+            .where(col(Sevadar.id).in_(ids[i : i + 500]))
         )
-    )
-    return {
-        sevadar_id: photo_url(file_id, "thumbnail")
-        for sevadar_id, centre_id, file_id in rows
-        if "sevadar.read" in access.permissions_for(centre_id)
-    }
+        for sevadar_id, home_id, file_id, birth_year in rows:
+            if "sevadar.read" in access.permissions_for(home_id):
+                result[sevadar_id] = _ReadableProfile(
+                    home_id, photo_url(file_id, "thumbnail") if file_id else None, birth_year
+                )
+    return result
 
 
 @router.get("/{destination}")
 def get_tour_allocation(
     destination: Destination, db: SessionDep, access: CurrentAccess, event_id: str | None = None
 ) -> TourAllocationWorkspace:
-    result = plans.workspace(db, destination, event_id)
+    result = plans.workspace(db, destination, event_id, access=access)
     matched = [p for p in result.candidates if p.sevadar_id is not None]
+    # Archived tours have no candidate rows. Workspace retains the validated
+    # profile key for photos, distinct from a draft's historically reserved ID.
+    profile_ids = {p.sevadar_id for p in matched if p.sevadar_id is not None} | {
+        d._photo_profile_id for d in result.assignments if d._photo_profile_id is not None
+    }
+    profiles = _readable_profiles(db, sorted(profile_ids), access)
+    for draft in result.assignments:
+        if draft._photo_profile_id is not None and draft._photo_profile_id in profiles:
+            draft.photo_url = profiles[draft._photo_profile_id].photo_url
     if matched:
         selected = db.get(Event, result.event_id)
         assert selected is not None  # workspace validates the selected event before loading people
@@ -97,10 +151,15 @@ def get_tour_allocation(
                 for part in (path.category, path.area, path.sub_area)
             )
         }
-        local_dates = {c: centre_today(db, c) for c in {p.source_centre_id for p in matched}}
+        local_dates = {c: centre_today(db, c) for c in {p.home_id for p in profiles.values()}}
         groups: dict[date, list[TourAllocationCandidate]] = defaultdict(list)
         for person in matched:
-            groups[local_dates[person.source_centre_id]].append(person)
+            if person.sevadar_id and person.sevadar_id in profiles:
+                profile = profiles[person.sevadar_id]
+                today = local_dates[profile.home_id]
+                person.photo_url = profile.photo_url
+                person.age = eoi._age(profile.birth_year, today.year)
+                groups[today].append(person)
         for today, people in groups.items():
             start, _ = eoi._attendance_window("12m", None, None, today)
             for i in range(0, len(people), 500):
@@ -116,14 +175,12 @@ def get_tour_allocation(
                     exclude_event_id=selected.id,
                     before_tour=tour_start,
                 )
-                photos = _photo_urls(db, ids, access)
                 for person in batch:
                     if person.sevadar_id is None:
                         continue
                     person.attendance_12m = attendance.get(person.sevadar_id, 0)
                     person.existing_seva = seva.get(person.sevadar_id, [])
                     person.last_tour_seva = prior.get(person.sevadar_id)
-                    person.photo_url = photos.get(person.sevadar_id)
         by_submission = {p.submission_id: p for p in matched}
         for draft in result.assignments:
             p = by_submission.get(draft.submission_id)

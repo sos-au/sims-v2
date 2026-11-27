@@ -18,6 +18,7 @@ from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.sangat import Sangat, SangatStatus
 from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.tour_allocation import TourAllocationContact
 from app.models.tour_eoi import TourEoiMatchStatus, TourEoiSubmission
 from app.services import audit_service, tour_allocation, tour_eoi_sync
 from app.services.tour_allocation_candidates import (
@@ -102,6 +103,14 @@ def _guest_query(destination: Destination):
             col(Centre.is_active).is_(True),
             current_source_filter(),
             destination_filter(col(sub.location_slug), destination),
+            # Contact-confirmed guests are managed by the planner reconciliation flow.
+            # Do not advertise them as unmatched or allow this legacy editor to overwrite one.
+            ~sa_select(col(TourAllocationContact.id))
+            .where(
+                col(TourAllocationContact.submission_id) == col(sub.id),
+                col(TourAllocationContact.confirmed_sevadar_id).is_not(None),
+            )
+            .exists(),
         )
     )
 
@@ -238,9 +247,8 @@ def review_guest(
                 raise HTTPException(
                     422, "Choose an active sevadar from this guest's source centre."
                 )
-            if (
-                before != after
-                and db.execute(
+            if before != after and (
+                db.execute(
                     sa_select(col(TourEoiSubmission.id))
                     .where(
                         TourEoiSubmission.id != row.id,
@@ -249,6 +257,15 @@ def review_guest(
                         col(TourEoiSubmission.access_active).is_(True),
                         current_source_filter(),
                         destination_filter(col(TourEoiSubmission.location_slug), destination),
+                    )
+                    .limit(1)
+                    .with_for_update()
+                ).first()
+                or db.execute(
+                    sa_select(col(TourAllocationContact.id))
+                    .where(
+                        col(TourAllocationContact.confirmed_host) == destination,
+                        col(TourAllocationContact.confirmed_sevadar_id) == after,
                     )
                     .limit(1)
                     .with_for_update()
