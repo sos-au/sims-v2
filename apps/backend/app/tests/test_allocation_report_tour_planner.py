@@ -278,6 +278,8 @@ def test_master_tour_draft_visibility_requires_national_planner_authority(
     )
     _placement(session, world, target=world.demand_a, submission="scoped-guest-one")
     _placement(session, world, target=world.demand_a, submission="scoped-guest-two")
+    other_host = _make_centre(session, "MEL", "Melbourne")
+    _assign(session, world.centre_admin, Role.TOUR_COORDINATOR, centre_id=other_host.id)
 
     centre_view = _rows_by_area(_report(authz_client, world.centre_admin, world.event.id))[
         world.leaf_a.id
@@ -353,6 +355,10 @@ def test_export_uses_actor_scope_and_labels_allocation_source(
     _placement(session, world, target=world.demand_a, submission="export-guest-two")
 
     user = getattr(world, user_attr)
+    if user_attr == "centre_admin":
+        # Planning access at another host must not widen the export permission.
+        other_host = _make_centre(session, "MEL", "Melbourne")
+        _assign(session, user, Role.TOUR_COORDINATOR, centre_id=other_host.id)
     authz_client.set_user(user)
     response = authz_client.get(
         EXPORT,

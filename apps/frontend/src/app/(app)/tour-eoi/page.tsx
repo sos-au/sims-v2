@@ -674,7 +674,14 @@ export default function TourEoiPage() {
   const accessKey = user ? tourAccessKey(user) : "";
   if (user && hasCoordinatorTourAccess(user) && !isNationalTourPlanner(user)) {
     return (
-      <TourHostAccess accessKey={accessKey}>
+      <TourHostAccess
+        accessKey={accessKey}
+        defaultReport={
+          isTourOnly ? undefined : (
+            <TourEoiReport key={accessKey} accessKey={accessKey} />
+          )
+        }
+      >
         {(hosts) => (
           <CoordinatorReport
             key={accessKey}

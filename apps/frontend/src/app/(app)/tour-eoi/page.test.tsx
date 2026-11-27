@@ -331,6 +331,40 @@ afterEach(() => {
 });
 
 describe("TourEoiPage", () => {
+  it.each([
+    { data: [], isError: false },
+    { data: undefined, isError: true },
+  ])(
+    "preserves a mixed-role reader's default report when hosts are unavailable (%o)",
+    (hosts) => {
+      signedIn(
+        ["tour_eoi.read", "tour_eoi.allocate", "sevadar.read"],
+        ["NATIONAL_VIEWER", "TOUR_COORDINATOR"],
+      );
+      useTourHosts.mockReturnValue(hosts);
+      render(<TourEoiPage />);
+      expect(
+        screen.getByRole("heading", { name: "Melbourne tour EOIs" }),
+      ).toBeVisible();
+      expect(lastParams().host).toBeUndefined();
+      expect(screen.queryByLabelText("Tour host")).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    { data: [], isError: false },
+    { data: undefined, isError: true },
+  ])(
+    "does not request any report for a tour-only reader without confirmed hosts (%o)",
+    (hosts) => {
+      signedIn(["tour_eoi.read", "tour_eoi.allocate"], ["TOUR_COORDINATOR"]);
+      useTourHosts.mockReturnValue(hosts);
+      render(<TourEoiPage />);
+      expect(useTourEoiSevadars).not.toHaveBeenCalled();
+      expect(useTourEoiCoverage).not.toHaveBeenCalled();
+    },
+  );
+
   it("switches the report and coverage together without retaining another host's applicants", async () => {
     signedIn(["tour_eoi.read", "tour_eoi.allocate"], ["TOUR_COORDINATOR"]);
     useTourHosts.mockReturnValue({ data: ["perth", "sydney"] });

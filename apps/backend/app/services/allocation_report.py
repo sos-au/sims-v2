@@ -188,12 +188,13 @@ def build_allocation_report(
     if len(demand_rows) > limit:
         raise ValueError(f"Allocation report exceeds {limit} rows; narrow filters")
     # Centre scope alone is not authority for drafts (including unrestricted
-    # centre scope). Direct service calls with no principal stay operational.
+    # centre scope). Host-scoped coordinators see drafts in their tour workspace,
+    # not in this general report or its CSV. Calls with no principal stay operational.
     tour_targets = {
         demand.id
         for demand, event, event_type in demand_rows
         if access
-        and access.can_plan_tours
+        and access.can_plan_tours_nationally
         and event_type == MASTER_TOUR_EVENT_TYPE_CODE
         and report_permission in access.permissions_for(event.centre_id)
     }
