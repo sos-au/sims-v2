@@ -3,11 +3,28 @@
 import pytest
 
 from app.core.config import settings
+from app.core.tour_eoi_identity import verified_reference_hash, verified_reference_v1
 from app.services.tour_allocation_candidates import candidates
 from app.tests.test_tour_allocation_sources import _mirror
 from app.tests.tour_eoi_support import make_centre, make_sevadar
 
 pytestmark = pytest.mark.unit
+
+
+def test_card_reference_guards_preserve_existing_legacy_drafts_and_exact_card_ids():
+    def key(ref, location="adelaide", mode="verified"):
+        return verified_reference_hash(location, mode, ref)
+
+    legacy = verified_reference_v1("adelaide", "verified", "120")
+    assert legacy and key("000120") == key("120") == legacy
+    long_card = "120".zfill(32)
+    other_card = "120".zfill(10)
+    assert verified_reference_v1("adelaide", "verified", long_card) is None
+    assert all((key(long_card), key(other_card), key(long_card, "darwin")))
+    assert len({legacy, key(long_card), key(other_card), key(long_card, "darwin")}) == 4
+    assert key(long_card, mode="guest") is None
+    assert key(long_card + "0") is None
+    assert key("1" * 9 + "x") is None
 
 
 @pytest.mark.parametrize(

@@ -11,6 +11,7 @@ from app.models.sangat import Sangat, SangatStatus
 from app.models.sevadar import SevadarStatus
 from app.models.tour_allocation import TourAllocationContact
 from app.models.user import RolePermission
+from app.services.tour_allocation_candidates import candidates
 from app.services.tour_contact_matches import full_phone
 from app.tests.test_tour_allocation_contact_import import BASE, contact, mirror, upload
 from app.tests.tour_eoi_support import configure, make_centre, make_sevadar, user_with
@@ -127,6 +128,27 @@ def test_exact_cross_centre_is_a_proposal_until_reviewed(planner, session, pool)
     assert audit.entity_id == eoi.id
     assert "0491570006" not in audit.model_dump_json()
     assert "PerSon" not in audit.model_dump_json()
+
+
+def test_interstate_card_only_references_survive_ranking_and_contact_confirmation(
+    planner, session, pool
+):
+    mel, home = pool
+    card = "120".zfill(32)
+    other_card = "120".zfill(10)
+    one = mirror(session, mel, ref=card, legacy_sevadar_id=None)
+    other = mirror(session, mel, ref=other_card, legacy_sevadar_id=None)
+    legacy = mirror(session, mel, ref="120")
+    profile = person(session, home)
+    upload(planner, [contact(card)])
+    eligible = {p.submission_id for p in candidates(session, "melbourne")}
+    assert eligible == {one.id, other.id, legacy.id}
+    (review,) = rows(planner)
+    assert review["status"] == "ready" and review["submission_id"] == one.id
+    assert confirm(planner, [pair(review)]).json() == {"confirmed": 1}
+    assert candidates(session, "melbourne", submission_id=one.id)[0].sevadar_id == profile.id
+    mirror(session, mel, ref=other_card, legacy_sevadar_id=None, availability="no")
+    assert {p.submission_id for p in candidates(session, "melbourne")} == {one.id, legacy.id}
 
 
 @pytest.mark.parametrize(

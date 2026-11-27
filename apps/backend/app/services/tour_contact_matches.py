@@ -12,7 +12,7 @@ from sqlmodel import Session, col
 
 from app.core import file_lock
 from app.core.config import settings
-from app.core.tour_eoi_identity import identity_digest_v1, verified_reference_v1
+from app.core.tour_eoi_identity import identity_digest_v1, verified_reference_hash
 from app.models.centre import Centre
 from app.models.sangat import Sangat, SangatStatus
 from app.models.seva_area import Event
@@ -224,7 +224,7 @@ def _reservations(db: Session, destination: TourHost, *, lock: bool) -> Reservat
     for sub_id, sid, slug, mode, reference, active in db.execute(
         native.with_for_update(read=True) if lock else native
     ):
-        if ref := verified_reference_v1(slug, mode, reference):
+        if ref := verified_reference_hash(slug, mode, reference):
             result.refs[ref] += 1
         if active and sid:
             result.people[sid].add(sub_id)
@@ -346,7 +346,9 @@ def _review(
         status, reason, profile = _base_status(key, directory)
         token = None
         established = row.sevadar_id or contact.confirmed_sevadar_id
-        ref = verified_reference_v1(row.location_slug, row.identity_mode, row.external_reference_id)
+        ref = verified_reference_hash(
+            row.location_slug, row.identity_mode, row.external_reference_id
+        )
         if established:
             current = directory.linked.get(established)
             if (

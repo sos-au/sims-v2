@@ -14,6 +14,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import Session, col, select
 
 from app.core.config import settings
+from app.core.tour_eoi_identity import is_card_reference
 from app.models.centre import AustralianState, Centre
 from app.models.sangat import Sangat, SangatStatus
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -204,6 +205,9 @@ def _unlinked_candidates(
                     col(sub.location_slug),
                     col(sub.identity_mode),
                     col(sub.legacy_sevadar_id),
+                    # Long cards have no legacy integer. Use their exact text;
+                    # keep short, zero-padded v1 aliases in the same partition.
+                    case((col(sub.legacy_sevadar_id).is_(None), col(sub.external_reference_id))),
                     case((col(sub.identity_mode) == "guest", col(sub.id))),
                 ),
                 order_by=(
@@ -250,7 +254,6 @@ def _unlinked_candidates(
                 and_(
                     r.identity_mode == "verified",
                     r.location_slug != destination,
-                    r.legacy_sevadar_id.is_not(None),
                     func.trim(r.initials) != "",
                     ~same_source_person,
                 ),
@@ -271,10 +274,8 @@ def _unlinked_candidates(
     for row in db.execute(query).mappings():
         reference = row["external_reference_id"]
         if row["identity_mode"] == "verified" and not (
-            reference.isascii()
-            and reference.isdigit()
-            and 1 <= len(reference) <= 9
-            and int(reference) == row["legacy_sevadar_id"]
+            is_card_reference(reference)
+            and (int(reference) if len(reference) <= 9 else None) == row["legacy_sevadar_id"]
             and any(c.isalpha() for c in row["initials"])
         ):
             continue

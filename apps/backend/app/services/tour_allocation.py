@@ -18,7 +18,7 @@ from sqlmodel import Session, col, select
 
 from app.core.config import settings
 from app.core.time import centre_today, utc_now
-from app.core.tour_eoi_identity import identity_digest_v1, verified_reference_v1
+from app.core.tour_eoi_identity import identity_digest_v1, verified_reference_hash
 from app.models.centre import Centre
 from app.models.sangat import Sangat, SangatStatus
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType
@@ -686,7 +686,7 @@ def add(
             raise HTTPException(
                 409, "The identity of a planned EOI changed. Review the existing plan."
             )
-        reference = verified_reference_v1(
+        reference = verified_reference_hash(
             source.location_slug, source.identity_mode, source.external_reference_id
         )
         _check_slot(drafts, identifier, person.sevadar_id, area_id, verified_reference=reference)

@@ -38,6 +38,7 @@ from app.core import file_lock
 from app.core.config import REMOVAL_GUARD_FRACTION, RUN_DEADLINE_SECONDS, settings
 from app.core.sqlite import is_sqlite_url
 from app.core.time import utc_now
+from app.core.tour_eoi_identity import is_card_reference
 from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
@@ -71,7 +72,6 @@ _LOCK = threading.Lock()
 LOCK_FILE_NAME = ".tour-eoi-sync.lock"
 
 _REFERENCE_RE = re.compile(r"[0-9]{1,9}")
-_CARD_REFERENCE_RE = re.compile(r"[0-9]{1,32}")
 # tour_eoi_submission.external_reference_id column width.
 _REFERENCE_MAX_CHARS = 64
 _NAME_SPLIT_RE = re.compile(r"[\s\-]+")
@@ -151,7 +151,7 @@ def match_submission(
     if card_owner is not None:
         possible[card_owner.sevadar_id] = card_owner
     if not possible:
-        if not _CARD_REFERENCE_RE.fullmatch(item.external_reference_id):
+        if not is_card_reference(item.external_reference_id):
             return TourEoiMatchStatus.INVALID_REFERENCE.value, None
         return TourEoiMatchStatus.NOT_FOUND.value, None
     # Never break an identifier collision by initials, or silently reassign a reviewed link.
@@ -438,7 +438,7 @@ def _apply_snapshot(
     card_ids = {
         i.external_reference_id
         for i in verified
-        if i.access_active and _CARD_REFERENCE_RE.fullmatch(i.external_reference_id)
+        if i.access_active and is_card_reference(i.external_reference_id)
     }
     reviewed = _reviewed_profiles(
         session,
