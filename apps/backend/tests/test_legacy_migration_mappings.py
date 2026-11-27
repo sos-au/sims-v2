@@ -425,3 +425,58 @@ def test_canonical_topology_skips_absent_satellites_and_rejects_orphans() -> Non
         ],
     )
     assert [(s["id"], p["id"]) for s, p in pairs] == [("lst", "mel"), ("hba", "mel")]
+
+
+def test_language_map_covers_reviewed_spellings() -> None:
+    bundle = load_mapping_bundle(ROOT)
+    mappings = {
+        "LITTLE ENGLISH": "english",
+        "BASIC SPANISH": "spanish",
+        "FRENCH": "french",
+        "GUJURATI": "gujarati",
+        "HARYANWI": "haryanvi",
+        "HARIYANVI": "haryanvi",
+        "JAPANEESE": "japanese",
+        "KISWAHILI": "swahili",
+        "PAHADI": "pahari",
+        "KANGRI (HIMACHALI)": "pahari",
+        "TAGLO": "tagalog",
+        "KANNADA": "kannada",
+        "RUSSIAN": "russian",
+        "RUSSIAN (BEGINNER)": "russian",
+        "CZECH": "czech",
+        "SLOVAK": "slovak",
+        "DUTCH": "dutch",
+        "FINNISH": "finnish",
+        "TURKISH": "turkish",
+        "MALYALAM": "malayalam",
+    }
+    for source, target in mappings.items():
+        assert bundle.code("Language", source, "language", "code") == target
+
+
+def test_language_targets_exist_in_reference_list() -> None:
+    bundle = load_mapping_bundle(ROOT)
+    reference = json.loads(
+        (Path(__file__).parents[1] / "fixtures" / "reference" / "languages.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    codes = {row["code"] for row in reference["languages"]}
+    targets = {
+        target
+        for (field, _), row in bundle.codes.items()
+        if field == "Language"
+        for target in [bundle.code(field, _, "language", "code")]
+    }
+    assert targets <= codes
+    assert {
+        "kannada",
+        "russian",
+        "czech",
+        "slovak",
+        "dutch",
+        "finnish",
+        "turkish",
+        "malayalam",
+    } <= codes
