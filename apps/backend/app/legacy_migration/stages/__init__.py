@@ -1,7 +1,6 @@
 from .archive import archive_decision_issues, migrate_archive, run_archive_stage
 from .attendance import (
     attendance_decision_issues,
-    local_timestamp_to_utc,
     migrate_attendance,
     reconcile_attendance,
 )
@@ -36,7 +35,6 @@ __all__ = [
     "run_archive_stage",
     "migrate_archive",
     "attendance_decision_issues",
-    "local_timestamp_to_utc",
     "migrate_attendance",
     "reconcile_attendance",
     "evidence_decision_issues",

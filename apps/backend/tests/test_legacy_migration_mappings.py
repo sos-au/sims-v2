@@ -344,25 +344,25 @@ def test_dependent_exception_must_match_issue_evidence() -> None:
         validate_decisions([decision], identity, [issue])
 
 
-def test_ambiguity_decision_timestamp_field_matches_issue_kind() -> None:
+def test_attendance_fold_decision_without_issue_is_ignored() -> None:
     identity = SourceIdentity("schema", "media", ("a" * 64,))
-    issue = MigrationIssue(
-        "ATTENDANCE_AMBIGUOUS_START_TIME",
-        SourceRef("attandancemgmt_attendance:1:start_time", "x", "b" * 64),
-    )
-    decision = {
-        "issue_id": issue.issue_id,
+    fold_decision = {
+        "issue_id": "issue_" + "c" * 64,
         "resolution": "MIGRATE",
         "source_identity_digest": identity.digest,
         "fold": 0,
-        "timestamp_field": "end_time",
+        "timestamp_field": "start_time",
     }
-    with pytest.raises(MappingError, match="timestamp field"):
-        validate_decisions([decision], identity, [issue])
-    missing_fold = dict(decision, fold=None)
-    missing_fold.pop("fold")
-    with pytest.raises(MappingError, match="fold"):
-        validate_decisions([missing_fold], identity, [issue])
+    assert validate_decisions([fold_decision], identity, []) == ()
+    with pytest.raises(MappingError, match="unknown issue ID"):
+        validate_decisions([dict(fold_decision, resolution="ARCHIVE")], identity, [])
+    without_fold = {
+        key: value for key, value in fold_decision.items() if key not in {"fold", "timestamp_field"}
+    }
+    with pytest.raises(MappingError, match="unknown issue ID"):
+        validate_decisions([without_fold], identity, [])
+    with pytest.raises(MappingError, match="canonical source identity"):
+        validate_decisions([dict(fold_decision, source_identity_digest="d" * 64)], identity, [])
 
 
 def test_fixture_column_addition_blocks_field_inspection(tmp_path: Path) -> None:

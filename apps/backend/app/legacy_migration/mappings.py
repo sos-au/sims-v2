@@ -1307,6 +1307,12 @@ def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
         raise MappingError(f"invalid attendance timestamp field at {index}")
 
 
+def _is_attendance_fold_decision(item: Mapping[str, Any]) -> bool:
+    # v1 attendance times are UTC, so the importer no longer asks fold questions;
+    # decision files from earlier runs can still hold their answers.
+    return item["resolution"] == "MIGRATE" and {"fold", "timestamp_field"} <= item.keys()
+
+
 def validate_decisions(
     decisions: Iterable[Mapping[str, Any]],
     identity: SourceIdentity,
@@ -1326,6 +1332,8 @@ def validate_decisions(
             raise MappingError("decision canonical source identity does not match current source")
         _validate_decision_schema(item, index)
         issue_id = item["issue_id"]
+        if issue_id not in issues and _is_attendance_fold_decision(item):
+            continue
         if issue_id not in issues:
             raise MappingError(f"unknown issue ID: {issue_id}")
         if issue_id in seen:
@@ -1335,14 +1343,6 @@ def validate_decisions(
         approved_role = item.get("approved_role")
         issue = issues[issue_id]
         issue_kind = getattr(issue, "kind", "")
-        if issue_kind.startswith("ATTENDANCE_AMBIGUOUS_"):
-            expected_field = issue_kind.removeprefix("ATTENDANCE_AMBIGUOUS_").lower()
-            if item.get("timestamp_field") != expected_field or "fold" not in item:
-                raise MappingError(
-                    "attendance ambiguity decisions require matching timestamp field and fold"
-                )
-            if item["resolution"] != "MIGRATE":
-                raise MappingError("attendance ambiguity decisions require MIGRATE resolution")
         if (
             issue_kind in {"identity_invalid", "identity_collision"}
             and item["resolution"] != "ARCHIVE"
