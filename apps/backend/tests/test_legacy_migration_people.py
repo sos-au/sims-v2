@@ -155,3 +155,44 @@ def test_stage_order_is_reference_before_people(tmp_path: Path) -> None:
     assert reference.stage == "reference"
     assert people.stage == "people"
     assert reference.status is RunStatus.SUCCEEDED
+
+
+def _migrate_with_person_names(
+    tmp_path: Path, first: str, middle: str | None, last: str
+) -> tuple[RunStatus, list[tuple[object, ...]]]:
+    fixture = build_legacy_database(tmp_path / "source")
+    with closing(sqlite3.connect(fixture.database_path)) as connection:
+        connection.execute(
+            'UPDATE "sangat_person" SET "first_name" = ?, "middle_name" = ?, "last_name" = ? '
+            'WHERE "id" = ?',
+            (first, middle, last, 100),
+        )
+        connection.commit()
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
+    with closing(sqlite3.connect(result.target_db)) as connection:
+        rows = connection.execute(
+            "SELECT first_name, middle_name, last_name FROM sangat WHERE first_name = ?",
+            (first.strip(),),
+        ).fetchall()
+    return result.status, [tuple(row) for row in rows]
+
+
+def test_blank_family_name_uses_middle_name(tmp_path: Path) -> None:
+    _, rows = _migrate_with_person_names(tmp_path, "Zed", " Quill ", "  ")
+    assert rows == [("Zed", " Quill ", "Quill")]
+
+
+def test_blank_family_and_middle_name_use_first_name(tmp_path: Path) -> None:
+    _, rows = _migrate_with_person_names(tmp_path, " Zed ", "  ", "")
+    assert [row[2] for row in rows] == ["Zed"]
+
+
+def test_blank_first_name_still_quarantines_with_blank_family_name(tmp_path: Path) -> None:
+    status, rows = _migrate_with_person_names(tmp_path, "  ", "Quill", "")
+    assert status is RunStatus.BLOCKED
+    assert rows == []
