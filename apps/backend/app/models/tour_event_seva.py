@@ -1,0 +1,67 @@
+"""API shapes for explicitly applying a saved tour plan to an event's roster."""
+
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class TourEventSevaDates(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dates: list[date] = Field(min_length=1, max_length=31)
+
+    @field_validator("dates")
+    @classmethod
+    def distinct_dates(cls, dates: list[date]) -> list[date]:
+        if len(set(dates)) != len(dates):
+            raise ValueError("Select each event date only once.")
+        return sorted(dates)
+
+
+class TourEventSevaConfirm(TourEventSevaDates):
+    preview_token: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class TourEventSevaSkippedDate(BaseModel):
+    date: date
+    reason: str
+
+
+class TourEventSevaPreviewRow(BaseModel):
+    allocation_id: str
+    display_name: str
+    area_label: str
+    ready_dates: list[date]
+    already_assigned_dates: list[date]
+    skipped_dates: list[TourEventSevaSkippedDate]
+
+
+class TourEventSevaPreview(BaseModel):
+    preview_token: str
+    dates: list[date]
+    rows: list[TourEventSevaPreviewRow]
+    ready_count: int
+    already_assigned_count: int
+    skipped_count: int
+
+
+class TourEventSevaResult(BaseModel):
+    created_count: int
+    already_assigned_count: int
+    skipped_count: int
+
+
+class TourEventSevaRosterItem(BaseModel):
+    id: str
+    display_name: str
+    source_location_slug: str | None
+    seva_area_label: str
+    service_date: date
+    assignment_kind: Literal["profile", "event_only"]
+    needs_review: bool = False
+
+
+class TourEventSevaRoster(BaseModel):
+    total: int
+    items: list[TourEventSevaRosterItem]

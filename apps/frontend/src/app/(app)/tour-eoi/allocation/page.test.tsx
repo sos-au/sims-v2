@@ -55,6 +55,7 @@ const user = {
 };
 function board(host = "melbourne"): TourAllocationWorkspace {
   return {
+    can_publish_event_seva: false,
     events: [{ id: "e", name: "Test master tour", archived: false }],
     event_id: "e",
     configured_sources: [host],
@@ -123,7 +124,7 @@ function openGuestMatching() {
   expect(mock.guests).toHaveBeenCalledWith("sydney", "unmatched", 0);
 }
 describe("Tour EOI allocation", () => {
-  it("allows only the assigned host and draft tools for a Tour Coordinator", () => {
+  it("scopes Tour Coordinators to their assigned host and hides contact management", () => {
     mock.me.mockReturnValue({
       user: {
         is_national: false,

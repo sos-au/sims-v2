@@ -8,14 +8,15 @@ from __future__ import annotations
 
 from typing import Literal
 
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, case, func, literal, or_, union
+from sqlalchemy import select as sa_select
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, SQLModel, col, select
 
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
-from app.models.tour_allocation import TourAllocation
+from app.models.tour_allocation import TourAllocation, TourEventSevaDay
 from app.services.auth import EffectiveAccess
 
 
@@ -94,16 +95,68 @@ def _area_ancestors(
 
 
 def _allocated_by_event_area(db: Session, *, event_ids: set[str]) -> dict[tuple[str, str], int]:
+    """Count distinct people, not dated assignments; unpublished drafts never enter this query."""
     if not event_ids:
         return {}
-    rows = db.exec(
-        select(Seva.event_id, Seva.seva_area_id, func.count(func.distinct(Seva.sevadar_id)))
+    regular = sa_select(
+        col(Seva.event_id), col(Seva.seva_area_id), literal("person"), col(Seva.sevadar_id)
+    ).where(
+        col(Seva.event_id).in_(event_ids),
+        Seva.status == SevaStatus.ACTIVE,
+        col(Seva.deleted_at).is_(None),
+    )
+    day = TourEventSevaDay
+    # A previously unlinked visitor may acquire an explicit SIMS match between
+    # two dates. Use only the saved identities, never names or the mutable feed.
+    known = aliased(day)
+    represented_by_live_seva = (
+        sa_select(1)
         .where(
-            Seva.event_id.in_(event_ids),
+            col(Seva.event_id) == col(known.event_id),
+            col(Seva.seva_area_id) == col(known.seva_area_id),
+            col(Seva.sevadar_id) == col(known.sevadar_id),
             Seva.status == SevaStatus.ACTIVE,
-            Seva.deleted_at.is_(None),
+            col(Seva.deleted_at).is_(None),
         )
-        .group_by(Seva.event_id, Seva.seva_area_id)
+        .correlate(known)
+        .exists()
+    )
+    also_published_with_profile = (
+        sa_select(1)
+        .where(
+            known.event_id == day.event_id,
+            known.seva_area_id == day.seva_area_id,
+            col(known.sevadar_id).is_not(None),
+            or_(col(known.seva_id).is_(None), represented_by_live_seva),
+            or_(
+                known.submission_id == day.submission_id,
+                known.verified_reference_hash == day.verified_reference_hash,
+            ),
+        )
+        .correlate(day)
+        .exists()
+    )
+    event_only = sa_select(
+        col(day.event_id),
+        col(day.seva_area_id),
+        case(
+            (col(day.sevadar_id).is_not(None), "person"),
+            (col(day.verified_reference_hash).is_not(None), "reference"),
+            else_="submission",
+        ),
+        func.coalesce(
+            col(day.sevadar_id), col(day.verified_reference_hash), col(day.submission_id)
+        ),
+    ).where(
+        col(day.event_id).in_(event_ids),
+        col(day.seva_id).is_(None),  # a linked Seva is already counted when active
+        or_(col(day.sevadar_id).is_not(None), ~also_published_with_profile),
+    )
+    people = union(regular, event_only).subquery()
+    rows = db.execute(
+        sa_select(people.c.event_id, people.c.seva_area_id, func.count())
+        .select_from(people)
+        .group_by(people.c.event_id, people.c.seva_area_id)
     ).all()
     return {(event_id, area_id): int(count) for event_id, area_id, count in rows}
 

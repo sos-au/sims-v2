@@ -475,6 +475,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Import contact details for submitted EOIs in one source location",
         ),
         _action(
+            "tour_allocation.apply",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Apply approved tour allocations to dated event seva",
+        ),
+        _action(
             "tour_allocation.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Plan a Tour EOI assignment",
@@ -1552,6 +1557,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.tour_allocation_contacts:import_contacts",
         status=CoverageStatus.COVERED,
         action_codes=("tour_allocation.contacts_import",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_event_seva:confirm",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.apply", "seva.create"),
     ),
     CoverageEntry(
         site="app.services.tour_allocation:add",

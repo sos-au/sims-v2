@@ -380,6 +380,7 @@ function PeopleBoard({
         <p role="note">Archived event: allocations are read-only.</p>
       )}
       <AllocationRoster
+        accessKey={accessKey}
         rosterTools={
           canManageIdentities &&
           !event.archived && (

@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -13,9 +14,10 @@ from sqlmodel import Session, select
 from app.core.time import utc_now_naive
 from app.models.audit_log import AuditLog
 from app.models.role_enum import Role
+from app.models.seva import SevaStatus
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
-from app.models.tour_allocation import TourAllocation
+from app.models.tour_allocation import TourAllocation, TourEventSevaDay
 from app.tests.test_allocation_report import (
     _add_demand,
     _add_seva,
@@ -150,6 +152,68 @@ def _summary(body: dict) -> tuple[int, int, int, str]:
         value["allocated"],
         value["variance"],
         value["status"],
+    )
+
+
+def test_published_days_count_people_once_without_exposing_unpublished_drafts(
+    authz_client, session: Session
+) -> None:
+    world = _tour_world(session, "DAYS")
+    member = _make_sevadar(session, world.centre.id, "Local")
+    other = _make_centre(session, "VIS", "Visiting Centre")
+    visitor = _make_sevadar(session, other.id, "Visitor")
+    member_seva = _add_seva(
+        session, sevadar_id=member.id, event_id=world.event.id, seva_area_id=world.leaf_a.id
+    )
+    for submission in ("linked", "guest", "visitor", "not-published"):
+        _placement(session, world, target=world.demand_a, submission=submission)
+    for day in (1, 2):
+        for submission, person, seva_id in (
+            ("linked", member.id, member_seva.id),
+            ("guest", None, None),
+            ("visitor", visitor.id if day == 2 else None, None),
+        ):
+            session.add(
+                TourEventSevaDay(
+                    event_id=world.event.id,
+                    seva_area_id=world.leaf_a.id,
+                    area_label="Seva",
+                    allocation_id=f"plan-{submission}",
+                    submission_id=submission,
+                    source_location_slug="melbourne",
+                    service_date=date(2027, 5, day),
+                    display_name=submission,
+                    sevadar_id=person,
+                    seva_id=seva_id,
+                )
+            )
+    session.commit()
+    regular = _rows_by_area(_report(authz_client, world.centre_admin, world.event.id))
+    planner = _rows_by_area(_report(authz_client, world.planner, world.event.id))
+    assert (regular[world.leaf_a.id]["allocated"], regular[world.leaf_b.id]["allocated"]) == (3, 0)
+    assert (planner[world.leaf_a.id]["allocated"], planner[world.leaf_b.id]["allocated"]) == (4, 0)
+    # After a local profile is linked, an earlier unlinked day is still a
+    # genuine event-only place if all ordinary assignments are later closed.
+    session.add(
+        TourEventSevaDay(
+            event_id=world.event.id,
+            seva_area_id=world.leaf_a.id,
+            area_label="Seva",
+            allocation_id="plan-linked",
+            submission_id="linked",
+            source_location_slug="melbourne",
+            service_date=date(2027, 4, 30),
+            display_name="linked",
+        )
+    )
+    member_seva.status = SevaStatus.CLOSED
+    session.add(member_seva)
+    session.commit()
+    assert (
+        _rows_by_area(_report(authz_client, world.centre_admin, world.event.id))[world.leaf_a.id][
+            "allocated"
+        ]
+        == 3
     )
 
 

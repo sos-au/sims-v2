@@ -6,7 +6,7 @@ from typing import Annotated, NamedTuple
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
 from fastapi import File as FileParam
-from sqlalchemy import and_
+from sqlalchemy import and_, func
 from sqlmodel import Session, col, select
 
 from app.api.deps import CurrentAccess, CurrentUser, SessionDep
@@ -14,6 +14,7 @@ from app.api.routes import tour_eoi as eoi
 from app.core.time import centre_today
 from app.models.file import File
 from app.models.sangat import Sangat
+from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import Event
 from app.models.sevadar import Sevadar
 from app.models.tour_allocation import (
@@ -26,9 +27,19 @@ from app.models.tour_allocation import (
     TourAllocationWorkspace,
     TourContactImport,
     TourContactImportResult,
+    TourEventSevaDay,
+)
+from app.models.tour_event_seva import (
+    TourEventSevaConfirm,
+    TourEventSevaDates,
+    TourEventSevaPreview,
+    TourEventSevaResult,
+    TourEventSevaRoster,
+    TourEventSevaRosterItem,
 )
 from app.services import tour_allocation as plans
 from app.services import tour_allocation_contacts as contacts
+from app.services import tour_event_seva as publication
 from app.services.auth import EffectiveAccess
 from app.services.files import photo_url
 from app.services.tour_allocation_candidates import Destination
@@ -68,6 +79,105 @@ def get_tour_allocation_setup(
     destination: Destination, db: SessionDep, access: CurrentAccess
 ) -> TourAllocationSetup:
     return plans.setup(db, destination, access)
+
+
+@router.get("/{destination}/{event_id}/event-seva")
+def list_tour_event_seva(
+    destination: Destination,
+    event_id: str,
+    db: SessionDep,
+    access: CurrentAccess,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> TourEventSevaRoster:
+    event = plans.readable_event(db, destination, event_id, access)
+    day = TourEventSevaDay
+    total = db.exec(select(func.count()).select_from(day).where(day.event_id == event.id)).one()
+    rows = db.exec(
+        select(day)
+        .where(day.event_id == event.id)
+        .order_by(day.service_date, day.area_label, day.display_name, day.id)
+        .offset(offset)
+        .limit(limit)
+    ).all()
+    # The durable fallback is an EOI label, not a name copied from the directory
+    # by a potentially more privileged publisher. Recheck profile access on read.
+    ids = {row.sevadar_id for row in rows if row.sevadar_id}
+    names = (
+        {
+            sid: " ".join(filter(None, (first, last))).strip()
+            for sid, home, first, last in db.exec(
+                select(Sevadar.id, Sangat.centre_id, Sangat.first_name, Sangat.last_name)
+                .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+                .where(col(Sevadar.id).in_(ids))
+            )
+            if "sevadar.read" in access.permissions_for(home)
+        }
+        if ids
+        else {}
+    )
+    linked_ids = {row.seva_id for row in rows if row.seva_id}
+    linked = (
+        {s.id: s for s in db.exec(select(Seva).where(col(Seva.id).in_(linked_ids)))}
+        if linked_ids
+        else {}
+    )
+
+    def needs_review(row: TourEventSevaDay) -> bool:
+        if not row.seva_id:
+            return False
+        s = linked.get(row.seva_id)
+        return (
+            s is None
+            or s.deleted_at is not None
+            or s.status != SevaStatus.ACTIVE
+            or (s.sevadar_id, s.event_id, s.seva_area_id)
+            != (row.sevadar_id, row.event_id, row.seva_area_id)
+            or (s.start_date is not None and s.start_date > row.service_date)
+            or (s.end_date is not None and s.end_date < row.service_date)
+        )
+
+    return TourEventSevaRoster(
+        total=total,
+        items=[
+            TourEventSevaRosterItem(
+                id=row.id,
+                display_name=(names.get(row.sevadar_id) if row.sevadar_id else None)
+                or row.display_name,
+                source_location_slug=row.source_location_slug,
+                seva_area_label=row.area_label,
+                service_date=row.service_date,
+                assignment_kind="profile" if row.seva_id else "event_only",
+                needs_review=needs_review(row),
+            )
+            for row in rows
+        ],
+    )
+
+
+@router.post("/{destination}/{event_id}/event-seva/preview")
+def preview_tour_event_seva(
+    destination: Destination,
+    event_id: str,
+    body: TourEventSevaDates,
+    db: SessionDep,
+    access: CurrentAccess,
+) -> TourEventSevaPreview:
+    return publication.preview(db, destination, event_id, body.dates, access)
+
+
+@router.post("/{destination}/{event_id}/event-seva/confirm")
+def confirm_tour_event_seva(
+    destination: Destination,
+    event_id: str,
+    body: TourEventSevaConfirm,
+    db: SessionDep,
+    user: CurrentUser,
+    access: CurrentAccess,
+) -> TourEventSevaResult:
+    return publication.confirm(
+        db, destination, event_id, body.dates, body.preview_token, access, user.id
+    )
 
 
 @router.post(

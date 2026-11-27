@@ -12,6 +12,7 @@ import { Tabs } from "@base-ui/react/tabs";
 import Link from "next/link";
 import { ApplicantAvatar } from "./applicant-avatar";
 import { PlacementForm } from "./placement-form";
+import { EventSeva } from "./event-seva";
 import { Pagination } from "@/components/pagination";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
@@ -37,12 +38,14 @@ const LIMIT = 100;
 export function AllocationRoster({
   host,
   data,
+  accessKey,
   canPlanDemand,
   canOpenProfile,
   rosterTools,
 }: {
   host: TourHost;
   data: TourAllocationWorkspace;
+  accessKey: string;
   canPlanDemand: boolean;
   canOpenProfile?: (centreId: string) => boolean;
   rosterTools?: ReactNode;
@@ -62,9 +65,8 @@ export function AllocationRoster({
   const [editing, setEditing] = useState<Placement | null>(null);
   const [removing, setRemoving] = useState<Placement | null>(null);
   const change = useChangeTourAllocation(host, data.event_id ?? "");
-  const archived = data.events.some(
-    (e) => e.id === data.event_id && e.archived,
-  );
+  const event = data.events.find((e) => e.id === data.event_id);
+  const archived = event?.archived ?? false;
   const activeTab = archived ? "allocations" : tab;
   const reset = () => {
     setDirectId(null);
@@ -445,6 +447,16 @@ export function AllocationRoster({
       )}
       {data.event_id && (
         <Tabs.Panel value="allocations" className={styles.tabPanel}>
+          {event && (
+            <EventSeva
+              key={`${host}:${event.id}:${accessKey}`}
+              host={host}
+              event={event}
+              accessKey={accessKey}
+              canPublish={data.can_publish_event_seva === true}
+              draftCount={data.assignments.length}
+            />
+          )}
           <div className={`card rotation-board ${styles.filterPanel}`}>
             <ReviewFilters
               filters={allocationFilters}
@@ -465,7 +477,8 @@ export function AllocationRoster({
           <section className="card card-pad">
             <h2>Allocations ({assigned.length.toLocaleString()})</h2>
             <p className={styles.subtle}>
-              Saved seva allocations for this event.
+              Planned areas for this event. Saving an allocation here does not
+              assign event days.
             </p>
             {!archived && editing && (
               <PlacementForm
@@ -574,7 +587,7 @@ export function AllocationRoster({
           destructive
           pending={change.isPending}
           title="Remove this tour allocation?"
-          description={`${removing.display_name} will no longer be assigned to ${removing.target_label} for this event. Their EOI and other allocations will be kept.`}
+          description={`Remove ${removing.display_name} from the plan for ${removing.target_label}? Their EOI, other allocations and any event seva already saved will be kept.`}
           confirmLabel="Remove allocation"
           onOpenChange={(open) => {
             if (!open) setRemoving(null);

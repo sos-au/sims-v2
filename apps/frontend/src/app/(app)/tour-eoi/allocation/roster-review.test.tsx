@@ -41,6 +41,7 @@ function setup(
   host: TourHost = "melbourne",
 ) {
   const data: TourAllocationWorkspace = {
+    can_publish_event_seva: false,
     event_id: "event",
     events: [{ id: "event", name: "Master Tour", archived: false }],
     configured_sources: ["melbourne", "adelaide"],
@@ -85,7 +86,14 @@ function setup(
     ],
   };
   prepare?.(data);
-  render(<AllocationRoster data={data} host={host} canPlanDemand={false} />);
+  render(
+    <AllocationRoster
+      data={data}
+      host={host}
+      canPlanDemand={false}
+      accessKey="test"
+    />,
+  );
 }
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);

@@ -23,7 +23,7 @@ from app.models.seva import Seva
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevadarStatus
-from app.models.tour_allocation import TourAllocation
+from app.models.tour_allocation import TourAllocation, TourEventSevaDay
 from app.models.tour_eoi import TourEoiSubmission
 from app.models.user import RolePermission
 from app.services import tour_allocation, tour_eoi_sync
@@ -113,6 +113,164 @@ def _input(submission_id, target_id):
     return dict(submission_id=submission_id, target_id=target_id, notes="Team briefing")
 
 
+def test_event_seva_roster_is_scoped_and_survives_draft_removal(authz_client, session, data):
+    event = session.get(Event, data.event)
+    day = centre_today(session, data.mel) + timedelta(days=30)
+    target = session.get(SevaDemand, data.a)
+    # A historical event-only assignment, without a draft or live EOI row.
+    row = TourEventSevaDay(
+        allocation_id=new_uuid(),
+        submission_id=new_uuid(),
+        source_location_slug="adelaide",
+        display_name="A.D.",
+        area_label="Kitchen",
+        event_id=event.id,
+        seva_area_id=target.seva_area_id,
+        service_date=day,
+        sevadar_id=data.adl_sevadar,
+    )
+    session.add(row)
+    session.commit()
+    roster = f"{BASE}/melbourne/{event.id}/event-seva"
+    assert authz_client.get(roster).json()["items"][0]["display_name"] == "Test Adelaide"
+    coordinator = user_with(session, "local-coord@example.test", (Role.TOUR_COORDINATOR, data.mel))
+    authz_client.set_user(coordinator)
+    assert authz_client.get(roster).json() == {
+        "total": 1,
+        "items": [
+            {
+                "id": row.id,
+                "display_name": "A.D.",
+                "source_location_slug": "adelaide",
+                "seva_area_label": "Kitchen",
+                "service_date": day.isoformat(),
+                "assignment_kind": "event_only",
+                "needs_review": False,
+            }
+        ],
+    }
+    assert authz_client.get(roster, params={"offset": 1}).json() == {"total": 1, "items": []}
+    assert authz_client.get(f"{BASE}/sydney/{data.syd_event}/event-seva").status_code == 403
+    assert authz_client.get(f"{BASE}/melbourne/{data.syd_event}/event-seva").status_code == 404
+    event.is_active = False
+    session.add(event)
+    session.commit()
+    assert any(
+        e["id"] == event.id for e in authz_client.get(f"{BASE}/melbourne/setup").json()["events"]
+    )
+    assert authz_client.get(roster).json()["total"] == 1
+
+
+def test_event_seva_actions_require_permission_and_an_explicit_review(authz_client, session, data):
+    event = session.get(Event, data.event)
+    day = centre_today(session, data.mel) + timedelta(days=20)
+    event.start_date = event.end_date = day
+    session.add(event)
+    session.commit()
+    base = f"{BASE}/melbourne/{event.id}/event-seva"
+    selected = {"dates": [day.isoformat()]}
+    coordinator = user_with(session, "drafts@example.test", (Role.TOUR_COORDINATOR, data.mel))
+    national = user_with(session, "publisher@example.test", (Role.NATIONAL_ADMIN, None))
+    authz_client.set_user(coordinator)
+    assert authz_client.get(f"{BASE}/melbourne").json()["can_publish_event_seva"]
+    other = f"{BASE}/sydney/{data.syd_event}/event-seva"
+    forged = f"{BASE}/melbourne/{data.syd_event}/event-seva"
+    for url, expected in ((other, 403), (forged, 404)):
+        assert authz_client.post(url + "/preview", json=selected).status_code == expected
+        assert (
+            authz_client.post(
+                url + "/confirm", json={**selected, "preview_token": "a" * 64}
+            ).status_code
+            == expected
+        )
+    ordinary = user_with(session, "centre@example.test", (Role.CENTRE_ADMIN, data.mel))
+    authz_client.set_user(ordinary)
+    assert authz_client.post(base + "/preview", json=selected).status_code == 403
+    assert (
+        authz_client.post(
+            base + "/confirm", json={**selected, "preview_token": "a" * 64}
+        ).status_code
+        == 403
+    )
+    authz_client.set_user(national)
+    assert authz_client.get(f"{BASE}/melbourne").json()["can_publish_event_seva"]
+    assert authz_client.post(base + "/confirm", json=selected).status_code == 422
+    assert (
+        authz_client.post(base + "/preview", json={"dates": [day.isoformat()] * 2}).status_code
+        == 422
+    )
+    assert (
+        authz_client.post(
+            f"{BASE}/melbourne/{data.syd_event}/event-seva/preview", json=selected
+        ).status_code
+        == 404
+    )
+    preview = authz_client.post(base + "/preview", json=selected)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["ready_count"] == 0
+    result = authz_client.post(
+        base + "/confirm", json={**selected, "preview_token": preview.json()["preview_token"]}
+    )
+    assert result.status_code == 200 and result.json()["created_count"] == 0
+    assert authz_client.get(base).json() == {"total": 0, "items": []}
+
+
+def test_host_coordinator_can_apply_and_review_dated_seva(authz_client, session, data):
+    event = session.get(Event, data.event)
+    day = centre_today(session, data.mel) + timedelta(days=20)
+    event.start_date = event.end_date = day
+    demand = session.get(SevaDemand, data.a)
+    leaf = SevaArea(
+        name="Meal preparation",
+        code="PREP",
+        parent_id=demand.seva_area_id,
+        parent_centre_id=data.mel,
+        event_type_id=event.event_type_id,
+        depth=2,
+    )
+    session.add(leaf)
+    session.flush()
+    demand.seva_area_id = leaf.id
+    for id_ in (data.mel_eoi, data.adl):
+        row = session.get(TourEoiSubmission, id_)
+        row.availability = "yes"
+        row.unavailable_dates = []
+        session.add(row)
+    session.add_all([event, demand])
+    session.commit()
+
+    authz_client.set_user(
+        user_with(session, "operator@example.test", (Role.TOUR_COORDINATOR, data.mel))
+    )
+    base = f"{BASE}/melbourne/{event.id}/event-seva"
+    for id_ in (data.mel_eoi, data.adl):
+        assert authz_client.post(data.url, json=_input(id_, data.a)).status_code == 204
+    dates = {"dates": [day.isoformat()]}
+    preview = authz_client.post(base + "/preview", json=dates)
+    assert preview.status_code == 200 and preview.json()["ready_count"] == 2, preview.text
+    assert authz_client.get(base).json()["total"] == 0
+    body = {**dates, "preview_token": preview.json()["preview_token"]}
+    result = authz_client.post(base + "/confirm", json=body)
+    assert result.status_code == 200 and result.json()["created_count"] == 2, result.text
+    assert authz_client.post(base + "/confirm", json=body).json()["created_count"] == 0
+    saved = authz_client.get(base).json()["items"]
+    assert {r["assignment_kind"] for r in saved} == {"event_only", "profile"}
+    assert not any(r["needs_review"] for r in saved)
+    assert next(r for r in saved if r["source_location_slug"] == "adelaide")["display_name"] == "T."
+    assignment = session.exec(select(Seva).where(Seva.event_id == event.id)).one()
+    assert (assignment.start_date, assignment.end_date, assignment.seva_area_id) == (
+        day,
+        day,
+        leaf.id,
+    )
+    assignment.deleted_at = utc_now()
+    session.add(assignment)
+    session.commit()
+    assert [
+        r["assignment_kind"] for r in authz_client.get(base).json()["items"] if r["needs_review"]
+    ] == ["profile"]
+
+
 def test_setup_only_lists_host_events_without_loading_applicants(
     authz_client, session, data, monkeypatch
 ):
@@ -126,7 +284,15 @@ def test_setup_only_lists_host_events_without_loading_applicants(
     assert metadata.json() == {
         "configured_sources": ["melbourne", "adelaide"],
         "guest_feed_enabled": False,
-        "events": [{"id": data.event, "name": "Melbourne Tour", "archived": False}],
+        "events": [
+            {
+                "id": data.event,
+                "name": "Melbourne Tour",
+                "archived": False,
+                "start_date": None,
+                "end_date": None,
+            }
+        ],
         "event_id": data.event,
     }
     existing = session.get(Event, data.event)
@@ -702,7 +868,15 @@ def test_archived_event_keeps_draft_history_but_rejects_edits(authz_client, sess
     session.add(event)
     session.commit()
     board = authz_client.get(f"{BASE}/melbourne", params={"event_id": data.event}).json()
-    assert board["events"] == [{"id": data.event, "name": event.name, "archived": True}]
+    assert board["events"] == [
+        {
+            "id": data.event,
+            "name": event.name,
+            "archived": True,
+            "start_date": None,
+            "end_date": event.end_date.isoformat(),
+        }
+    ]
     assert not board["candidates"] and len(board["assignments"]) == 1
     assert authz_client.get(f"{BASE}/melbourne/setup").json()["events"] == board["events"]
     assert authz_client.get(f"{BASE}/melbourne").json()["event_id"] is None
