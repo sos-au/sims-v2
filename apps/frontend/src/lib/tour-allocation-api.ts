@@ -17,9 +17,21 @@ import type {
 import type { TourHost } from "@/lib/tour-allocation";
 import { queryKeys } from "@/lib/query-keys";
 
-export function useStartedTourAllocations() {
+export function useTourHosts(accessKey: string) {
   return useQuery({
-    queryKey: queryKeys.tourEoi.startedAllocations,
+    queryKey: [...queryKeys.tourEoi.all, "allocation-hosts", accessKey],
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<TourHost[]>("/api/v1/tour-eoi/allocation/hosts", {
+          signal,
+        })
+      ).data,
+  });
+}
+
+export function useStartedTourAllocations(accessKey = "") {
+  return useQuery({
+    queryKey: [...queryKeys.tourEoi.startedAllocations, accessKey],
     queryFn: async ({ signal }) =>
       (
         await api.get<TourAllocationStarted[]>(
@@ -44,9 +56,19 @@ export function useTourAllocationSetup(host: TourHost | "") {
   });
 }
 
-export function useTourAllocation(host: TourHost, eventId: string) {
+export function useTourAllocation(
+  host: TourHost,
+  eventId: string,
+  accessKey = "",
+) {
   return useQuery({
-    queryKey: [...queryKeys.tourEoi.all, "allocation", host, eventId],
+    queryKey: [
+      ...queryKeys.tourEoi.all,
+      "allocation",
+      host,
+      eventId,
+      accessKey,
+    ],
     // Do not retain a previous host's candidates while loading a new host.
     queryFn: async ({ signal }) =>
       (

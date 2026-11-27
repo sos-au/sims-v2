@@ -55,6 +55,7 @@ type EditorInputs = {
   assignableRoles: RoleCatalogueItem[];
   centres: RoleCentreRef[];
   assignableCentreIds: string[];
+  tourHostCentreIds?: string[];
   now: number;
 };
 
@@ -166,15 +167,21 @@ function ticksForRole(args: {
 export function useRoleCentresEditor(args: EditorInputs) {
   const { assignments, assignableRoles, centres, assignableCentreIds, now } =
     args;
-  const canGiveAll = useCanGiveAll();
+  const nationalAssign = useCanGiveAll();
   const [roleId, setRoleId] = React.useState("");
   const [allCentres, setAllCentres] = React.useState(true);
   const [unticked, setUnticked] = React.useState<string[]>([]);
+  const [chosenHosts, setChosenHosts] = React.useState<string[]>([]);
   const selectedRole = assignableRoles.find((item) => item.id === roleId);
-  const availableCentres = React.useMemo(
+  const hostOnly = selectedRole?.name === "TOUR_COORDINATOR";
+  const canGiveAll = nationalAssign && !hostOnly;
+  const assignableCentres = React.useMemo(
     () => centres.filter((item) => assignableCentreIds.includes(item.id)),
     [assignableCentreIds, centres],
   );
+  const availableCentres = hostOnly
+    ? assignableCentres.filter((c) => args.tourHostCentreIds?.includes(c.id))
+    : assignableCentres;
   const derived = withLabel(
     deriveCentres({
       selectedRole,
@@ -182,7 +189,11 @@ export function useRoleCentresEditor(args: EditorInputs) {
       availableCentres,
       canGiveAll,
       allCentres,
-      unticked,
+      unticked: hostOnly
+        ? availableCentres
+            .filter((c) => !chosenHosts.includes(c.id))
+            .map((c) => c.id)
+        : unticked,
       assignments,
       now,
     }),
@@ -192,12 +203,19 @@ export function useRoleCentresEditor(args: EditorInputs) {
     const prefilledFromHeld =
       derived.editMode && (derived.heldAll || derived.held.ids.length > 0);
     setRoleId(id);
+    if (
+      assignableRoles.find((item) => item.id === id)?.name ===
+      "TOUR_COORDINATOR"
+    ) {
+      setChosenHosts(heldCentres(assignments, id, now).ids);
+      return;
+    }
     const ticks = ticksForRole({
       next: assignableRoles.find((item) => item.id === id),
       current: heldCentres(assignments, id, now),
-      canGiveAll,
+      canGiveAll: nationalAssign,
       prefilledFromHeld,
-      availableCentres,
+      availableCentres: assignableCentres,
     });
     if (!ticks) return;
     setAllCentres(ticks.allCentres);
@@ -205,12 +223,16 @@ export function useRoleCentresEditor(args: EditorInputs) {
   }
 
   const toggleCentre = (id: string) =>
-    setUnticked((prev) =>
+    (hostOnly ? setChosenHosts : setUnticked)((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
 
   return {
     ...derived,
+    // Replacing the host set must not revoke an existing grant hidden by a centre search.
+    missingHeldHost:
+      hostOnly &&
+      derived.held.ids.some((id) => !availableCentres.some((c) => c.id === id)),
     roleId,
     selectedRole,
     chooseRole,

@@ -50,7 +50,8 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
   const { centres, centre, isAllCentres, setCentre, setAllCentres } =
     useCentre();
   const router = useRouter();
-  const { can, canInCentre, isQrOnly } = useCurrentUser();
+  const { can, canInCentre, isQrOnly, isTourOnly } = useCurrentUser();
+  const limitedWorkspace = isQrOnly || isTourOnly;
   const isApprover = !isQrOnly && can("attendance.approve");
   const waiting = useReviewCount(isApprover).data ?? 0;
   const [open, setOpen] = React.useState(false);
@@ -130,7 +131,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
 
   React.useEffect(() => {
     function openSearch(event: KeyboardEvent) {
-      if (isMobileViewport()) return;
+      if (limitedWorkspace || isMobileViewport()) return;
       const modifierPressed = isMac ? event.metaKey : event.ctrlKey;
       if (modifierPressed && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -141,7 +142,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
 
     document.addEventListener("keydown", openSearch);
     return () => document.removeEventListener("keydown", openSearch);
-  }, [isMac]);
+  }, [isMac, limitedWorkspace]);
 
   React.useEffect(() => {
     if (!searchOpen) return;
@@ -216,7 +217,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
         </svg>
       </button>
       {/* centre switcher */}
-      {!isQrOnly && (
+      {!limitedWorkspace && (
         <div ref={switcherRef} style={{ position: "relative" }}>
           <button
             className="centre-switch"
@@ -395,7 +396,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
         </div>
       )}
 
-      {!isQrOnly && (
+      {!limitedWorkspace && (
         <div ref={searchRef} className="topbar-search">
           <div className="searchbar">
             <Icon name="search" />
@@ -492,7 +493,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
         </div>
       )}
       <div style={{ flex: 1 }} />
-      {!isQrOnly && (
+      {!limitedWorkspace && (
         <>
           {isApprover ? (
             <Link

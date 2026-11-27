@@ -23,6 +23,7 @@ async function chooseParking() {
 
 const mock = vi.hoisted(() => ({
   me: vi.fn(),
+  hosts: vi.fn(),
   board: vi.fn(),
   started: vi.fn(),
   setup: vi.fn(),
@@ -35,6 +36,7 @@ const mock = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mock.push }) }));
 vi.mock("@/lib/hooks/use-current-user", () => ({ useCurrentUser: mock.me }));
 vi.mock("@/lib/tour-allocation-api", () => ({
+  useTourHosts: mock.hosts,
   useStartedTourAllocations: mock.started,
   useTourAllocation: mock.board,
   useTourAllocationSetup: mock.setup,
@@ -97,6 +99,7 @@ function boardWithApplicants(count: number): TourAllocationWorkspace {
 beforeEach(() => {
   vi.resetAllMocks();
   mock.me.mockReturnValue({ user, can: () => true });
+  mock.hosts.mockReturnValue({ data: ["melbourne", "sydney", "perth"] });
   mock.started.mockReturnValue({ data: [] });
   mock.setup.mockImplementation((host: string) => ({
     data: host ? { events: board(host).events } : undefined,
@@ -120,6 +123,32 @@ function openGuestMatching() {
   expect(mock.guests).toHaveBeenCalledWith("sydney", "unmatched", 0);
 }
 describe("Tour EOI allocation", () => {
+  it("allows only the assigned host and draft tools for a Tour Coordinator", () => {
+    mock.me.mockReturnValue({
+      user: {
+        is_national: false,
+        roles: ["TOUR_COORDINATOR"],
+        permissions_by_centre: { p: ["tour_eoi.read", "tour_eoi.allocate"] },
+        national_permissions: [],
+      },
+      can: () => false,
+    });
+    mock.hosts.mockReturnValue({ data: ["perth"] });
+    const view = render(<TourAllocationPage />);
+    expect(screen.getByLabelText("Host tour")).toHaveValue("perth");
+    expect(screen.queryByRole("option", { name: "Melbourne" })).toBeNull();
+    expect(screen.queryByText(/Match guest records/)).toBeNull();
+    expect(screen.queryByText(/Import applicant contacts/)).toBeNull();
+    view.rerender(boardView("melbourne"));
+    expect(
+      screen.getByRole("heading", { name: "No allocation access" }),
+    ).toBeVisible();
+    expect(mock.board).not.toHaveBeenCalled();
+    view.rerender(boardView("perth"));
+    expect(screen.getByText("WA a")).toBeVisible();
+    expect(screen.queryByText(/Import applicant contacts/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /plan demand/i })).toBeNull();
+  });
   it.each([
     { ...user, is_national: false },
     { ...user, roles: ["CENTRE_ADMIN"] },

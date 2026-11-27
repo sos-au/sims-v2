@@ -23,7 +23,7 @@ from app.models.tour_allocation import TourHost as Destination
 from app.models.tour_eoi import TourEoiMatchStatus, TourEoiSubmission
 from app.services.centre_codes import APPROVED_CENTRE_CODES
 from app.services.tour_allocation_identity import effective_person
-from app.services.tour_eoi_settings import effective_settings
+from app.services.tour_eoi_settings import effective_settings, location_mapping_settings
 
 _MELBOURNE_SOURCES = frozenset({"melbourne", "adelaide", "tasmania", "darwin"})
 
@@ -66,14 +66,33 @@ def current_source_filter(config: Settings) -> ColumnElement[bool]:
     )
 
 
+def _host_code(destination: Destination, config: Settings) -> str:
+    return dict(config.tour_eoi_location_centres).get(
+        destination, APPROVED_CENTRE_CODES[destination.title()]
+    )
+
+
+HOST_TOURS: tuple[Destination, ...] = ("melbourne", "sydney", "perth")
+
+
+def unique_host_centre_code(destination: Destination, config: Settings) -> str | None:
+    """A centre-scoped grant must never silently authorize two separate tours."""
+    code = _host_code(destination, config)
+    return (
+        code if all(h == destination or _host_code(h, config) != code for h in HOST_TOURS) else None
+    )
+
+
+def host_centre_codes(db: Session) -> set[str]:
+    config = location_mapping_settings(db)
+    return {code for host in HOST_TOURS if (code := unique_host_centre_code(host, config))}
+
+
 def host_centre(
     db: Session, destination: Destination, config: Settings | None = None
 ) -> Centre | None:
     """Resolve the actual event host, not another member of its candidate pool."""
-    config = config or effective_settings(db)
-    code = dict(config.tour_eoi_location_centres).get(
-        destination, APPROVED_CENTRE_CODES[destination.title()]
-    )
+    code = _host_code(destination, config or location_mapping_settings(db))
     return db.exec(
         select(Centre).where(Centre.code == code, col(Centre.is_active).is_(True))
     ).one_or_none()

@@ -11,12 +11,14 @@ Scope rules (see :mod:`app.models.role_enum` for the rationale):
 * a non-national role scoped to ``centre_id`` grants only within that centre;
 * a non-national role with ``all_centres`` grants at every active centre whose
   parent is null or active, resolved at request time;
+* TOUR_COORDINATOR is the exception: it grants tour permissions only at its
+  explicit active host(s), with no satellite inheritance or all-centres grant;
 * a non-national role with ``centre_id = NULL`` and no ``all_centres`` grants nothing.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy import MetaData, Table
 from sqlmodel import Session, select
@@ -50,10 +52,13 @@ class EffectiveAccess:
     centre_permissions: dict[str, frozenset[str]]
     role_names: tuple[str, ...]
     is_national: bool
+    # Tour-only grants must not widen general centre access. Some older modules
+    # check a module permission globally, then filter rows only by centre_ids.
+    tour_host_permissions: dict[str, frozenset[str]] = field(default_factory=dict)
 
     @property
     def centre_ids(self) -> frozenset[str]:
-        """Centres the user holds a (non-expired) scoped role in."""
+        """General centre scope; a host-only tour placement does not belong here."""
         return frozenset(self.centre_permissions)
 
     @property
@@ -61,6 +66,8 @@ class EffectiveAccess:
         """Union of every permission the user holds *anywhere* (for UI gating)."""
         perms: set[str] = set(self.national_permissions)
         for scoped in self.centre_permissions.values():
+            perms |= scoped
+        for scoped in self.tour_host_permissions.values():
             perms |= scoped
         return frozenset(perms)
 
@@ -73,6 +80,7 @@ class EffectiveAccess:
         perms: set[str] = set(self.national_permissions)
         if centre_id is not None:
             perms |= set(self.centre_permissions.get(centre_id, frozenset()))
+            perms |= self.tour_host_permissions.get(centre_id, frozenset())
         return frozenset(perms)
 
     def can_access_centre(self, centre_id: str | None) -> bool:
@@ -84,8 +92,8 @@ class EffectiveAccess:
         return centre_id in self.centre_permissions
 
     @property
-    def can_plan_tours(self) -> bool:
-        """Draft placements are restricted even when a user can read capacity reports."""
+    def can_plan_tours_nationally(self) -> bool:
+        """The original national administrator gate, including its permission checks."""
         return (
             self.is_national
             and RoleEnum.NATIONAL_ADMIN.value in self.role_names
@@ -93,6 +101,24 @@ class EffectiveAccess:
                 "tour_eoi.read",
                 "tour.manage",
             }.issubset(self.national_permissions)
+        )
+
+    def can_plan_tour_for(self, centre_id: str | None) -> bool:
+        """Authorize a planner against its actual host, never the union of all grants."""
+        if self.can_plan_tours_nationally:
+            return True
+        if centre_id is None:
+            return False
+        host_grant = self.tour_host_permissions.get(centre_id, frozenset())
+        return "tour_eoi.allocate" in host_grant and "tour_eoi.read" in self.permissions_for(
+            centre_id
+        )
+
+    @property
+    def can_plan_tours(self) -> bool:
+        """Whether any host can be planned; not authorization for a specific planner."""
+        return self.can_plan_tours_nationally or any(
+            self.can_plan_tour_for(centre_id) for centre_id in self.tour_host_permissions
         )
 
 
@@ -156,6 +182,7 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
     centre_active = topology.centre_active
     national: set[str] = set()
     centre_perms: dict[str, set[str]] = {}
+    tour_host_perms: dict[str, set[str]] = {}
     role_names: set[str] = set()
     has_national = False
 
@@ -167,6 +194,16 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
         if ucr.revoked_at is not None:
             continue
         if not role.is_active:
+            continue
+        tour_coordinator = role.name == RoleEnum.TOUR_COORDINATOR.value
+        if tour_coordinator and (
+            not role.is_system
+            or role.is_national
+            or ucr.centre_id is None
+            or not centre_active.get(ucr.centre_id)
+            or ucr.all_centres
+        ):
+            # Tour coordination is an explicit host placement, never an all-centres grant.
             continue
         if not role.is_system and not role.is_national:
             if role.owner_centre_id is None or ucr.centre_id != role.owner_centre_id:
@@ -184,6 +221,11 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
         if role.is_national:
             has_national = True
             national |= perms
+        elif tour_coordinator and ucr.centre_id is not None:
+            # This role covers only its assigned hosts, never their satellites or other modules.
+            tour_host_perms.setdefault(ucr.centre_id, set()).update(
+                perms & ROLE_PERMISSIONS[RoleEnum.TOUR_COORDINATOR]
+            )
         elif ucr.centre_id is not None:
             scoped_centres = {ucr.centre_id} | child_centres.get(ucr.centre_id, set())
             for centre_id in scoped_centres:
@@ -198,6 +240,7 @@ def get_effective_access(db: Session, user_id: str | None) -> EffectiveAccess:
         centre_permissions={cid: frozenset(p) for cid, p in centre_perms.items()},
         role_names=tuple(sorted(role_names)),
         is_national=has_national,
+        tour_host_permissions={cid: frozenset(p) for cid, p in tour_host_perms.items()},
     )
 
 
@@ -369,7 +412,11 @@ def seed_permissions(bind, permission_codes) -> None:
         for code in codes
         if code in permission_codes
     ]
-    role_ids = [row["role_id"] for row in role_permission_rows]
+    # Historical revisions also use this helper. On upgrade of an existing database,
+    # newer system roles in today's matrix may not have been introduced yet.
+    candidates = {row["role_id"] for row in role_permission_rows}
+    role_ids = set(bind.execute(select(Role.id).where(Role.id.in_(candidates))).scalars())
+    role_permission_rows = [row for row in role_permission_rows if row["role_id"] in role_ids]
     permission_ids = [row["permission_id"] for row in role_permission_rows]
     existing_links = set(
         bind.execute(

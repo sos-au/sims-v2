@@ -14,6 +14,7 @@ import { Avatar } from "@/components/primitives";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useImportCan } from "@/lib/hooks/use-import-can";
 import { logout } from "@/lib/api";
+import { mayAllocateTour } from "@/lib/tour-allocation";
 import { useReviewCount, useReviewQueueOn } from "@/lib/attendance-review-api";
 
 const RELEASE_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "dev";
@@ -51,8 +52,15 @@ export function Sidebar({
   const pathname = usePathname();
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
-  const { can, hasRole, fullName, highestRoleLabel, isQrOnly } =
-    useCurrentUser();
+  const {
+    user,
+    can,
+    hasRole,
+    fullName,
+    highestRoleLabel,
+    isQrOnly,
+    isTourOnly,
+  } = useCurrentUser();
   const canImport = useImportCan();
   const isApprover = !isQrOnly && can("attendance.approve");
   const waiting = useReviewCount(isApprover).data ?? 0;
@@ -168,6 +176,12 @@ export function Sidebar({
           icon: "tour",
           perm: "tour_eoi.read",
         },
+        {
+          href: "/tour-eoi/allocation",
+          label: "Tour seva allocation",
+          icon: "tour",
+          hidden: !mayAllocateTour(user),
+        },
       ],
     },
     {
@@ -201,7 +215,12 @@ export function Sidebar({
             "reports.certificate.read",
           ],
         },
-        { href: "/settings", label: "Settings", icon: "settings" },
+        {
+          href: "/settings",
+          label: "Settings",
+          icon: "settings",
+          hidden: isTourOnly,
+        },
       ],
     },
   ];

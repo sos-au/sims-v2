@@ -12635,12 +12635,20 @@
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "tour_host_centre_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tour Host Centre Ids",
+            "type": "array"
           }
         },
         "required": [
           "roles",
           "permissions",
           "centres",
+          "tour_host_centre_ids",
           "can_assign",
           "can_manage",
           "total",
@@ -37852,6 +37860,36 @@
         ]
       }
     },
+    "/api/v1/tour-eoi/allocation/hosts": {
+      "get": {
+        "operationId": "get_tour_allocation_hosts_api_v1_tour_eoi_allocation_hosts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "enum": [
+                      "melbourne",
+                      "sydney",
+                      "perth"
+                    ],
+                    "type": "string"
+                  },
+                  "title": "Response Get Tour Allocation Hosts Api V1 Tour Eoi Allocation Hosts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Tour Allocation Hosts",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
     "/api/v1/tour-eoi/allocation/started": {
       "get": {
         "operationId": "get_started_tour_allocations_api_v1_tour_eoi_allocation_started_get",
@@ -38694,6 +38732,29 @@
       "get": {
         "description": "Active-sevadar EOI coverage grouped by logical Satsang area.\n\nEquivalent taxonomy nodes across event types are combined by area name.\nA sevadar assigned to multiple sub-areas under the same area is counted\nonce in that area; a sevadar assigned to two different areas is counted in\nboth. Property areas are returned as filter options but deliberately do not\nappear in the Satsang-only breakdown.",
         "operationId": "get_tour_eoi_coverage_api_v1_tour_eoi_coverage_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "melbourne",
+                    "sydney",
+                    "perth"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Host"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -38704,6 +38765,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Get Tour Eoi Coverage",
@@ -38777,6 +38848,27 @@
         "description": "Every active sevadar of the EOI centre, each with their EOI when one is on\nrecord, plus every EOI not linked to one.\n\nAttribute an EOI only to the person identified by sync (a unique candidate\nwhose initials need a check still counts as submitted). SIMS\ndetails are null for people outside the caller's scope, and filters on those\ndetails never match them. ``counts`` applies every filter except ``eoi``.",
         "operationId": "list_tour_eoi_sevadars_api_v1_tour_eoi_sevadars_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "melbourne",
+                    "sydney",
+                    "perth"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Host"
+            }
+          },
           {
             "in": "query",
             "name": "search",
@@ -39191,6 +39283,29 @@
     "/api/v1/tour-eoi/status": {
       "get": {
         "operationId": "get_tour_eoi_status_api_v1_tour_eoi_status_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "host",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "melbourne",
+                    "sydney",
+                    "perth"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Host"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -39201,6 +39316,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Get Tour Eoi Status",

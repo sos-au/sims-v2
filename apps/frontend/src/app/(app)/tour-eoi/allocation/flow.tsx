@@ -4,10 +4,13 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Field, inputStyle } from "@/components/primitives";
+import { TourHostAccess } from "@/components/tour-host-access";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import {
   tourHosts,
   mayAllocateTour,
+  isNationalTourPlanner,
+  tourAccessKey,
   type TourHost,
 } from "@/lib/tour-allocation";
 import {
@@ -24,35 +27,69 @@ const setupPath = "/tour-eoi/allocation";
 const eventPath = (host: TourHost, eventId: string) =>
   `${setupPath}/${host}/${encodeURIComponent(eventId)}`;
 
-function AllocationAccess({ children }: { children: ReactNode }) {
+function AllocationAccess({
+  host,
+  children,
+}: {
+  host?: TourHost;
+  children: (
+    hosts: TourHost[],
+    canManageIdentities: boolean,
+    accessKey: string,
+  ) => ReactNode;
+}) {
   const { user, isLoading } = useCurrentUser();
   if (isLoading) return <p role="status">Checking allocation access…</p>;
-  if (!mayAllocateTour(user))
+  if (!user || !mayAllocateTour(user))
     return (
       <section className="page">
         <h1 className="title">No allocation access</h1>
-        <p>
-          This workspace requires a national admin with national Tour EOI read
-          and tour management permissions.
-        </p>
+        <p>You need tour allocation access for an assigned host.</p>
         <Link href="/tour-eoi">Back to Tour EOIs</Link>
       </section>
     );
-  return children;
+  const accessKey = tourAccessKey(user);
+  return (
+    <TourHostAccess accessKey={accessKey}>
+      {(hosts) =>
+        host && !hosts.includes(host) ? (
+          <section className="page">
+            <h1 className="title">No allocation access</h1>
+            <p>This host is outside your assigned tours.</p>
+            <Link href={setupPath}>Back to allocations</Link>
+          </section>
+        ) : (
+          children(hosts, isNationalTourPlanner(user), accessKey)
+        )
+      }
+    </TourHostAccess>
+  );
 }
 
 export function TourSetup() {
   return (
     <AllocationAccess>
-      <AllocationHome />
+      {(hosts, canManageIdentities, accessKey) => (
+        <AllocationHome
+          key={accessKey}
+          hosts={hosts}
+          canManageIdentities={canManageIdentities}
+          accessKey={accessKey}
+        />
+      )}
     </AllocationAccess>
   );
 }
 
-function AllocationHome() {
-  const started = useStartedTourAllocations();
+type HostOptions = { hosts: TourHost[]; canManageIdentities: boolean };
+function AllocationHome({
+  hosts,
+  canManageIdentities,
+  accessKey,
+}: HostOptions & { accessKey: string }) {
+  const started = useStartedTourAllocations(accessKey);
   const [open, setOpen] = useState(false);
-  const plans = started.data;
+  const plans = started.data?.filter((plan) => hosts.includes(plan.host));
   const empty = !started.isError && plans?.length === 0;
   return (
     <div className="page page-wide">
@@ -141,16 +178,24 @@ function AllocationHome() {
           </button>
         )}
         <div id="allocation-chooser" hidden={!empty && !open}>
-          {(empty || open) && <ChooseTour />}
+          {(empty || open) && (
+            <ChooseTour
+              key={hosts.join(",")}
+              hosts={hosts}
+              canManageIdentities={canManageIdentities}
+            />
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-function ChooseTour() {
+function ChooseTour({ hosts, canManageIdentities }: HostOptions) {
   const router = useRouter();
-  const [host, setHost] = useState<TourHost | "">("");
+  const [host, setHost] = useState<TourHost | "">(
+    hosts.length === 1 ? hosts[0] : "",
+  );
   const [eventId, setEventId] = useState("");
   const [showGuestMatching, setShowGuestMatching] = useState(false);
   const setup = useTourAllocationSetup(host);
@@ -178,9 +223,9 @@ function ChooseTour() {
             }}
           >
             <option value="">Choose a host tour</option>
-            {Object.entries(tourHosts).map(([slug, h]) => (
+            {hosts.map((slug) => (
               <option key={slug} value={slug}>
-                {h.name}
+                {tourHosts[slug].name}
               </option>
             ))}
           </select>
@@ -237,14 +282,14 @@ function ChooseTour() {
           </button>
         </footer>
       </form>
-      {host && setup.data && !setup.isError && (
+      {canManageIdentities && host && setup.data && !setup.isError && (
         <ContactImportPanel
           key={host}
           host={host}
           sources={setup.data.configured_sources}
         />
       )}
-      {host && (
+      {canManageIdentities && host && (
         <div>
           <button
             type="button"
@@ -269,14 +314,27 @@ function ChooseTour() {
 type EventProps = { host: TourHost; eventId: string };
 export function TourEventWorkspace({ host, eventId }: EventProps) {
   return (
-    <AllocationAccess>
-      <PeopleBoard key={host + "/" + eventId} host={host} eventId={eventId} />
+    <AllocationAccess host={host}>
+      {(_hosts, canManageIdentities, accessKey) => (
+        <PeopleBoard
+          key={accessKey + host + "/" + eventId}
+          host={host}
+          eventId={eventId}
+          canManageIdentities={canManageIdentities}
+          accessKey={accessKey}
+        />
+      )}
     </AllocationAccess>
   );
 }
 
-function PeopleBoard({ host, eventId }: EventProps) {
-  const query = useTourAllocation(host, eventId);
+function PeopleBoard({
+  host,
+  eventId,
+  canManageIdentities,
+  accessKey,
+}: EventProps & { canManageIdentities: boolean; accessKey: string }) {
+  const query = useTourAllocation(host, eventId, accessKey);
   const { can, canInCentre } = useCurrentUser();
   const data = query.data;
   const event = data?.events.find((e) => e.id === eventId);
@@ -323,6 +381,7 @@ function PeopleBoard({ host, eventId }: EventProps) {
       )}
       <AllocationRoster
         rosterTools={
+          canManageIdentities &&
           !event.archived && (
             <ContactImportPanel host={host} sources={data.configured_sources} />
           )

@@ -39,32 +39,65 @@ from app.models.tour_eoi import TourEoiSubmission
 from app.services import audit_service, seva_demand, tour_allocation_contacts
 from app.services.auth import EffectiveAccess
 from app.services.tour_allocation_candidates import (
+    HOST_TOURS,
     AllocationCandidate,
     Destination,
     candidates,
     host_centre,
     source_destination,
+    unique_host_centre_code,
 )
 from app.services.tour_allocation_identity import draft_guard, effective_person
 from app.services.tour_eoi_settings import effective_settings
 
 
+def permitted_hosts(
+    db: Session, access: EffectiveAccess, config: Settings | None = None
+) -> dict[Destination, str]:
+    """Only actual active event hosts count; a contributing source is not its host."""
+    config = config or effective_settings(db)
+    return {
+        destination: host_id
+        for destination in HOST_TOURS
+        if (host_id := _allowed_host_id(db, destination, config, access)) is not None
+    }
+
+
+def _allowed_host_id(
+    db: Session, destination: Destination, config: Settings, access: EffectiveAccess
+) -> str | None:
+    if (
+        not access.can_plan_tours_nationally
+        and unique_host_centre_code(destination, config) is None
+    ):
+        return None
+    centre = host_centre(db, destination, config)
+    return centre.id if centre and access.can_plan_tour_for(centre.id) else None
+
+
+def _require_host(
+    db: Session, destination: Destination, config: Settings, access: EffectiveAccess
+) -> str | None:
+    host_id = _allowed_host_id(db, destination, config, access)
+    if host_id is None and not access.can_plan_tours_nationally:
+        raise HTTPException(403, "You do not have tour planning access to this host.")
+    return host_id  # Preserve the empty setup view for national planners when no host exists.
+
+
 def _events(
     db: Session,
-    destination: Destination,
-    config: Settings,
+    host_id: str | None,
     *,
     event_id: str | None = None,
     lock: bool = False,
 ) -> Sequence[Event]:
-    host = host_centre(db, destination, config)
-    if host is None:
+    if host_id is None:
         return []
     query = (
         select(Event)
         .join(EventType, col(EventType.id) == col(Event.event_type_id))
         .where(
-            Event.centre_id == host.id,
+            Event.centre_id == host_id,
             col(EventType.is_active).is_(True),
             EventType.code == MASTER_TOUR_EVENT_TYPE_CODE,
         )
@@ -380,11 +413,11 @@ def pin_submission(db: Session, submission: TourEoiSubmission, sevadar_id: str |
 
 
 def setup(
-    db: Session, destination: Destination, config: Settings | None = None
+    db: Session, destination: Destination, access: EffectiveAccess, config: Settings | None = None
 ) -> TourAllocationSetup:
     """Discover host events without querying the applicant pool or loading any drafts."""
     config = config or effective_settings(db)
-    events = _events(db, destination, config)
+    events = _events(db, _require_host(db, destination, config, access))
     today = centre_today(db, events[0].centre_id) if events else None
     archived = {e.id for e in events if today and _archived(e, today)}
     if archived:
@@ -409,13 +442,11 @@ def setup(
     )
 
 
-def started(db: Session) -> list[TourAllocationStarted]:
+def started(db: Session, access: EffectiveAccess) -> list[TourAllocationStarted]:
     """Active tour plans with recorded work, ordered by the last surviving edit."""
-    config = effective_settings(db)
-    hosts: tuple[Destination, ...] = ("melbourne", "sydney", "perth")
     live: list[tuple[Destination, Event]] = []
-    for host in hosts:
-        events = _events(db, host, config)
+    for host, host_id in permitted_hosts(db, access).items():
+        events = _events(db, host_id)
         if events:
             today = centre_today(db, events[0].centre_id)
             live.extend((host, event) for event in events if not _archived(event, today))
@@ -470,10 +501,10 @@ def workspace(
     destination: Destination,
     event_id: str | None,
     *,
-    access: EffectiveAccess | None = None,
+    access: EffectiveAccess,
 ) -> TourAllocationWorkspace:
     config = effective_settings(db)
-    metadata = setup(db, destination, config)
+    metadata = setup(db, destination, access, config)
     selected = event_id if event_id is not None else metadata.event_id
     if selected is not None and selected not in {e.id for e in metadata.events}:
         raise HTTPException(404, "Active Master Tour event not found for this destination.")
@@ -568,16 +599,20 @@ def workspace(
             for key in (person_key, plan.verified_reference_hash, f"eoi:{plan.submission_id}")
             if key
         )
-        # Preserve a useful history without displaying current identity details
-        # for someone who subsequently moved away from the recorded centre.
+        eligible = bool(person and not collision)
+        # Keeping a draft removable after withdrawal or an identity change is
+        # not permission to keep looking up the former applicant's SIMS profile.
+        profile_readable = bool(home_id and "sevadar.read" in access.permissions_for(home_id))
         fallback = f"Former applicant (EOI {plan.submission_id[-8:]})"
-        if home_id == plan.source_centre_id:
+        if profile_readable and home_id == plan.source_centre_id:
             fallback = " ".join(part for part in (first, last) if part) or fallback
         draft = TourAllocationRead(
             id=plan.id,
             submission_id=plan.submission_id,
-            sevadar_id=known,
-            display_name=person.display_name if person else fallback,
+            sevadar_id=known if eligible or profile_readable else None,
+            display_name=person.display_name
+            if person and (eligible or profile_readable)
+            else fallback,
             source_location_slug=plan.source_location_slug
             or (person.source_location_slug if person else None),
             source_centre_name=person.source_centre_name
@@ -587,7 +622,7 @@ def workspace(
                 if plan.source_location_slug
                 else centre_name
             ),
-            eligible=bool(person and not collision),
+            eligible=eligible,
             target_id=plan.target_id,
             target_label=labels[plan.target_id],
             notes=plan.notes,
@@ -601,7 +636,7 @@ def workspace(
 
 @contextmanager
 def mutation(
-    db: Session, destination: Destination, event_id: str
+    db: Session, destination: Destination, event_id: str, access: EffectiveAccess
 ) -> Iterator[tuple[Event, Settings]]:
     """Serialize planners on an event, including SQLite which ignores FOR UPDATE."""
     try:
@@ -613,7 +648,8 @@ def mutation(
                 .values(version=TourAllocation.version)
             )
         config = effective_settings(db)
-        event = _event(_events(db, destination, config, event_id=event_id, lock=True), event_id)
+        host_id = _require_host(db, destination, config, access)
+        event = _event(_events(db, host_id, event_id=event_id, lock=True), event_id)
         if _archived(event, centre_today(db, event.centre_id)):
             raise HTTPException(409, "This Master Tour event is archived; its plan is read-only.")
         yield event, config
@@ -677,14 +713,17 @@ def add(
     if len(set(ids)) != len(ids):
         raise HTTPException(422, "Select each EOI only once.")
     area_id = _capacity(db, event, target_id, needed=len(ids))
-    sources = _source_rows(db, ids)
-    contacts = _locked_contacts(db, ids)
     pool = {
         p.submission_id: p
         for p in candidates(
             db, destination, submission_id=ids[0] if len(ids) == 1 else None, config=config
         )
     }
+    if not all(identifier in pool for identifier in ids):
+        raise HTTPException(409, "A selected EOI is not eligible for this destination.")
+    # Never inspect or lock unrelated contact records on a caller-supplied ID.
+    sources = _source_rows(db, ids)
+    contacts = _locked_contacts(db, ids)
     drafts = _event_drafts(db, event.id)
     seen_people = set()
     seen_references = set()

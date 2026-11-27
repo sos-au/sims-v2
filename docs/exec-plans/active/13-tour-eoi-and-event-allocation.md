@@ -36,6 +36,23 @@ remain gated by their own evidence.
 
 ## Package 4: Allocation, Prashad and Artefacts
 
+### Operating the Tour Coordinator role
+
+In **Settings → User Management**, assign **Tour coordinator** to the user and
+select each host centre they plan for. Select Melbourne, for example, to allocate
+the Melbourne, Adelaide, Tasmania and Darwin EOIs for that tour. Do not grant a
+separate role for each contributing centre. If two host tours are configured to
+use the same SIMS centre, give them distinct host mappings before assigning a
+coordinator.
+
+A user with only this role lands on **Tour EOIs**. They can read the host's EOI
+report and manage draft allocations for its events, including interstate and
+guest applicants. The role does not grant access to the general sevadar directory,
+feed configuration, manual refresh, or contact import and identity linking.
+Additional roles granted to the same person keep their existing permissions.
+
+### Planned artefacts
+
 - Stage bounded allocation chunks under non-authoritative set, validate full
   manifest, then publish through one current-version CAS. Prior published set stays
   current until complete new set wins. Failed `DRAFT`/`STAGING`/`READY` set is

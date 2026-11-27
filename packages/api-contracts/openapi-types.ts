@@ -3661,6 +3661,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/allocation/hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Tour Allocation Hosts */
+        get: operations["get_tour_allocation_hosts_api_v1_tour_eoi_allocation_hosts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/allocation/started": {
         parameters: {
             query?: never;
@@ -8347,6 +8364,8 @@ export interface components {
             roles: components["schemas"]["RoleCatalogueItem"][];
             /** Total */
             total: number;
+            /** Tour Host Centre Ids */
+            tour_host_centre_ids: string[];
         };
         /** RoleCentreRef */
         RoleCentreRef: {
@@ -19399,6 +19418,26 @@ export interface operations {
             };
         };
     };
+    get_tour_allocation_hosts_api_v1_tour_eoi_allocation_hosts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": ("melbourne" | "sydney" | "perth")[];
+                };
+            };
+        };
+    };
     get_started_tour_allocations_api_v1_tour_eoi_allocation_started_get: {
         parameters: {
             query?: never;
@@ -19864,7 +19903,9 @@ export interface operations {
     };
     get_tour_eoi_coverage_api_v1_tour_eoi_coverage_get: {
         parameters: {
-            query?: never;
+            query?: {
+                host?: ("melbourne" | "sydney" | "perth") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -19878,6 +19919,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TourEoiCoverageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -19938,6 +19988,7 @@ export interface operations {
     list_tour_eoi_sevadars_api_v1_tour_eoi_sevadars_get: {
         parameters: {
             query?: {
+                host?: ("melbourne" | "sydney" | "perth") | null;
                 search?: string | null;
                 eoi?: "all" | "submitted" | "not_submitted";
                 match_status?: ("MATCHED" | "CHECK_INITIALS" | "NOT_FOUND" | "AMBIGUOUS" | "INVALID_REFERENCE") | null;
@@ -19989,7 +20040,9 @@ export interface operations {
     };
     get_tour_eoi_status_api_v1_tour_eoi_status_get: {
         parameters: {
-            query?: never;
+            query?: {
+                host?: ("melbourne" | "sydney" | "perth") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -20003,6 +20056,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TourEoiStatusRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

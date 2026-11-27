@@ -36,6 +36,7 @@ from app.api.deps import (
 from app.core.time import as_utc, utc_now
 from app.models.audit_log import AuditDenialCoalesce
 from app.models.centre import Centre
+from app.models.role_enum import Role as BuiltinRole
 from app.models.user import Permission, Role, RolePermission, User, UserCentreRole
 from app.services import audit_service, local_auth
 from app.services.auth import EffectiveAccess, all_centres_reach
@@ -47,6 +48,7 @@ from app.services.role_management import (
     role_label,
     role_permission_codes,
 )
+from app.services.tour_allocation_candidates import host_centre_codes
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -969,7 +971,8 @@ def get_me(*, db: SessionDep, current_user: CurrentUser, access: CurrentAccess) 
         permissions=sorted(access.all_permissions),
         national_permissions=sorted(access.national_permissions),
         permissions_by_centre={
-            centre_id: sorted(access.permissions_for(centre_id)) for centre_id in access.centre_ids
+            centre_id: sorted(access.permissions_for(centre_id))
+            for centre_id in access.centre_ids | access.tour_host_permissions.keys()
         },
         centre_ids=sorted(access.centre_ids),
         is_national=access.is_national,
@@ -1565,6 +1568,14 @@ def _check_grant_shape(role: Role, centre_id: str | None, all_centres: bool) -> 
 
 def _check_grant_centre(req: _GrantRequest, centre_id: str | None, all_centres: bool) -> None:
     _check_grant_shape(req.role, centre_id, all_centres)
+    tour_coordinator = req.role.name == BuiltinRole.TOUR_COORDINATOR.value
+    if tour_coordinator and all_centres:
+        raise _GrantRefused(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Select each host tour explicitly for a Tour Coordinator.",
+            reason="Tour Coordinator access is granted by host tour",
+            fix="Choose one or more host centres instead of all centres.",
+        )
     if centre_id is not None:
         centre = req.db.get(Centre, centre_id)
         if centre is None:
@@ -1580,6 +1591,13 @@ def _check_grant_centre(req: _GrantRequest, centre_id: str | None, all_centres: 
                 "Centre is inactive.",
                 reason="the centre is inactive",
                 fix="Untick this centre, then try again.",
+            )
+        if tour_coordinator and centre.code not in host_centre_codes(req.db):
+            raise _GrantRefused(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "Tour Coordinators must be assigned to a host tour centre.",
+                reason="this centre does not host a tour",
+                fix="Choose the host centre, not a contributing centre.",
             )
     owner_id = req.role.owner_centre_id
     if owner_id is None or centre_id == owner_id:

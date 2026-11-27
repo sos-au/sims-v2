@@ -23,12 +23,13 @@ import { queryKeys } from "@/lib/query-keys";
 
 export type { RoleAssigneeRef, UserRef } from "@/lib/api-types";
 
-/** The five SIMS roles. `national` roles ignore centre scope. */
+/** Built-in roles. `national` roles ignore centre scope. */
 export const ASSIGNABLE_ROLES = [
   { name: "NATIONAL_ADMIN", label: "National admin", national: true },
   { name: "NATIONAL_VIEWER", label: "National viewer", national: true },
   { name: "CENTRE_ADMIN", label: "Centre admin", national: false },
   { name: "COORDINATOR", label: "Coordinator", national: false },
+  { name: "TOUR_COORDINATOR", label: "Tour Coordinator", national: false },
   { name: "VIEWER", label: "Viewer", national: false },
 ] as const;
 
