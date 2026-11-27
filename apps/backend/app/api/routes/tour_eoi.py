@@ -36,6 +36,7 @@ from app.core.sql import iso_weekday_expr
 from app.core.time import centre_today, utc_now
 from app.models.attendance import SevadarAttendance
 from app.models.centre import Centre
+from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
@@ -63,7 +64,13 @@ from app.models.tour_eoi import (
 )
 from app.services import tour_eoi_sync
 from app.services.auth import EffectiveAccess
-from app.services.tour_allocation_candidates import source_uses_host
+from app.services.tour_allocation_candidates import (
+    HOST_TOURS,
+    Destination,
+    host_centre,
+    source_uses_host,
+    unique_host_centre_code,
+)
 from app.services.tour_eoi_schedule import next_due_at
 from app.services.tour_eoi_settings import effective_settings
 
@@ -131,10 +138,51 @@ def _eoi_centre_for(
     return centre
 
 
-def _report_source(model: type[TourEoiQuestion] | type[TourEoiSubmission], config: Settings):
-    # The existing reporting screen displays the first source, not a union of
-    # different forms that happen to share a SIMS centre.
-    return tour_eoi_sync.mirror_source(model, config.tour_eoi_location_centres[0][0], config)
+def _report_context(
+    db: Session, access: EffectiveAccess, config: Settings, host: Destination | None
+) -> tuple[Centre, str]:
+    """Select one authorized form; separate forms may share a SIMS centre."""
+    if host is None:
+        if Role.TOUR_COORDINATOR.value not in access.role_names:
+            centre = _eoi_centre_for(db, access, "tour_eoi.read", config)
+            return centre, config.tour_eoi_location_centres[0][0]
+        # Preserve a mixed-role user's pre-existing default without borrowing
+        # a coordinator grant from a different host.
+        first = tour_eoi_sync.eoi_centre(db, config)
+        if first and (
+            "tour_eoi.read" in access.national_permissions
+            or "tour_eoi.read" in access.centre_permissions.get(first.id, ())
+        ):
+            return first, config.tour_eoi_location_centres[0][0]
+        for candidate in HOST_TOURS:
+            centre = tour_eoi_sync.eoi_centre(db, config, candidate)
+            if (
+                centre
+                and unique_host_centre_code(candidate, config)
+                and access.can_plan_tour_for(centre.id)
+            ):
+                return centre, candidate
+        raise HTTPException(403, "No configured EOI report for an assigned host tour.")
+
+    centre = host_centre(db, host, config)
+    if (
+        centre is None
+        or not access.can_plan_tour_for(centre.id)
+        or (not access.can_plan_tours_nationally and not unique_host_centre_code(host, config))
+    ):
+        raise HTTPException(403, "You do not have access to this host tour.")
+    if host not in dict(config.tour_eoi_location_centres):
+        raise HTTPException(404, "No EOI feed is configured for this host tour.")
+    return centre, host
+
+
+def _coordinator_report(access: EffectiveAccess, centre_id: str) -> bool:
+    """Keep existing independent report grants; a host-only grant is narrower."""
+    return (
+        centre_id in access.tour_host_permissions
+        and "tour_eoi.read" not in access.national_permissions
+        and "tour_eoi.read" not in access.centre_permissions.get(centre_id, ())
+    )
 
 
 def _centre_read(centre: Centre) -> TourEoiCentreRead:
@@ -157,7 +205,7 @@ def _run_read(run: TourEoiSyncRun) -> TourEoiRunRead:
     )
 
 
-def _status(db: Session, config: Settings) -> TourEoiStatusRead:
+def _status(db: Session, config: Settings, *, show_run: bool = True) -> TourEoiStatusRead:
     now = utc_now()
     history = tour_eoi_sync.sync_history(db)
     configured = config.tour_eoi_configured
@@ -172,7 +220,8 @@ def _status(db: Session, config: Settings) -> TourEoiStatusRead:
         enabled=enabled,
         interval_minutes=interval,
         running=tour_eoi_sync.is_running(),
-        last_run=_run_read(history.last_run) if history.last_run else None,
+        # A sync run spans all hosts; its counts and diagnostics are not host-scoped.
+        last_run=_run_read(history.last_run) if history.last_run and show_run else None,
         last_success_at=history.last_success_at,
         consecutive_failures=history.consecutive_failures,
         stale=stale,
@@ -589,9 +638,9 @@ def _ordered_answers(
     ]
 
 
-def _eligible_filters(centre_id: str, config: Settings) -> list[Any]:
+def _eligible_filters(centre_id: str, location: str, config: Settings) -> list[Any]:
     """An active sevadar of the EOI centre: active person and active sevadar."""
-    if source_uses_host(config.tour_eoi_location_centres[0][0], config):
+    if source_uses_host(location, config):
         # The selected interstate form is stored here; host people are not its
         # invited population. In particular a same-numbered host sevadar must
         # never appear to have submitted a visitor's EOI in coverage reports.
@@ -620,6 +669,7 @@ def list_tour_eoi_sevadars(
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
+    host: Destination | None = None,
     search: str | None = Query(default=None, max_length=100),
     eoi: EoiFilter = Query(default="all"),
     match_status: MatchStatusFilter | None = Query(default=None),
@@ -652,7 +702,9 @@ def list_tour_eoi_sevadars(
     details never match them. ``counts`` applies every filter except ``eoi``.
     """
     config = effective_settings(db)
-    centre = _eoi_centre_for(db, access, "tour_eoi.read", config)
+    centre, location = _report_context(db, access, config, host)
+    coordinator_only = _coordinator_report(access, centre.id)
+    show_directory = not coordinator_only or "sevadar.read" in access.permissions_for(centre.id)
     answer_filters = _parse_answer_filters(answer)
     today = centre_today(db, centre.id)
 
@@ -668,7 +720,8 @@ def list_tour_eoi_sevadars(
         )
         .select_from(Sevadar)
         .join(Sangat, Sangat.id == Sevadar.sangat_id)
-        .where(*_eligible_filters(centre.id, config))
+        .where(*_eligible_filters(centre.id, location, config))
+        .where(show_directory)
     ).all()
     rows: dict[str, _ListRow] = {}
     for sevadar_id, legacy_id, first_name, last_name, sangat_gender, birth_year in eligible:
@@ -693,6 +746,7 @@ def list_tour_eoi_sevadars(
             type_coerce(Sevadar.status, String).label("sevadar_status"),
             col(Sangat.id).label("sangat_id"),
             col(Sangat.centre_id).label("sangat_centre_id"),
+            type_coerce(Sangat.status, String).label("sangat_status"),
             col(Sangat.first_name),
             col(Sangat.last_name),
             type_coerce(Sangat.gender, String).label("gender"),
@@ -703,7 +757,8 @@ def list_tour_eoi_sevadars(
         .where(
             TourEoiSubmission.centre_id == centre.id,
             TourEoiSubmission.identity_mode == "verified",
-            _report_source(TourEoiSubmission, config),
+            tour_eoi_sync.mirror_source(TourEoiSubmission, location, config),
+            col(TourEoiSubmission.snapshot_present).is_(True) if coordinator_only else True,
         )
         # Newest first, so a sevadar linked to two EOIs shows the latest one.
         .order_by(TourEoiSubmission.remote_submitted_at.desc(), TourEoiSubmission.remote_id)
@@ -714,6 +769,7 @@ def list_tour_eoi_sevadars(
         sevadar_status,
         sangat_id,
         sangat_centre_id,
+        sangat_status,
         first_name,
         last_name,
         sangat_gender,
@@ -727,16 +783,24 @@ def list_tour_eoi_sevadars(
             sub.match_status in _ATTRIBUTED_STATUSES
             and sangat_id is not None
             and access.can_access_centre(sangat_centre_id)
+            and (not coordinator_only or "sevadar.read" in access.permissions_for(sangat_centre_id))
+        )
+        matched_applicant = (
+            coordinator_only and sub.match_status == "MATCHED" and sangat_centre_id == centre.id
         )
         extra.append(
             _ListRow(
                 key=f"eoi:{sub.id}",
                 sevadar_id=sub.sevadar_id if visible else None,
                 legacy_sevadar_id=sub.legacy_sevadar_id,
-                first_name=first_name if visible else None,
-                last_name=last_name if visible else None,
+                first_name=first_name if visible or matched_applicant else None,
+                last_name=last_name if visible or matched_applicant else None,
                 visible=visible,
-                eligible=False,
+                eligible=bool(
+                    matched_applicant
+                    and sevadar_status == SevadarStatus.ACTIVE.value
+                    and sangat_status == SangatStatus.ACTIVE.value
+                ),
                 sevadar_status=sevadar_status if visible else None,
                 submission=sub,
                 gender=sangat_gender if visible else None,
@@ -855,7 +919,10 @@ def list_tour_eoi_sevadars(
 
     questions = db.exec(
         select(TourEoiQuestion)
-        .where(TourEoiQuestion.centre_id == centre.id, _report_source(TourEoiQuestion, config))
+        .where(
+            TourEoiQuestion.centre_id == centre.id,
+            tour_eoi_sync.mirror_source(TourEoiQuestion, location, config),
+        )
         .order_by(TourEoiQuestion.position, TourEoiQuestion.remote_id)
     ).all()
     positions = {q.remote_id: (q.position, q.remote_id) for q in questions}
@@ -873,7 +940,7 @@ def list_tour_eoi_sevadars(
                 key=row.key,
                 sevadar_id=row.sevadar_id,
                 legacy_sevadar_id=row.legacy_sevadar_id,
-                display_name=_display_name(row.first_name, row.last_name) if row.visible else None,
+                display_name=_display_name(row.first_name, row.last_name),
                 gender=_gender(row.gender) if row.visible else None,
                 age=_age(row.birth_year, today.year) if row.visible else None,
                 eligible=row.eligible,
@@ -908,7 +975,7 @@ def list_tour_eoi_sevadars(
 
     return TourEoiSevadarListResponse(
         centre=_centre_read(centre),
-        status=_status(db, config),
+        status=_status(db, config, show_run=not coordinator_only),
         total=len(kept),
         counts=counts,
         attendance_day=attendance_day,
@@ -943,6 +1010,7 @@ def get_tour_eoi_coverage(
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
+    host: Destination | None = None,
 ) -> TourEoiCoverageResponse:
     """Active-sevadar EOI coverage grouped by logical Satsang area.
 
@@ -953,14 +1021,14 @@ def get_tour_eoi_coverage(
     appear in the Satsang-only breakdown.
     """
     config = effective_settings(db)
-    centre = _eoi_centre_for(db, access, "tour_eoi.read", config)
+    centre, location = _report_context(db, access, config, host)
     today = centre_today(db, centre.id)
     eligible = db.exec(
         select(Sevadar.id)
         .select_from(Sevadar)
         .join(Sangat, Sangat.id == Sevadar.sangat_id)
         # Same eligibility as the sevadar list, so "View missing" matches.
-        .where(*_eligible_filters(centre.id, config))
+        .where(*_eligible_filters(centre.id, location, config))
     ).all()
     eligible_ids = set(eligible)
 
@@ -971,7 +1039,7 @@ def get_tour_eoi_coverage(
                 TourEoiSubmission.centre_id == centre.id,
                 TourEoiSubmission.identity_mode == "verified",
                 col(TourEoiSubmission.match_status).in_(_ATTRIBUTED_STATUSES),
-                _report_source(TourEoiSubmission, config),
+                tour_eoi_sync.mirror_source(TourEoiSubmission, location, config),
             )
         ).all()
         submitted_ids = eligible_ids.intersection(submission_rows)
@@ -1050,7 +1118,7 @@ def get_tour_eoi_coverage(
 
     return TourEoiCoverageResponse(
         centre=_centre_read(centre),
-        status=_status(db, config),
+        status=_status(db, config, show_run=not _coordinator_report(access, centre.id)),
         categories=categories,
         areas=areas,
         sub_areas=sub_areas,
@@ -1070,10 +1138,11 @@ def get_tour_eoi_status(
     db: SessionDep,
     current_user: CurrentUser,
     access: CurrentAccess,
+    host: Destination | None = None,
 ) -> TourEoiStatusRead:
     config = effective_settings(db)
-    _eoi_centre_for(db, access, "tour_eoi.read", config)
-    return _status(db, config)
+    centre, _ = _report_context(db, access, config, host)
+    return _status(db, config, show_run=not _coordinator_report(access, centre.id))
 
 
 @router.post(

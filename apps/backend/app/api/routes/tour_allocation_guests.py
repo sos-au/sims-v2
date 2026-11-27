@@ -12,7 +12,7 @@ from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, col
 
 from app.api.deps import CurrentUser, SessionDep
-from app.api.routes.tour_allocation import require_tour_planner
+from app.api.routes.tour_allocation import require_national_tour_planner
 from app.core import file_lock
 from app.core.config import Settings
 from app.core.time import utc_now
@@ -35,7 +35,7 @@ from app.services.tour_eoi_settings import effective_settings
 router = APIRouter(
     prefix="/tour-eoi/allocation/{destination}/guests",
     tags=["tour-eoi"],
-    dependencies=[Depends(require_tour_planner)],
+    dependencies=[Depends(require_national_tour_planner)],
 )
 
 

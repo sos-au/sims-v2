@@ -603,6 +603,7 @@ export default function RolesPage() {
           assignableRoles={assignableRoles}
           centres={centres}
           assignableCentreIds={assignableCentreIds}
+          tourHostCentreIds={allRoleCatalogue.data?.tour_host_centre_ids}
           isCurrentUser={assignmentUser.id === currentUser?.id}
         />
       )}

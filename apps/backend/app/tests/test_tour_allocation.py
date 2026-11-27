@@ -27,6 +27,7 @@ from app.models.tour_allocation import TourAllocation
 from app.models.tour_eoi import TourEoiSubmission
 from app.models.user import RolePermission
 from app.services import tour_allocation, tour_eoi_sync
+from app.services.auth import get_effective_access
 from app.tests.tour_eoi_support import (
     API,
     configure,
@@ -580,12 +581,16 @@ def test_two_writers_cannot_take_the_last_place(session, data, tmp_path):
         session.connection().connection.driver_connection.backup(target)
     engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
     start = Barrier(2)
+    access = get_effective_access(session, data.actor)
 
     def allocate(person):
         with Session(engine) as db:
             start.wait(timeout=10)
             try:
-                with tour_allocation.mutation(db, "melbourne", data.event) as (event, config):
+                with tour_allocation.mutation(db, "melbourne", data.event, access) as (
+                    event,
+                    config,
+                ):
                     tour_allocation.add(
                         db, "melbourne", event, [person], data.b, "", data.actor, config
                     )
@@ -866,10 +871,178 @@ def test_rejects_non_planners(authz_client, session, data, role):
         session, "user@example.test", (role, data.mel if role == Role.CENTRE_ADMIN else None)
     )
     authz_client.set_user(principal)
+    assert authz_client.get(f"{BASE}/hosts").status_code == 403
     assert authz_client.get(f"{BASE}/started").status_code == 403
     assert authz_client.get(f"{BASE}/melbourne/setup").status_code == 403
     assert authz_client.get(f"{BASE}/melbourne").status_code == 403
     assert authz_client.post(data.url, json=_input(data.adl, data.a)).status_code == 403
+
+
+def test_coordinator_plans_only_for_their_host(authz_client, session, data):
+    client = authz_client
+    # Both hosts have work so an unfiltered catalogue would leak the Sydney plan.
+    syd = session.get(Event, data.syd_event)
+    area = SevaArea(
+        name="Kitchen",
+        code="KIT",
+        depth=1,
+        parent_centre_id=syd.centre_id,
+        event_type_id=syd.event_type_id,
+    )
+    session.add(area)
+    session.flush()
+    target = SevaDemand(event_id=syd.id, seva_area_id=area.id, required_count=2)
+    session.add(target)
+    session.commit()
+    syd_url = f"{BASE}/sydney/{syd.id}/assignments"
+    assert client.post(syd_url, json=_input(data.syd, target.id)).status_code == 204
+    (foreign_plan,) = client.get(f"{BASE}/sydney").json()["assignments"]
+    assert set(client.get(f"{BASE}/hosts").json()) == {"melbourne", "sydney"}
+
+    client.set_user(user_with(session, "mel-plan@example.test", (Role.TOUR_COORDINATOR, data.mel)))
+    assert client.get(f"{BASE}/hosts").json() == ["melbourne"]
+    assert [row["event_id"] for row in client.get(f"{BASE}/started").json()] == [data.event]
+    assert client.get(f"{BASE}/melbourne/setup").json()["event_id"] == data.event
+    board = client.get(f"{BASE}/melbourne").json()
+    assert {r["submission_id"] for r in board["candidates"]} == {data.adl, data.mel_eoi}
+    assert all(row["attendance_12m"] is None for row in board["candidates"])
+
+    # Host checks apply independently of the destination, event, demand, EOI and draft IDs.
+    for suffix in ("/setup", "", f"?event_id={data.event}"):
+        assert client.get(f"{BASE}/sydney{suffix}").status_code == 403
+    assert client.get(f"{BASE}/melbourne?event_id={syd.id}").status_code == 404
+    assert client.post(syd_url, json=_input(data.syd, target.id)).status_code == 403
+    assert (
+        client.post(
+            f"{syd_url}/bulk", json={"submission_ids": [data.syd], "target_id": target.id}
+        ).status_code
+        == 403
+    )
+    update = {"target_id": target.id, "version": 1, "notes": "Changed"}
+    assert client.put(f"{syd_url}/{foreign_plan['id']}", json=update).status_code == 403
+    assert client.delete(f"{syd_url}/{foreign_plan['id']}?version=1").status_code == 403
+    assert (
+        client.post(
+            syd_url.replace("sydney", "melbourne"), json=_input(data.adl, data.a)
+        ).status_code
+        == 404
+    )
+    assert client.post(data.url, json=_input(data.adl, target.id)).status_code == 404
+    assert client.post(data.url, json=_input(data.syd, data.a)).status_code == 409
+    assert (
+        client.post(
+            f"{data.url}/bulk", json={"submission_ids": [data.adl, data.syd], "target_id": data.a}
+        ).status_code
+        == 409
+    )
+    assert client.put(f"{data.url}/{foreign_plan['id']}", json=update).status_code == 404
+    assert client.delete(f"{data.url}/{foreign_plan['id']}?version=1").status_code == 404
+    assert client.get(f"{BASE}/melbourne").json()["assignments"] == []
+
+    # A host planner may place and remove an Adelaide applicant routed to Melbourne.
+    assert client.post(data.url, json=_input(data.adl, data.a)).status_code == 204
+    (draft,) = client.get(f"{BASE}/melbourne").json()["assignments"]
+    assert (
+        client.put(f"{data.url}/{draft['id']}", json={**update, "target_id": data.b}).status_code
+        == 204
+    )
+    assert client.delete(f"{data.url}/{draft['id']}?version=2").status_code == 204
+    assert (
+        client.post(
+            f"{data.url}/bulk",
+            json={"submission_ids": [data.adl, data.mel_eoi], "target_id": data.a},
+        ).status_code
+        == 204
+    )
+    session.expire_all()
+    untouched = session.get(TourAllocation, foreign_plan["id"])
+    assert untouched.version == 1 and untouched.notes == "Team briefing"
+
+
+def test_contributing_centre_does_not_confer_host_authority(authz_client, session, data):
+    adelaide = session.get(TourEoiSubmission, data.adl).centre_id
+    authz_client.set_user(
+        user_with(session, "source@example.test", (Role.TOUR_COORDINATOR, adelaide))
+    )
+    assert authz_client.get(f"{BASE}/hosts").json() == []
+    assert authz_client.get(f"{BASE}/started").json() == []
+    assert authz_client.get(f"{BASE}/melbourne").status_code == 403
+    assert authz_client.post(data.url, json=_input(data.adl, data.a)).status_code == 403
+
+
+def test_remapping_two_hosts_to_one_centre_fails_closed_for_coordinator(
+    authz_client, session, data, monkeypatch
+):
+    monkeypatch.setattr(
+        settings, "TOUR_EOI_LOCATION_CENTRES", "melbourne:MEL,sydney:MEL,adelaide:ADL"
+    )
+    assert set(authz_client.get(f"{BASE}/hosts").json()) == {"melbourne", "sydney"}
+    authz_client.set_user(
+        user_with(session, "host-only@example.test", (Role.TOUR_COORDINATOR, data.mel))
+    )
+    assert authz_client.get(f"{BASE}/hosts").json() == []
+    assert authz_client.get(f"{BASE}/started").json() == []
+    for host in ("melbourne", "sydney"):
+        assert authz_client.get(f"{BASE}/{host}/setup").status_code == 403
+        assert authz_client.get(f"{BASE}/{host}").status_code == 403
+        assert (
+            authz_client.post(
+                data.url.replace("melbourne", host), json=_input(data.adl, data.a)
+            ).status_code
+            == 403
+        )
+
+
+def test_coordinator_can_remove_withdrawn_draft_without_seeing_former_profile(
+    authz_client, session, data
+):
+    client = authz_client
+    client.set_user(user_with(session, "host-only@example.test", (Role.TOUR_COORDINATOR, data.mel)))
+    assert client.post(data.url, json=_input(data.adl, data.a)).status_code == 204
+    row = session.get(TourEoiSubmission, data.adl)
+    row.access_active = False
+    session.add(row)
+    session.commit()
+    board = client.get(f"{BASE}/melbourne").json()
+    assert data.adl not in {p["submission_id"] for p in board["candidates"]}
+    (draft,) = board["assignments"]
+    assert not draft["eligible"]
+    assert draft["display_name"] == f"Former applicant (EOI {data.adl[-8:]})"
+    assert draft["sevadar_id"] is None and draft["photo_url"] is None
+    assert client.delete(f"{data.url}/{draft['id']}?version={draft['version']}").status_code == 204
+
+
+def test_coordinator_cannot_manage_contact_evidence_or_identity_links(authz_client, session, data):
+    client = authz_client
+    client.set_user(user_with(session, "mel-plan@example.test", (Role.TOUR_COORDINATOR, data.mel)))
+    base = f"{BASE}/melbourne"
+    import_body = {"location": "adelaide", "rows": [{"id": "120", "location": "adelaide"}]}
+    confirm_body = {
+        "location": "adelaide",
+        "pairs": [
+            {"submission_id": data.adl, "sevadar_id": data.adl_sevadar, "review_token": "0" * 64}
+        ],
+    }
+    assert client.post(f"{base}/contacts/import", json=import_body).status_code == 403
+    assert (
+        client.post(
+            f"{base}/contacts/upload",
+            data={"location": "adelaide"},
+            files={"file": ("contacts.csv", b"x")},
+        ).status_code
+        == 403
+    )
+    assert client.get(f"{base}/contacts/matches?location=adelaide").status_code == 403
+    assert client.post(f"{base}/contacts/matches/confirm", json=confirm_body).status_code == 403
+    assert client.get(f"{base}/guests").status_code == 403
+    assert client.get(f"{base}/guests/{data.adl}/people?search=Test").status_code == 403
+    assert (
+        client.put(
+            f"{base}/guests/{data.adl}/match",
+            json={"revision": "0" * 64, "sevadar_id": data.adl_sevadar},
+        ).status_code
+        == 403
+    )
 
 
 @pytest.mark.parametrize("permission", ["tour.manage", "tour_eoi.read"])

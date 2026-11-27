@@ -19,7 +19,7 @@ import { CACHE_POLICY } from "@/lib/cache-policy";
 import { centreScopeEnabled, centreScopeParams } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { mayAllocateTour } from "@/lib/tour-allocation";
+import { isNationalTourPlanner } from "@/lib/tour-allocation";
 
 export type {
   AllocationReportResponse,
@@ -58,7 +58,7 @@ export function useAllocationReport(p: AllocationFilters, enabled = true) {
   // Never reuse a planner's counts or a previous reader's centre scope.
   const view = user && {
     userId: user.id,
-    tourPlanner: mayAllocateTour(user),
+    tourPlanner: isNationalTourPlanner(user),
     readScope: user.national_permissions.includes("reports.allocation.read")
       ? "national"
       : Object.keys(user.permissions_by_centre)

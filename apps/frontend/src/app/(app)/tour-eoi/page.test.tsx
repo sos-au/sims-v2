@@ -23,6 +23,10 @@ const useTourEoiCoverage = vi.fn();
 const refreshMutate = vi.fn();
 const useRefreshTourEoi = vi.fn();
 const useCurrentUser = vi.fn();
+const useTourHosts = vi.fn();
+vi.mock("@/lib/tour-allocation-api", () => ({
+  useTourHosts: (scope: string) => useTourHosts(scope),
+}));
 
 vi.mock("@/lib/tour-eoi-api", () => ({
   useTourEoiSevadars: (params: TourEoiSevadarParams) =>
@@ -272,10 +276,15 @@ function signedIn(permissions: string[], roles: string[] = ["NATIONAL_ADMIN"]) {
   useCurrentUser.mockReturnValue({
     user: {
       roles,
+      permissions,
+      permissions_by_centre: roles.includes("TOUR_COORDINATOR")
+        ? { syd: permissions }
+        : {},
       is_national: roles.includes("NATIONAL_ADMIN"),
       national_permissions: permissions,
     },
     can: has,
+    isTourOnly: roles.length === 1 && roles[0] === "TOUR_COORDINATOR",
     canInCentre: has,
     hasRole,
     isLoading: false,
@@ -313,7 +322,7 @@ beforeEach(() => {
     .mockReturnValue({ mutate: refreshMutate, isPending: false });
   listRefetch.mockReset();
   coverageRefetch.mockReset();
-  signedIn(["tour_eoi.read", "tour_eoi.sync"]);
+  signedIn(["tour_eoi.read", "tour_eoi.sync", "sevadar.read"]);
 });
 
 afterEach(() => {
@@ -322,6 +331,33 @@ afterEach(() => {
 });
 
 describe("TourEoiPage", () => {
+  it("switches the report and coverage together without retaining another host's applicants", async () => {
+    signedIn(["tour_eoi.read", "tour_eoi.allocate"], ["TOUR_COORDINATOR"]);
+    useTourHosts.mockReturnValue({ data: ["perth", "sydney"] });
+    useTourEoiCoverage.mockReturnValue({ data: undefined });
+    useTourEoiSevadars.mockImplementation(({ host }) =>
+      host === "sydney"
+        ? listResult({ data: undefined, isLoading: true })
+        : listResult(),
+    );
+    render(<TourEoiPage />);
+    expect(lastParams().host).toBe("perth");
+    expect(screen.getByText("Asha Patel")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Asha Patel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Refresh now/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Feed settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Not submitted/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Melbourne" })).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText("Tour host"), "sydney");
+    expect(lastParams().host).toBe("sydney");
+    expect(useTourEoiCoverage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ host: "sydney" }),
+    );
+    expect(screen.queryByText("Asha Patel")).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Sydney tour EOIs" }),
+    ).toBeVisible();
+  });
   it("links to feed settings for national admins but not centre operators", () => {
     const view = render(<TourEoiPage />);
     expect(screen.getByRole("link", { name: "Feed settings" })).toHaveAttribute(
@@ -355,7 +391,9 @@ describe("TourEoiPage", () => {
     ).toBeVisible();
     expect(screen.getByText("tour_eoi.read")).toBeVisible();
     expect(lastParams().enabled).toBe(false);
-    expect(useTourEoiCoverage).toHaveBeenLastCalledWith({ enabled: false });
+    expect(useTourEoiCoverage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ enabled: false }),
+    );
   });
 
   it("shows the page for centre-level roles with tour_eoi.read", () => {
@@ -363,7 +401,9 @@ describe("TourEoiPage", () => {
     render(<TourEoiPage />);
 
     expect(lastParams().enabled).toBe(true);
-    expect(useTourEoiCoverage).toHaveBeenLastCalledWith({ enabled: true });
+    expect(useTourEoiCoverage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ enabled: true }),
+    );
   });
 
   it("shows the sync status line and refreshes for tour_eoi.sync holders", async () => {

@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response
 
 from app.api.deps import CurrentAccess, CurrentUser, SessionDep
-from app.api.routes.tour_allocation import require_tour_planner
+from app.api.routes.tour_allocation import require_national_tour_planner
 from app.models.tour_allocation import TourHost
 from app.models.tour_contact_match import (
     TourContactMatchConfirm,
@@ -17,7 +17,7 @@ from app.services import tour_contact_matches
 router = APIRouter(
     prefix="/tour-eoi/allocation/{destination}/contacts/matches",
     tags=["tour-eoi"],
-    dependencies=[Depends(require_tour_planner)],
+    dependencies=[Depends(require_national_tour_planner)],
 )
 
 

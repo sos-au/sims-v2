@@ -28,6 +28,7 @@ interface UserCreateDialogProps {
   centreSearch: string;
   onCentreSearch: (value: string) => void;
   assignableRoles?: RoleCatalogueItem[];
+  tourHostCentreIds?: string[];
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -45,6 +46,7 @@ export function UserCreateDialog({
   centreSearch,
   onCentreSearch,
   assignableRoles = [],
+  tourHostCentreIds = [],
 }: UserCreateDialogProps) {
   const create = useCreateUser();
   const qc = useQueryClient();
@@ -56,6 +58,16 @@ export function UserCreateDialog({
   const [password, setPassword] = React.useState("");
   const [confirmation, setConfirmation] = React.useState("");
   const [roleId, setRoleId] = React.useState("");
+  const [hostId, setHostId] = React.useState("");
+  const hostOnly = assignableRoles.some(
+    (role) => role.id === roleId && role.name === "TOUR_COORDINATOR",
+  );
+  const hosts = centres.filter((centre) =>
+    tourHostCentreIds.includes(centre.id),
+  );
+  const selectedHostId = hosts.some((centre) => centre.id === hostId)
+    ? hostId
+    : "";
   const [showErrors, setShowErrors] = React.useState(false);
   const [assigningRole, setAssigningRole] = React.useState(false);
   const selectedCentreId = centres.some((centre) => centre.id === centreId)
@@ -66,7 +78,7 @@ export function UserCreateDialog({
   const isPending = create.isPending || assigningRole;
   const canSubmit =
     username.trim().length >= 3 &&
-    (isNational || !!selectedCentreId) &&
+    (hostOnly ? !!selectedHostId : isNational || !!selectedCentreId) &&
     passwordValid &&
     passwordsMatch &&
     !isPending;
@@ -80,6 +92,7 @@ export function UserCreateDialog({
     setPassword("");
     setConfirmation("");
     setRoleId("");
+    setHostId("");
     setShowErrors(false);
     setAssigningRole(false);
   }
@@ -100,7 +113,11 @@ export function UserCreateDialog({
         email: email.trim() || null,
         first_name: firstName.trim() || null,
         last_name: lastName.trim() || null,
-        centre_id: isNational ? null : selectedCentreId,
+        centre_id: isNational
+          ? null
+          : hostOnly
+            ? selectedHostId
+            : selectedCentreId,
         password,
       },
       {
@@ -112,7 +129,11 @@ export function UserCreateDialog({
                 `/api/v1/users/${created.id}/roles`,
                 {
                   role_id: roleId,
-                  centre_id: isNational ? null : selectedCentreId || null,
+                  centre_id: hostOnly
+                    ? selectedHostId
+                    : isNational
+                      ? null
+                      : selectedCentreId || null,
                   grant_source: "ADMIN",
                   reason: "Assigned during account creation.",
                 },
@@ -178,7 +199,26 @@ export function UserCreateDialog({
               />
             </div>
           </div>
-          {!isNational && (
+          {hostOnly && (
+            <div className="space-y-2">
+              <Label htmlFor="new-user-host">Assigned tour host</Label>
+              <select
+                id="new-user-host"
+                className="w-full rounded-lg border px-2 py-1 text-sm"
+                value={selectedHostId}
+                onChange={(e) => setHostId(e.target.value)}
+                required
+              >
+                <option value="">Choose a tour host</option>
+                {hosts.map((host) => (
+                  <option key={host.id} value={host.id}>
+                    {host.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          {!isNational && !hostOnly && (
             <div className="space-y-2">
               <Label htmlFor="new-user-centre">Initial centre access</Label>
               <Input

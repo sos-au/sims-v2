@@ -29,5 +29,17 @@ export function landingPath(
   ) {
     return "/reports";
   }
+  if (can("tour_eoi.read")) return "/tour-eoi";
   return "/settings";
+}
+
+/** Only these workspace routes are available to a tour-only account. */
+export function isTourWorkspacePath(pathname: string) {
+  return (
+    pathname === "/tour-eoi" ||
+    pathname === "/tour-eoi/allocation" ||
+    /^\/tour-eoi\/allocation\/(melbourne|sydney|perth)\/[a-zA-Z0-9_-]{1,36}$/.test(
+      pathname,
+    )
+  );
 }

@@ -214,7 +214,8 @@ def assert_centre_permission(
     access: EffectiveAccess, permission: str, centre_id: str | None
 ) -> None:
     """403 unless user can access centre and holds permission there."""
-    assert_centre_access(access, centre_id)
+    if centre_id is None or permission not in access.tour_host_permissions.get(centre_id, ()):
+        assert_centre_access(access, centre_id)
     if permission not in access.permissions_for(centre_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "./sidebar";
+import { isTourCoordinatorOnly } from "@/lib/tour-allocation";
 
 const useCurrentUser = vi.fn();
 
@@ -30,6 +31,13 @@ vi.mock("@/components/icon", () => ({
 
 function signedIn(permissions: string[], roles: string[]) {
   useCurrentUser.mockReturnValue({
+    user: {
+      roles,
+      is_national: false,
+      national_permissions: [],
+      permissions_by_centre: { perth: permissions },
+    },
+    isTourOnly: isTourCoordinatorOnly({ roles, permissions }),
     can: (permission: string | string[]) =>
       (Array.isArray(permission) ? permission : [permission]).some((item) =>
         permissions.includes(item),
@@ -44,6 +52,20 @@ function signedIn(permissions: string[], roles: string[]) {
 }
 
 describe("Sidebar Tour EOI authorization", () => {
+  it("shows just the two tour links for a coordinator and preserves independent grants", () => {
+    const grants = ["tour_eoi.read", "tour_eoi.allocate"];
+    signedIn(grants, ["TOUR_COORDINATOR"]);
+    const view = render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(
+      screen.getAllByRole("link").map((l) => l.getAttribute("href")),
+    ).toEqual(["/tour-eoi", "/tour-eoi/allocation"]);
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible();
+    signedIn([...grants, "sangat.read"], ["TOUR_COORDINATOR", "VIEWER"]);
+    view.rerender(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(
+      screen.getByRole("link", { name: "Sangat and Households" }),
+    ).toBeVisible();
+  });
   afterEach(cleanup);
 
   beforeEach(() => {

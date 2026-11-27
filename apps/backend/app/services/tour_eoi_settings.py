@@ -105,6 +105,14 @@ def effective_settings(db: Session) -> Settings:
     return _snapshot(db, db.get(TourEoiFeedSettings, 1))
 
 
+def location_mapping_settings(db: Session) -> Settings:
+    """Read just the routing map; role administration does not need a feed credential."""
+    mapping = db.exec(select(TourEoiFeedSettings.location_centres)).one_or_none()
+    if mapping is None:
+        return settings
+    return settings.model_copy(update={"TOUR_EOI_LOCATION_CENTRES": mapping.strip() or ":"})
+
+
 def _read(
     config: Settings, source: Literal["database", "deployment"], *, has_api_key: bool, revision: int
 ) -> TourEoiSettingsRead:

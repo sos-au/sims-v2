@@ -23,6 +23,7 @@ import type {
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { feedback } from "@/lib/feedback";
 import { queryKeys } from "@/lib/query-keys";
+import type { TourHost } from "@/lib/tour-allocation";
 
 export type TourEoiMatchStatus =
   | "MATCHED"
@@ -47,6 +48,8 @@ export type TourEoiAttendanceDay = "all" | "saturday" | "sunday";
 export const SYNC_REQUEST_TIMEOUT_MS = 90_000;
 
 export interface TourEoiSevadarParams {
+  host?: TourHost;
+  accessKey?: string;
   search?: string;
   eoi?: TourEoiEoiFilter;
   matchStatus?: string;
@@ -83,6 +86,8 @@ export interface TourEoiSevadarParams {
 /** Every active sevadar of the EOI centre with their EOI, plus EOIs not linked to one. */
 export function useTourEoiSevadars(params: TourEoiSevadarParams) {
   const {
+    host,
+    accessKey = "",
     search,
     eoi = "all",
     matchStatus,
@@ -108,38 +113,48 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
     enabled = true,
   } = params;
   return useQuery({
-    queryKey: queryKeys.tourEoi.sevadars(
-      search ?? "",
-      eoi,
-      matchStatus ?? "",
-      availability ?? "",
-      sevaCategory ?? "",
-      sevaArea ?? "",
-      sevaSubArea ?? "",
-      attendanceDay,
-      attendancePeriod,
-      attendanceFrom ?? "",
-      attendanceTo ?? "",
-      attendanceMin ?? null,
-      attendanceMax ?? null,
-      lastTour ?? "",
-      ageBand ?? "",
-      ageMin ?? null,
-      ageMax ?? null,
-      gender ?? "",
-      answers.join("\n"),
-      sort,
-      offset,
-      limit,
-    ),
+    queryKey: [
+      ...queryKeys.tourEoi.sevadars(
+        search ?? "",
+        eoi,
+        matchStatus ?? "",
+        availability ?? "",
+        sevaCategory ?? "",
+        sevaArea ?? "",
+        sevaSubArea ?? "",
+        attendanceDay,
+        attendancePeriod,
+        attendanceFrom ?? "",
+        attendanceTo ?? "",
+        attendanceMin ?? null,
+        attendanceMax ?? null,
+        lastTour ?? "",
+        ageBand ?? "",
+        ageMin ?? null,
+        ageMax ?? null,
+        gender ?? "",
+        answers.join("\n"),
+        sort,
+        offset,
+        limit,
+      ),
+      { host, accessKey },
+    ],
     enabled,
     staleTime: CACHE_POLICY.operational,
-    placeholderData: (prev) => prev, // keep prior page visible while the next loads
+    placeholderData: (prev, query) => {
+      const scope = query?.queryKey.at(-1) as
+        { host?: TourHost; accessKey: string } | undefined;
+      return scope?.host === host && scope?.accessKey === accessKey
+        ? prev
+        : undefined;
+    },
     queryFn: async () => {
       const { data } = await api.get<TourEoiSevadarList>(
         "/api/v1/tour-eoi/sevadars",
         {
           params: {
+            ...(host ? { host } : {}),
             search: search || undefined,
             eoi,
             match_status: matchStatus || undefined,
@@ -175,14 +190,19 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
 /** Satsang-area completion report plus the Satsang/Property filter catalog. */
 export function useTourEoiCoverage({
   enabled = true,
-}: { enabled?: boolean } = {}) {
+  host,
+  accessKey = "",
+}: { enabled?: boolean; host?: TourHost; accessKey?: string } = {}) {
   return useQuery({
-    queryKey: queryKeys.tourEoi.coverage,
+    queryKey: [...queryKeys.tourEoi.coverage, { host, accessKey }],
     enabled,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<TourEoiCoverage>(
         "/api/v1/tour-eoi/coverage",
+        {
+          params: host ? { host } : undefined,
+        },
       );
       return data;
     },

@@ -1,4 +1,4 @@
-"""National Tour EOI planners' workspace; all writes are planning drafts."""
+"""Host-scoped Tour EOI planning workspace; placements are drafts."""
 
 from collections import defaultdict
 from datetime import date
@@ -37,9 +37,13 @@ from app.services.tour_contact_sheet import MAX_FILE_BYTES, parse_contact_sheet
 
 def require_tour_planner(access: CurrentAccess) -> None:
     if not access.can_plan_tours:
-        raise HTTPException(
-            403, "Tour allocation requires a national administrator with tour permissions."
-        )
+        raise HTTPException(403, "Tour allocation requires tour planning access.")
+
+
+def require_national_tour_planner(access: CurrentAccess) -> None:
+    """Managing imported contacts and changing profile links are not draft placements."""
+    if not access.can_plan_tours_nationally:
+        raise HTTPException(403, "Tour contact management requires national tour planning access.")
 
 
 router = APIRouter(
@@ -47,24 +51,37 @@ router = APIRouter(
 )
 
 
+@router.get("/hosts")
+def get_tour_allocation_hosts(db: SessionDep, access: CurrentAccess) -> list[Destination]:
+    return list(plans.permitted_hosts(db, access))
+
+
 @router.get("/started")
-def get_started_tour_allocations(db: SessionDep) -> list[TourAllocationStarted]:
-    return plans.started(db)
+def get_started_tour_allocations(
+    db: SessionDep, access: CurrentAccess
+) -> list[TourAllocationStarted]:
+    return plans.started(db, access)
 
 
 @router.get("/{destination}/setup")
-def get_tour_allocation_setup(destination: Destination, db: SessionDep) -> TourAllocationSetup:
-    return plans.setup(db, destination)
+def get_tour_allocation_setup(
+    destination: Destination, db: SessionDep, access: CurrentAccess
+) -> TourAllocationSetup:
+    return plans.setup(db, destination, access)
 
 
-@router.post("/{destination}/contacts/import")
+@router.post(
+    "/{destination}/contacts/import", dependencies=[Depends(require_national_tour_planner)]
+)
 def import_allocation_contacts(
     destination: Destination, body: TourContactImport, db: SessionDep, user: CurrentUser
 ) -> TourContactImportResult:
     return contacts.import_contacts(db, destination, body, user.id)
 
 
-@router.post("/{destination}/contacts/upload")
+@router.post(
+    "/{destination}/contacts/upload", dependencies=[Depends(require_national_tour_planner)]
+)
 def upload_allocation_contacts(
     destination: Destination,
     db: SessionDep,
@@ -200,8 +217,9 @@ def create_tour_allocation(
     body: TourAllocationCreate,
     db: SessionDep,
     user: CurrentUser,
+    access: CurrentAccess,
 ) -> None:
-    with plans.mutation(db, destination, event_id) as (event, config):
+    with plans.mutation(db, destination, event_id, access) as (event, config):
         plans.add(
             db,
             destination,
@@ -221,8 +239,9 @@ def bulk_create_tour_allocations(
     body: TourAllocationBulkCreate,
     db: SessionDep,
     user: CurrentUser,
+    access: CurrentAccess,
 ) -> None:
-    with plans.mutation(db, destination, event_id) as (event, config):
+    with plans.mutation(db, destination, event_id, access) as (event, config):
         plans.add(
             db,
             destination,
@@ -243,8 +262,9 @@ def update_tour_allocation(
     body: TourAllocationUpdate,
     db: SessionDep,
     user: CurrentUser,
+    access: CurrentAccess,
 ) -> None:
-    with plans.mutation(db, destination, event_id) as (event, config):
+    with plans.mutation(db, destination, event_id, access) as (event, config):
         plans.revise(
             db,
             destination,
@@ -266,6 +286,7 @@ def delete_tour_allocation(
     version: Annotated[int, Query(ge=1)],
     db: SessionDep,
     user: CurrentUser,
+    access: CurrentAccess,
 ) -> None:
-    with plans.mutation(db, destination, event_id) as (event, _config):
+    with plans.mutation(db, destination, event_id, access) as (event, _config):
         plans.remove(db, event, assignment_id, version, user.id)

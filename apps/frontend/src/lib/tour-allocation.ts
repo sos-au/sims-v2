@@ -17,7 +17,7 @@ export type TourHost = keyof typeof tourHosts;
 
 // Aggregate permissions can include a grant for just one centre. That is
 // insufficient here: the allocation workspace combines multiple home centres.
-export function mayAllocateTour(
+export function isNationalTourPlanner(
   user?: Pick<
     CurrentUser,
     "roles" | "is_national" | "national_permissions"
@@ -29,4 +29,47 @@ export function mayAllocateTour(
     user.national_permissions.includes("tour_eoi.read") &&
     user.national_permissions.includes("tour.manage")
   );
+}
+
+type AllocationUser = Pick<
+  CurrentUser,
+  "roles" | "is_national" | "national_permissions"
+> &
+  Partial<Pick<CurrentUser, "permissions_by_centre">>;
+
+export function hasCoordinatorTourAccess(user?: AllocationUser | null) {
+  return (
+    !!user?.roles.includes("TOUR_COORDINATOR") &&
+    Object.values(user.permissions_by_centre ?? {}).some(
+      (permissions) =>
+        permissions.includes("tour_eoi.read") &&
+        permissions.includes("tour_eoi.allocate"),
+    )
+  );
+}
+
+export function mayAllocateTour(user?: AllocationUser | null) {
+  return isNationalTourPlanner(user) || hasCoordinatorTourAccess(user);
+}
+
+export function isTourCoordinatorOnly(
+  user?: Pick<CurrentUser, "roles" | "permissions"> | null,
+) {
+  return (
+    !!user?.roles.includes("TOUR_COORDINATOR") &&
+    user.permissions.every(
+      (permission) =>
+        permission === "tour_eoi.read" || permission === "tour_eoi.allocate",
+    )
+  );
+}
+
+/** Host lists and rosters (including profile details) depend on the reader's grants. */
+export function tourAccessKey(user: CurrentUser) {
+  return JSON.stringify([
+    user.id,
+    user.roles,
+    user.permissions_by_centre,
+    user.national_permissions,
+  ]);
 }
