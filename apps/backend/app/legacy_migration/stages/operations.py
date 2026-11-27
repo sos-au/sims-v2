@@ -1065,11 +1065,6 @@ def _import_assignments(
         try:
             start_date = _source_date(values.get("start_date"))
             end_date = _source_date(values.get("end_date"))
-            assignment_date_exception = (
-                end_date is not None and start_date is not None and end_date < start_date
-            )
-            if assignment_date_exception:
-                end_date = start_date
             role = bundle.code("Role", str(values["role_id"]), "seva", "role")
             status = status_override or SevaStatus(
                 bundle.code("Status", str(values["status_id"]), "seva", "status")
@@ -1104,11 +1099,7 @@ def _import_assignments(
                 ref,
                 Disposition.MIGRATE,
                 target=target_id,
-                reason=(
-                    "assignment dates normalised by reviewed migration policy"
-                    if assignment_date_exception
-                    else "assignment joined by source IDs"
-                ),
+                reason="assignment joined by source IDs",
             )
             processed += 1
         except (MappingError, TypeError, ValueError) as error:
@@ -1195,19 +1186,7 @@ def _import_waitlist(
                     raise MappingError("waitlist revised actor source reference was not imported")
             original_waitlisted_at = _source_date(values.get("original_waitlist_on"), required=True)
             revised_waitlisted_at = _source_date(values.get("revised_waitlist_on"))
-            revised_date_exception = (
-                revised_waitlisted_at is not None and revised_waitlisted_at < original_waitlisted_at
-            )
-            if revised_date_exception:
-                revised_waitlisted_at = original_waitlisted_at
-            notes_parts: list[str] = []
-            if values.get("caller_comments"):
-                notes_parts.append(str(values["caller_comments"]))
-            if values.get("caller_attempts") is not None:
-                notes_parts.append(f"caller attempts: {values['caller_attempts']}")
-            if revised_by_sevadar_id is not None:
-                notes_parts.append(f"revised by sevadar: {revised_by_sevadar_id}")
-            notes = " | ".join(notes_parts) or None
+            notes = str(values["caller_comments"]) if values.get("caller_comments") else None
             target_id = str(context.target_id("sevamgmt_waitlist", values["id"]))
             entry = WaitlistEntry(
                 id=target_id,
@@ -1238,12 +1217,8 @@ def _import_waitlist(
                 Disposition.TRANSFORMED,
                 target=target_id,
                 reason=(
-                    "waitlist dates normalised by reviewed migration policy"
-                    if revised_date_exception
-                    else (
-                        "waitlist state and dates transformed; "
-                        "caller history retained in source archive"
-                    )
+                    "waitlist state and dates transformed; "
+                    "caller history retained in source archive"
                 ),
             )
             processed += 1

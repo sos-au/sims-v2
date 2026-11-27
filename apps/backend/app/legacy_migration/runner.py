@@ -874,12 +874,6 @@ def _assignment_projection_digest(
                 if row["end_date"] not in (None, "")
                 else None
             )
-            if (
-                expected_start_date is not None
-                and expected_end_date is not None
-                and expected_end_date < expected_start_date
-            ):
-                expected_end_date = expected_start_date
             expected = {
                 "id": str(source_to_target_id(source_system, "sevamgmt_seva", row["id"])),
                 "sevadar_id": str(
