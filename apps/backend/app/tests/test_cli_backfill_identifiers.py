@@ -141,6 +141,47 @@ def test_backfill_gives_v1_sevadars_their_v1_number(session: Session) -> None:
     assert len(session.exec(sevadar_audit).all()) == audit_rows
 
 
+def test_second_backfill_never_lowers_an_existing_counter(session: Session) -> None:
+    centre = _centre(session, code="XXX")
+    first = Sevadar(sangat_id=_sangat(session, centre.id, "First").id)
+    session.add(first)
+    session.commit()
+    _run_identifier_backfill(session, requested_code="XXX", apply=True)
+    early = Sevadar(sangat_id=_sangat(session, centre.id, "Early").id)
+    low = Sevadar(sangat_id=_sangat(session, centre.id, "Low").id, simsv1_sevadar_id=1020)
+    high = Sevadar(sangat_id=_sangat(session, centre.id, "High").id, simsv1_sevadar_id=8589)
+    session.add_all([early, low, high])
+    session.commit()
+
+    report = _run_identifier_backfill(session, requested_code="XXX", apply=True)
+    counter = session.exec(
+        select(IdentifierNamespace.next_sequence).where(
+            IdentifierNamespace.entity_type == "sevadar"
+        )
+    ).one()
+    later = Sevadar(sangat_id=_sangat(session, centre.id, "Later").id)
+    session.add(later)
+    session.commit()
+    later_alias = allocate_human_reference_for_request(
+        session,
+        entity_type="sevadar",
+        entity_uuid=later.id,
+        centre_id=centre.id,
+        writer_id="request-writer",
+    )
+
+    assert report["next_sequence"]["sevadar"] == 8591
+    assert counter == 8591
+    assert later_alias.external_id == "SVD-XXX-008591"
+    assert _sevadar_references(session) == {
+        first.id: "SVD-XXX-000001",
+        low.id: "SVD-XXX-001020",
+        high.id: "SVD-XXX-008589",
+        early.id: "SVD-XXX-008590",
+        later.id: "SVD-XXX-008591",
+    }
+
+
 def test_backfill_stops_on_invalid_v1_number_without_writing(session: Session) -> None:
     centre = _centre(session, code="XXX")
     session.add(Sevadar(sangat_id=_sangat(session, centre.id, "Zero").id, simsv1_sevadar_id=0))
