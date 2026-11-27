@@ -1022,6 +1022,7 @@ def get_tour_eoi_coverage(
     """
     config = effective_settings(db)
     centre, location = _report_context(db, access, config, host)
+    coordinator_only = _coordinator_report(access, centre.id)
     today = centre_today(db, centre.id)
     eligible = db.exec(
         select(Sevadar.id)
@@ -1040,6 +1041,7 @@ def get_tour_eoi_coverage(
                 TourEoiSubmission.identity_mode == "verified",
                 col(TourEoiSubmission.match_status).in_(_ATTRIBUTED_STATUSES),
                 tour_eoi_sync.mirror_source(TourEoiSubmission, location, config),
+                col(TourEoiSubmission.snapshot_present).is_(True) if coordinator_only else True,
             )
         ).all()
         submitted_ids = eligible_ids.intersection(submission_rows)
@@ -1118,7 +1120,7 @@ def get_tour_eoi_coverage(
 
     return TourEoiCoverageResponse(
         centre=_centre_read(centre),
-        status=_status(db, config, show_run=not _coordinator_report(access, centre.id)),
+        status=_status(db, config, show_run=not coordinator_only),
         categories=categories,
         areas=areas,
         sub_areas=sub_areas,

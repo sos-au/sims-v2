@@ -739,6 +739,28 @@ def _coverage_taxonomy(session, centre):
     return event, areas
 
 
+def test_retained_submission_counts_only_for_independent_report_readers(
+    authz_client, session, centres
+):
+    mel, _ = centres
+    applicant = make_sevadar(session, mel, 101, "Test", "Applicant", status=ACTIVE)
+    event, areas = _coverage_taxonomy(session, mel)
+    session.add(Seva(sevadar_id=applicant.id, event_id=event.id, seva_area_id=areas["kitchen"].id))
+    session.commit()
+    sync(session, feed([item(1, "101", "TA")]))
+    # The guard retains the match for ordinary reporting after an empty snapshot.
+    assert sync(session, feed([])).warning
+    for roles, submitted in (
+        ([(Role.TOUR_COORDINATOR, mel.id)], 0),
+        ([(Role.TOUR_COORDINATOR, mel.id), (Role.VIEWER, mel.id)], 1),
+    ):
+        authz_client.set_user(user_with(session, f"report-{submitted}@example.test", *roles))
+        assert authz_client.get(LIST).json()["counts"]["submitted"] == submitted
+        assert authz_client.get(COVERAGE).json()["satsang_areas"] == [
+            {"area": "Kitchen", "total": 1, "submitted": submitted, "missing": 1 - submitted}
+        ]
+
+
 def test_seva_filters_and_satsang_area_coverage(authz_client, session, centres):
     mel, _ = centres
     submitted = make_sevadar(session, mel, 101, "Already", "Submitted", status=ACTIVE)
