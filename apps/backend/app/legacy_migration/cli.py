@@ -9,11 +9,12 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
 from app.legacy_migration.reconcile import (
@@ -45,7 +46,45 @@ _ACTIONS = {
     "report": "Show the run report",
     "publish-check": "Check the run for publishing",
 }
+_TOOL_ACTION = "Run the migration tool"
+_COMMAND_NAMES = "inspect, snapshot, rehearse, export, import, compare, report or publish-check"
 _GENERAL_FIX = "Correct the cause named in this message, then run the command again."
+_PATH_OPTIONS: dict[str, tuple[tuple[str, str], ...]] = {
+    "inspect": (("--source-db", "file"), ("--source-media", "folder")),
+    "snapshot": (("--source-db", "file"), ("--source-media", "folder"), ("--run-path", "output")),
+    "rehearse": (
+        ("--source-db", "file"),
+        ("--source-media", "folder"),
+        ("--run-path", "output"),
+        ("--destination-db", "output"),
+        ("--decisions", "file"),
+        ("--archive", "output"),
+        ("--passphrase-file", "file"),
+    ),
+    "export": (
+        ("--run-path", "folder"),
+        ("--output", "unused output"),
+        ("--passphrase-file", "file"),
+    ),
+    "import": (
+        ("--bundle", "file"),
+        ("--run-path", "unused output"),
+        ("--passphrase-file", "file"),
+    ),
+    "compare": (
+        ("--source-db", "file"),
+        ("--destination-db", "file"),
+        ("--source-projection", "file"),
+        ("--target-projection", "file"),
+    ),
+    "report": (("--run-path", "folder"),),
+    "publish-check": (
+        ("--run", "folder"),
+        ("--destination-db", "output"),
+        ("--receipt", "unused output"),
+        ("--passphrase-file", "file"),
+    ),
+}
 
 
 class CommandRefusal(ValueError):
@@ -76,19 +115,156 @@ def _overlaps(first: Path, second: Path) -> bool:
     return first == second or first in second.parents or second in first.parents
 
 
+def _plain_cause(error: OSError) -> str:
+    text = error.strerror or "the system refused access"
+    return text[:1].lower() + text[1:]
+
+
+def _unreadable(option: str, path: Path, kind: str, error: OSError) -> CommandRefusal:
+    return CommandRefusal(
+        f"the {kind} {path} given with {option} cannot be read: {_plain_cause(error)}",
+        f"Give your user read access to the {kind}, then run the command again.",
+    )
+
+
+def _symbolic_link(path: Path) -> Path | None:
+    return next((item for item in (path, *path.parents) if item.is_symlink()), None)
+
+
+def _check_path(option: str, value: Path, kind: str) -> None:
+    path = Path(os.path.abspath(value))
+    link = _symbolic_link(path)
+    if link is not None:
+        raise CommandRefusal(
+            f"the path {path} given with {option} uses the symbolic link {link}",
+            f"Give the real path with {option}, without symbolic links, "
+            "then run the command again.",
+        )
+    if kind == "unused output" and os.path.lexists(path):
+        raise CommandRefusal(
+            f"the path {path} given with {option} already exists",
+            f"Choose a new path for {option}, or move the old one away, "
+            "then run the command again.",
+        )
+    if kind not in {"file", "folder"}:
+        return
+    try:
+        mode = path.stat().st_mode
+    except FileNotFoundError as error:
+        raise CommandRefusal(
+            f"the {kind} {path} given with {option} does not exist",
+            f"Check the path given with {option}, then run the command again.",
+        ) from error
+    except OSError as error:
+        raise _unreadable(option, path, kind, error) from error
+    if not (stat.S_ISDIR(mode) if kind == "folder" else stat.S_ISREG(mode)):
+        raise CommandRefusal(
+            f"the path {path} given with {option} is not a {kind}",
+            f"Give the path of a {kind} with {option}, then run the command again.",
+        )
+    try:
+        if kind == "folder":
+            os.scandir(path).close()
+        else:
+            path.open("rb").close()
+    except OSError as error:
+        raise _unreadable(option, path, kind, error) from error
+
+
+def _check_path_options(args: argparse.Namespace) -> None:
+    """Check every path the operator gave before another module sees it."""
+    for option, kind in _PATH_OPTIONS[args.command]:
+        value = getattr(args, option.removeprefix("--").replace("-", "_"))
+        if value is not None:
+            _check_path(option, value, kind)
+
+
+def _check_archive_options(args: argparse.Namespace) -> None:
+    if args.archive is not None and args.passphrase_file is None:
+        raise CommandRefusal(
+            "the option --archive is given without --passphrase-file",
+            "Add --passphrase-file with the file that holds the archive passphrase, "
+            "or leave out --archive, then run the command again.",
+        )
+    if args.passphrase_file is not None and args.archive is None:
+        raise CommandRefusal(
+            "the option --passphrase-file is given without --archive",
+            "Add --archive with the path for the new archive file, "
+            "or leave out --passphrase-file, then run the command again.",
+        )
+
+
+def _general_reason(error: Exception) -> str:
+    if isinstance(error, OSError):
+        where = f"the path {error.filename}" if error.filename else "a file or folder"
+        return f"{where} could not be used: {_plain_cause(error)}"
+    return " ".join(str(error).split()).rstrip(".") or "the tool stopped without a message"
+
+
+def _parse_refusal(message: str) -> tuple[str, str]:
+    """Give an argparse message as a plain reason and fix."""
+    required = "the following arguments are required: "
+    unknown = "unrecognized arguments: "
+    use_a_command = f"Use one of the commands {_COMMAND_NAMES}, then run the tool again."
+    if message == f"{required}command":
+        return "no command is given", use_a_command
+    if message.startswith("argument command: "):
+        return "the command is not one the tool knows", use_a_command
+    if message.startswith(required):
+        names = message.removeprefix(required)
+        if "," in names:
+            return (
+                f"the options {names} are missing",
+                f"Add {names}, each with a value, then run the command again.",
+            )
+        return (
+            f"the option {names} is missing",
+            f"Add {names} with a value, then run the command again.",
+        )
+    if message.startswith("argument "):
+        option, _, detail = message.removeprefix("argument ").partition(": ")
+        if detail == "expected one argument":
+            return (
+                f"the option {option} has no value",
+                f"Add a value after {option}, then run the command again.",
+            )
+        return (
+            f"the value given with {option} is not valid: {detail}",
+            f"Correct the value given with {option}, then run the command again.",
+        )
+    if message.startswith(unknown):
+        return (
+            f"the tool does not know {message.removeprefix(unknown)}",
+            "Remove what the tool does not know, then run the command again.",
+        )
+    return message, "Correct the command line, then run the command again."
+
+
+class _RefusalParser(argparse.ArgumentParser):
+    """Print command-line errors in the refusal pattern; the exit code stays 2."""
+
+    refusal_action = _TOOL_ACTION
+
+    def error(self, message: str) -> NoReturn:
+        reason, fix = _parse_refusal(" ".join(message.split()))
+        self.exit(2, refusal(self.refusal_action, reason, fix) + "\n")
+
+
 def _path(value: str) -> Path:
     path = Path(value).expanduser()
     if not str(path).strip() or "\x00" in str(path):
-        raise argparse.ArgumentTypeError("path is required")
+        raise argparse.ArgumentTypeError("the path is empty or holds a null character")
     return path
 
 
 def _database_centre_code(value: str) -> str:
     if not isinstance(value, str):
-        raise argparse.ArgumentTypeError("database centre code is required")
+        raise argparse.ArgumentTypeError("the value is not text")
     code = value.strip().upper()
     if not re.fullmatch(r"[A-Z0-9_-]{1,10}", code):
-        raise argparse.ArgumentTypeError("database centre code must be 1-10 letters or numbers")
+        raise argparse.ArgumentTypeError(
+            f"'{value.strip()}' is not 1 to 10 letters, numbers, hyphens or underscores"
+        )
     return code
 
 
@@ -103,7 +279,7 @@ def _common_source(parser: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _RefusalParser(
         prog="python -m app.legacy_migration", description="Controlled per-centre legacy migration"
     )
     commands = parser.add_subparsers(dest="command", required=True)
@@ -142,6 +318,8 @@ def build_parser() -> argparse.ArgumentParser:
     _required(publish, "--destination-db", help="fresh destination database path")
     publish.add_argument("--receipt", type=_path, required=True, help="external receipt path")
     publish.add_argument("--passphrase-file", type=_path)
+    for name, command in commands.choices.items():
+        command.refusal_action = _ACTIONS[name]
     return parser
 
 
@@ -425,6 +603,7 @@ def _print_stopped(stages: Sequence[StageResult], run_path: Path) -> None:
 
 
 def _rehearse(args: argparse.Namespace) -> int:
+    _check_archive_options(args)
     destination, source_media, run_path = _rehearsal_paths(args)
     decisions: tuple[dict[str, Any], ...] = ()
     if args.decisions:
@@ -502,12 +681,6 @@ def _import(args: argparse.Namespace) -> int:
 
 
 def _compare(args: argparse.Namespace) -> int:
-    for database in (args.source_db, args.destination_db):
-        if database.is_symlink() or not database.is_file():
-            raise CommandRefusal(
-                f"the database {database} is missing, is a folder or is a symbolic link",
-                "Give the path of the database file itself, then run the command again.",
-            )
     if (args.source_projection is None) != (args.target_projection is None):
         raise CommandRefusal(
             "only one of --source-projection and --target-projection is given",
@@ -588,12 +761,12 @@ def main(argv: list[str] | None = None) -> int:
     action = _ACTIONS[args.command]
     try:
         validate_stage_registry()
+        _check_path_options(args)
         return _COMMANDS[args.command](args)
     except CommandRefusal as error:
         print(refusal(action, error.reason, error.fix), file=sys.stderr)
     except Exception as error:
-        reason = " ".join(str(error).split()).rstrip(".") or "the tool stopped without a message"
-        print(refusal(action, reason, _GENERAL_FIX), file=sys.stderr)
+        print(refusal(action, _general_reason(error), _GENERAL_FIX), file=sys.stderr)
     return 1
 
 

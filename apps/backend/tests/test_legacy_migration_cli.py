@@ -1161,3 +1161,145 @@ def test_inspect_and_snapshot_print_plain_results(
     for label in ("Source database digest", "Media digest"):
         assert _line_value(snapshot, label) == _line_value(inspected, label)
         assert len(_line_value(inspected, label)) == 64
+
+
+def _assert_plain(message: str) -> None:
+    for internal in ("Error", "Errno", "usage:", "archive_destination", "passphrase_file", "type:"):
+        assert internal not in message, message
+
+
+def test_rehearse_with_a_wrong_decisions_path_names_the_option(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    decisions = tmp_path / "missing-decisions.json"
+
+    assert main([*_rehearse_args(fixture, tmp_path), "--decisions", str(decisions)]) == 1
+
+    error = capsys.readouterr().err
+    assert error.strip() == (
+        f"Rehearse the migration cannot be completed because the file {decisions} given with "
+        "--decisions does not exist. Check the path given with --decisions, then run the "
+        "command again."
+    )
+    _assert_plain(error)
+
+
+def test_rehearse_with_archive_but_no_passphrase_file_stops_before_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    archive = tmp_path / "retired.zip"
+
+    assert main([*_rehearse_args(fixture, tmp_path), "--archive", str(archive)]) == 1
+
+    error = capsys.readouterr().err
+    assert error.strip() == (
+        "Rehearse the migration cannot be completed because the option --archive is given "
+        "without --passphrase-file. Add --passphrase-file with the file that holds the archive "
+        "passphrase, or leave out --archive, then run the command again."
+    )
+    _assert_plain(error)
+    assert not (tmp_path / "run").exists()
+    assert not (tmp_path / "out").exists()
+
+
+def test_unreadable_source_database_names_the_file_and_the_cause(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    fixture.database_path.chmod(0o000)
+    try:
+        code = main(
+            [
+                "inspect",
+                "--source-db",
+                str(fixture.database_path),
+                "--source-media",
+                str(fixture.media_root),
+            ]
+        )
+    finally:
+        fixture.database_path.chmod(0o600)
+
+    assert code == 1
+    error = capsys.readouterr().err
+    assert error.strip() == (
+        "Inspect the v1 database cannot be completed because the file "
+        f"{fixture.database_path} given with --source-db cannot be read: permission denied. "
+        "Give your user read access to the file, then run the command again."
+    )
+    _assert_plain(error)
+
+
+def test_folder_the_tool_cannot_write_gives_the_path_and_a_plain_cause(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    run = locked / "run"
+    locked.chmod(0o500)
+    try:
+        code = main(
+            [
+                "snapshot",
+                "--source-db",
+                str(fixture.database_path),
+                "--source-media",
+                str(fixture.media_root),
+                "--run-path",
+                str(run),
+            ]
+        )
+    finally:
+        locked.chmod(0o700)
+
+    assert code == 1
+    error = capsys.readouterr().err
+    assert error.strip() == (
+        f"Take a snapshot cannot be completed because the path {run} could not be used: "
+        "permission denied. Correct the cause named in this message, then run the command again."
+    )
+    _assert_plain(error)
+
+
+def test_missing_required_option_prints_the_refusal_and_exits_with_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    args = _rehearse_args(fixture, tmp_path)
+    centre = args.index("--database-centre")
+    del args[centre : centre + 2]
+
+    with pytest.raises(SystemExit) as stopped:
+        main(args)
+
+    assert stopped.value.code == 2
+    error = capsys.readouterr().err
+    assert error.strip() == (
+        "Rehearse the migration cannot be completed because the option --database-centre is "
+        "missing. Add --database-centre with a value, then run the command again."
+    )
+    _assert_plain(error)
+
+
+def test_bad_database_centre_value_prints_the_refusal_and_exits_with_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    args = _rehearse_args(fixture, tmp_path)
+    args[args.index("--database-centre") + 1] = "bad code!"
+
+    with pytest.raises(SystemExit) as stopped:
+        main(args)
+
+    assert stopped.value.code == 2
+    error = capsys.readouterr().err
+    assert error.strip() == (
+        "Rehearse the migration cannot be completed because the value given with "
+        "--database-centre is not valid: 'bad code!' is not 1 to 10 letters, numbers, hyphens "
+        "or underscores. Correct the value given with --database-centre, then run the command "
+        "again."
+    )
+    _assert_plain(error)
