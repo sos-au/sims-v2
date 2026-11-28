@@ -862,6 +862,8 @@ def _decision_area(
     decision: Mapping[str, Any],
     event: Event | None,
     derived_area_ids: dict[tuple[str, str, str], str],
+    *,
+    register_area_ids: frozenset[Any],
 ) -> SevaArea | None:
     selected_area = decision.get("selected_area_id")
     if selected_area is None:
@@ -873,6 +875,11 @@ def _decision_area(
     else:
         selected_key = str(selected_area)
         selected_area_id = str(selected_area)
+    register_target_ids = {
+        str(context.target_id("sevamgmt_seva_area_detail", key)) for key in register_area_ids
+    }
+    if selected_key in register_area_ids or selected_area_id in register_target_ids:
+        return None
     area = session.get(SevaArea, selected_area_id)
     if (
         area is None
@@ -1054,6 +1061,7 @@ def _import_assignments(
                         decision,
                         event,
                         derived_area_ids,
+                        register_area_ids=register_area_ids,
                     )
                 selected_centre = decision.get("selected_centre_id") if decision else None
                 selected_target_centre = None
@@ -1160,7 +1168,6 @@ def _import_waitlist(
         values = dict(row)
         ref = _source_ref("sevamgmt_waitlist", values)
         try:
-            revised_by_sevadar_id = None
             raw_revised_by = values.get("revised_waitlist_by_id")
             if raw_revised_by is not None and str(raw_revised_by) != "":
                 raise MappingError(
@@ -1199,14 +1206,6 @@ def _import_waitlist(
                 if str(status) == WaitlistStatus.REMOVED.value
                 else None
             )
-            revised_by_sevadar_id = None
-            raw_revised_by = values.get("revised_waitlist_by_id")
-            if raw_revised_by is not None and str(raw_revised_by) != "":
-                revised_by_sevadar_id = str(
-                    context.target_id("sevamgmt_sevadar", int(raw_revised_by))
-                )
-                if session.get(Sevadar, revised_by_sevadar_id) is None:
-                    raise MappingError("waitlist revised actor source reference was not imported")
             original_waitlisted_at = _source_date(values.get("original_waitlist_on"), required=True)
             revised_waitlisted_at = _source_date(values.get("revised_waitlist_on"))
             notes = str(values["caller_comments"]) if values.get("caller_comments") else None

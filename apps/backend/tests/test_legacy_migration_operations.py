@@ -431,3 +431,42 @@ def test_area_without_register_code_imports_as_before(tmp_path: Path) -> None:
     ]
     assert _bridge_attendance(target_db) == [(*_expected_people(), area_id)] * 2
     _assert_operations_reconcile(source_db, target_db)
+
+
+def _selecting_decision_context(area: SimpleNamespace) -> tuple[SimpleNamespace, Mock]:
+    session = Mock()
+    session.get.return_value = area
+    context = SimpleNamespace(
+        target_session=session,
+        target_id=lambda source_table, value: f"{source_table}-{value}",
+    )
+    return context, session
+
+
+@pytest.mark.parametrize("selected", [_BRIDGE_AREA_ID, str(_BRIDGE_AREA_ID)])
+def test_decision_cannot_select_the_register_area(selected: object) -> None:
+    area = SimpleNamespace(
+        name="Front desk",
+        parent_id=None,
+        depth=2,
+        sort_order=1,
+        is_active=True,
+        event_type_id="type-a",
+        parent_centre_id="centre-a",
+    )
+    event = SimpleNamespace(event_type_id="type-b", centre_id="centre-a")
+    context, session = _selecting_decision_context(area)
+    derived: dict[tuple[str, str, str], str] = {}
+
+    result = operations_module._decision_area(
+        context,
+        session,
+        {"selected_area_id": selected},
+        event,
+        derived,
+        register_area_ids=frozenset({_BRIDGE_AREA_ID}),
+    )
+
+    assert result is None
+    assert derived == {}
+    session.add.assert_not_called()
