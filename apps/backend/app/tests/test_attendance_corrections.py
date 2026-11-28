@@ -209,3 +209,60 @@ def test_correct_supersedes_with_linked_row(authz_client, session: Session) -> N
     payload = listed.json()
     assert payload["total"] == 1
     assert payload["items"][0]["id"] == replacement.id
+
+
+def _open_legacy(session: Session, sevadar: Sevadar, centre: Centre, start: datetime):
+    row = SevadarAttendance(
+        sevadar_id=sevadar.id,
+        centre_id=centre.id,
+        start_time=start,
+        event_time=start,
+        business_day=start.date(),
+        source=AttendanceSource.LEGACY,
+    )
+    session.add(row)
+    session.commit()
+    session.refresh(row)
+    return row
+
+
+def test_correct_refuses_second_open_session_on_same_day(authz_client, session: Session) -> None:
+    centre, sevadar = _centre_sevadar(session)
+    sevadar.card_id = "70001"
+    session.add(sevadar)
+    session.commit()
+    day = datetime.combine(datetime.now().date() - timedelta(days=2), time(9))
+    first = _open_legacy(session, sevadar, centre, day)
+    second = _open_legacy(session, sevadar, centre, day + timedelta(hours=1))
+    user = User(username="att-open-writer", email="att-open-writer@example.invalid")
+    session.add(user)
+    session.commit()
+    _assign_role(session, user, Role.CENTRE_ADMIN, centre.id)
+    authz_client.set_user(user)
+    base = f"/api/v1/sevadars/{sevadar.id}/attendance"
+
+    ok = authz_client.post(f"{base}/{first.id}/correct", json={"reason": "fix day"})
+    assert ok.status_code == 200, ok.text
+
+    blocked = authz_client.post(f"{base}/{second.id}/correct", json={"reason": "fix day"})
+    assert blocked.status_code == 409, blocked.text
+    shown = f"{day.day:02d} {day.strftime('%b %Y')}"
+    assert blocked.json()["detail"] == (
+        "Correct attendance cannot be completed because Attendee Kaur (card 70001) "
+        f"already has an open check-in on {shown}. "
+        "Give this correction an end time, or close the other open check-in first."
+    )
+    session.expire_all()
+    unchanged = session.get(SevadarAttendance, second.id)
+    assert unchanged is not None
+    assert unchanged.deleted_at is None and unchanged.superseded_by_id is None
+    count = session.exec(
+        select(SevadarAttendance).where(SevadarAttendance.corrects_attendance_id == second.id)
+    ).all()
+    assert count == []
+
+    closed = authz_client.post(
+        f"{base}/{second.id}/correct",
+        json={"reason": "fix day", "end_time": (day + timedelta(hours=26)).isoformat()},
+    )
+    assert closed.status_code == 200, closed.text

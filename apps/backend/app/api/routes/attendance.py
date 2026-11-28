@@ -83,9 +83,9 @@ from app.services.attendance_write import (
     open_session,
 )
 from app.services.auth import EffectiveAccess
-from app.services.card_messages import refusal
+from app.services.card_messages import refusal, sevadar_label
 from app.services.check_in_policy import assert_active_seva_rule, assert_check_in_allowed
-from app.services.display_time import database_today, export_month
+from app.services.display_time import database_today, display_date, export_month
 from app.services.export_presentation import public_export_headers
 from app.services.files import photo_url as _photo_url
 from app.services.sevadar_centre import (
@@ -753,6 +753,30 @@ def void_attendance(
     )
 
 
+def _refuse_second_open_session(
+    db: SessionDep, row: SevadarAttendance, *, sevadar_id: str, business_day: date
+) -> None:
+    other = open_session(db, sevadar_id=sevadar_id, business_day=business_day, exclude_id=row.id)
+    if other is None:
+        return
+    person = db.execute(
+        text(
+            "SELECT g.first_name, g.last_name, s.card_id FROM sevadar s "
+            "JOIN sangat g ON g.id = s.sangat_id WHERE s.id = :sid"
+        ),
+        {"sid": sevadar_id},
+    ).first()
+    label = sevadar_label(*person) if person else "This sevadar"
+    raise HTTPException(
+        status_code=409,
+        detail=refusal(
+            "Correct attendance",
+            f"{label} already has an open check-in on {display_date(business_day)}",
+            "Give this correction an end time, or close the other open check-in first.",
+        ),
+    )
+
+
 @router.post(
     "/{sevadar_id}/attendance/{attendance_id}/correct",
     dependencies=[Depends(require_permission("attendance.edit"))],
@@ -790,6 +814,8 @@ def correct_attendance(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if event_end_time is not None and event_end_time < event_time:
         raise HTTPException(status_code=422, detail="End time must not precede start time")
+    if end_time is None:
+        _refuse_second_open_session(db, row, sevadar_id=sevadar_id, business_day=business_day)
 
     now = utc_now()
     row.deleted_at = now
