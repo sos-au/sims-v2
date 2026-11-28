@@ -12,6 +12,13 @@ import { Tabs } from "@base-ui/react/tabs";
 import Link from "next/link";
 import { ApplicantAvatar } from "./applicant-avatar";
 import { PlacementForm } from "./placement-form";
+import { BulkDeallocation } from "./bulk-deallocation";
+import {
+  AllocationSpreadsheet,
+  ReviewedAvailability,
+} from "./allocation-spreadsheet";
+import { RosterSelection, SELECTION_LIMIT } from "./roster-selection";
+import { SavedAllocationEditor } from "./saved-allocation-editor";
 import { EventSeva } from "./event-seva";
 import { Pagination } from "@/components/pagination";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
@@ -38,7 +45,6 @@ import styles from "./workspace.module.css";
 
 type Placement = TourAllocationWorkspace["assignments"][number];
 const SIZE = 25;
-const LIMIT = 100;
 export function AllocationRoster({
   host,
   data,
@@ -58,24 +64,34 @@ export function AllocationRoster({
   const [allocationFilters, setAllocationFilters] = useState(initialFilters);
   const [tab, setTab] = useState<"roster" | "allocations">("roster");
   const [directId, setDirectId] = useState<string | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const assignHeading = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (directId) assignHeading.current?.focus();
-  }, [directId]);
+    if (directId || bulkOpen) assignHeading.current?.focus();
+  }, [directId, bulkOpen]);
   const [peoplePage, setPeoplePage] = useState(0);
   const [assignmentPage, setAssignmentPage] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<Placement | null>(null);
+  const editTrigger = useRef<HTMLButtonElement>(null);
+  function closeEdit() {
+    const trigger = editTrigger.current;
+    setEditing(null);
+    requestAnimationFrame(() => {
+      if (trigger?.isConnected) {
+        (trigger.disabled ? trigger.closest("tr") : trigger)?.focus();
+      }
+    });
+  }
   const [removing, setRemoving] = useState<Placement | null>(null);
   const change = useChangeTourAllocation(host, data.event_id ?? "");
   const event = data.events.find((e) => e.id === data.event_id);
   const archived = event?.archived ?? false;
   const activeTab = archived ? "allocations" : tab;
-  const reset = () => {
+  const canReviewAvailability = data.can_review_availability === true;
+  const resetRosterPage = () => {
     setDirectId(null);
-    setSelected([]);
-    setEditing(null);
     setPeoplePage(0);
   };
   const options = useMemo(() => reviewOptions(data), [data]);
@@ -136,13 +152,24 @@ export function AllocationRoster({
     Math.min(n, Math.max(0, Math.ceil(count / SIZE) - 1));
   const p = page(peoplePage, people.length),
     ap = page(assignmentPage, assigned.length);
-  const allowedIds = new Set(people.map((c) => c.submission_id));
-  const picked = selected.filter((id) => allowedIds.has(id));
-  const pickedIds = new Set(picked);
-  const allPicked = people.length > 0 && picked.length === people.length;
+  const matchingIds = people.map((c) => c.submission_id);
+  const pickedIds = new Set(selected);
+  const hiddenCount =
+    selected.length - matchingIds.filter((id) => pickedIds.has(id)).length;
   const pagePeople = people.slice(p * SIZE, (p + 1) * SIZE);
-  const selectionDisabled =
-    !data.event_id || !data.targets.length || change.isPending;
+  const canAssign = !!event && !archived && data.targets.length > 0;
+  const selectionDisabled = !canAssign || change.isPending;
+  // Filter changes preserve the basket; losing roster eligibility does not.
+  // Review an updated basket explicitly if the server removes someone mid-edit.
+  const eligibleSelection = selected.filter((id) => candidateById.has(id));
+  if (eligibleSelection.length < selected.length) {
+    setSelected(eligibleSelection);
+    setBulkOpen(false);
+  }
+  if (bulkOpen && !canAssign) setBulkOpen(false);
+  if (directId && (!canAssign || !candidateById.has(directId)))
+    setDirectId(null);
+  const picked = directId ? [directId] : bulkOpen ? selected : [];
   const targetById = new Map(data.targets.map((t) => [t.id, t]));
   const save = async (
     target_id: string,
@@ -151,18 +178,12 @@ export function AllocationRoster({
   ) => {
     const body = { target_id, notes, role };
     try {
-      if (editing)
-        await change.mutateAsync({
-          action: "update",
-          id: editing.id,
-          body: { ...body, version: editing.version },
-        });
-      else if (picked.length === 1)
+      if (picked.length === 1)
         await change.mutateAsync({
           action: "create",
           body: { ...body, submission_id: picked[0] },
         });
-      else if (picked.length > 1 && picked.length <= LIMIT)
+      else if (picked.length > 1 && picked.length <= SELECTION_LIMIT)
         await change.mutateAsync({
           action: "bulk",
           body: { ...body, submission_ids: picked },
@@ -170,43 +191,47 @@ export function AllocationRoster({
       else return;
       const area = targetById.get(target_id)?.label ?? "seva area";
       const who =
-        editing?.display_name ??
-        (picked.length === 1
+        picked.length === 1
           ? (candidateById.get(picked[0])?.display_name ?? "1 person")
-          : `${picked.length} people`);
+          : `${picked.length} people`;
       feedback.success(`${who} assigned to ${area}`);
-      setEditing(null);
       setDirectId(null);
-      setSelected([]);
+      if (!directId) {
+        setBulkOpen(false);
+        setSelected([]);
+      }
     } catch (err) {
       feedback.errorFrom(err, {
         title: "Allocation not saved",
         description: "Review the current places and try again.",
       });
-      setEditing(null);
     }
   };
-  function checkPerson(id: string, checked: boolean) {
-    setEditing(null);
-    setDirectId(null);
-    setSelected(checked ? [...picked, id] : picked.filter((s) => s !== id));
+  function selectPeople(ids: string[], checked: boolean) {
+    if (selectionDisabled) return;
+    setBulkOpen(false);
+    setSelected((previous) => {
+      const next = new Set(previous);
+      for (const id of ids) {
+        if (!checked) next.delete(id);
+        else if (next.size < SELECTION_LIMIT && candidateById.has(id))
+          next.add(id);
+      }
+      return [...next];
+    });
   }
-  function assignPerson(id: string) {
+  function assignPerson(id: string, button: HTMLButtonElement) {
+    if (selectionDisabled) return;
     if (directId === id) {
       setDirectId(null);
-      setSelected([]);
       return;
     }
-    returnFocus.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    setEditing(null);
-    setSelected([id]);
+    returnFocus.current = button;
+    setBulkOpen(false);
     setDirectId(id);
   }
   const editor =
-    picked.length > 0 && picked.length <= LIMIT && !editing ? (
+    canAssign && picked.length > 0 && picked.length <= SELECTION_LIMIT ? (
       <PlacementForm
         key={directId ?? "bulk"}
         personName={
@@ -215,15 +240,16 @@ export function AllocationRoster({
             : undefined
         }
         headingRef={assignHeading}
+        hiddenCount={bulkOpen ? hiddenCount : undefined}
         targets={data.targets}
         count={picked.length}
         pending={change.isPending}
         placements={picked.flatMap((id) => bySubmission.get(id) ?? [])}
         onSave={save}
         onCancel={() => {
-          if (directId) returnFocus.current?.focus();
+          returnFocus.current?.focus();
           setDirectId(null);
-          setSelected([]);
+          setBulkOpen(false);
         }}
       />
     ) : null;
@@ -236,7 +262,7 @@ export function AllocationRoster({
         setTab(value);
         setEditing(null);
         setRemoving(null);
-        setSelected([]);
+        setBulkOpen(false);
         setDirectId(null);
       }}
     >
@@ -271,7 +297,7 @@ export function AllocationRoster({
               options={options}
               allocationsView={false}
               update={(k, v) => {
-                reset();
+                resetRosterPage();
                 setFilters((f) => {
                   if (k === "ageBand")
                     return { ...f, ageBand: v, ageMin: "", ageMax: "" };
@@ -290,7 +316,7 @@ export function AllocationRoster({
                 });
               }}
               clear={() => {
-                reset();
+                resetRosterPage();
                 setFilters(initialFilters);
               }}
             />
@@ -311,33 +337,45 @@ export function AllocationRoster({
                 </span>
               </div>
             </header>
-            {people.length > 0 && (
-              <div className={styles.selectBand}>
-                <label className={styles.actions}>
-                  <input
-                    type="checkbox"
-                    aria-label="Select all matching EOIs"
-                    checked={allPicked}
-                    ref={(box) => {
-                      if (box)
-                        box.indeterminate = !allPicked && picked.length > 0;
-                    }}
-                    disabled={selectionDisabled}
-                    onChange={(e) => {
-                      setEditing(null);
+            <RosterSelection
+              matchingIds={matchingIds}
+              pageIds={pagePeople.map((c) => c.submission_id)}
+              selected={pickedIds}
+              hiddenCount={hiddenCount}
+              disabled={selectionDisabled}
+              pending={change.isPending}
+              open={bulkOpen}
+              onSelect={selectPeople}
+              deallocate={
+                selected.length > 1 && !archived ? (
+                  <BulkDeallocation
+                    key={data.event_id}
+                    selected={selected}
+                    bySubmission={bySubmission}
+                    pending={change.isPending}
+                    hidden={hiddenCount}
+                    onRemove={async (body) => {
+                      await change.mutateAsync({ action: "bulk-delete", body });
+                      setSelected([]);
                       setDirectId(null);
-                      setSelected(e.target.checked ? [...allowedIds] : []);
+                      setBulkOpen(false);
+                      feedback.success(
+                        `Removed ${body.assignments.length} ${body.assignments.length === 1 ? "allocation" : "allocations"}`,
+                      );
                     }}
                   />
-                  Select all
-                </label>
-                <span className={styles.subtle}>
-                  {picked.length
-                    ? `${picked.length.toLocaleString()} selected`
-                    : "Select people for a bulk assignment"}
-                </span>
-              </div>
-            )}
+                ) : null
+              }
+              onClear={() => {
+                setSelected([]);
+                setBulkOpen(false);
+              }}
+              onAssign={(button) => {
+                returnFocus.current = button;
+                setDirectId(null);
+                setBulkOpen((open) => !open);
+              }}
+            />
             {data.event_id && !data.targets.length && (
               <p role="note">
                 No planned places for this event. Add demand to enable
@@ -356,23 +394,6 @@ export function AllocationRoster({
               <p role="note">
                 Choose a Master Tour event above to select EOIs.
               </p>
-            )}
-            {picked.length > LIMIT && (
-              <div className={styles.actions}>
-                <p role="status">
-                  {picked.length} selected. Assign up to {LIMIT} EOIs at a time.
-                </p>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={selectionDisabled}
-                  onClick={() =>
-                    setSelected(pagePeople.map((c) => c.submission_id))
-                  }
-                >
-                  Select this page instead
-                </button>
-              </div>
             )}
             {!directId && editor}
             {people.length ? (
@@ -402,10 +423,13 @@ export function AllocationRoster({
                           placements={bySubmission.get(c.submission_id) ?? []}
                           checked={pickedIds.has(c.submission_id)}
                           disabled={selectionDisabled}
+                          selectionAtLimit={pickedIds.size >= SELECTION_LIMIT}
                           onCheck={(checked) =>
-                            checkPerson(c.submission_id, checked)
+                            selectPeople([c.submission_id], checked)
                           }
-                          onAssign={() => assignPerson(c.submission_id)}
+                          onAssign={(button) =>
+                            assignPerson(c.submission_id, button)
+                          }
                           onRemove={data.event_id ? setRemoving : undefined}
                           removalPending={change.isPending}
                           expanded={!!editor && directId === c.submission_id}
@@ -443,10 +467,7 @@ export function AllocationRoster({
                 total={people.length}
                 onPage={(next) => {
                   setPeoplePage(next);
-                  if (directId) {
-                    setDirectId(null);
-                    setSelected([]);
-                  }
+                  setDirectId(null);
                 }}
               />
             </div>
@@ -455,6 +476,20 @@ export function AllocationRoster({
       )}
       {data.event_id && (
         <Tabs.Panel value="allocations" className={styles.tabPanel}>
+          {!archived &&
+            canReviewAvailability &&
+            activeTab === "allocations" && (
+              <AllocationSpreadsheet
+                key={JSON.stringify([accessKey, host, data.event_id])}
+                host={host}
+                eventId={data.event_id}
+                eventName={
+                  data.events.find((e) => e.id === data.event_id)?.name ??
+                  "Selected event"
+                }
+                hasRows={data.assignments.length > 0}
+              />
+            )}
           {event && (
             <EventSeva
               key={`${host}:${event.id}:${accessKey}`}
@@ -488,24 +523,6 @@ export function AllocationRoster({
               Planned areas for this event. Saving an allocation here does not
               assign event days.
             </p>
-            {!archived && editing && (
-              <PlacementForm
-                key={editing.id}
-                current={editing}
-                count={1}
-                targets={data.targets}
-                pending={change.isPending}
-                placements={data.assignments.filter(
-                  (a) =>
-                    (a.submission_id === editing.submission_id ||
-                      (!!editing.sevadar_id &&
-                        a.sevadar_id === editing.sevadar_id)) &&
-                    a.id !== editing.id,
-                )}
-                onSave={save}
-                onCancel={() => setEditing(null)}
-              />
-            )}
             {assigned.length ? (
               <div className={styles.scroll}>
                 <table className="tbl" aria-label="Saved allocations">
@@ -514,62 +531,92 @@ export function AllocationRoster({
                       <th>Applicant</th>
                       <th>Source centre</th>
                       <th>Seva area</th>
+                      {canReviewAvailability && <th>Reviewed availability</th>}
                       <th>Notes</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {assigned.slice(ap * SIZE, (ap + 1) * SIZE).map((a) => (
-                      <tr key={a.id}>
-                        <td>
-                          <div className={styles.person}>
-                            <ApplicantAvatar
-                              person={a}
-                              rosterMatch={candidateById.get(a.submission_id)}
-                            />
+                      <Fragment key={a.id}>
+                        <tr tabIndex={-1}>
+                          <td>
+                            <div className={styles.person}>
+                              <ApplicantAvatar
+                                person={a}
+                                rosterMatch={candidateById.get(a.submission_id)}
+                              />
+                              <div>
+                                <strong>{a.display_name}</strong>
+                                {!a.eligible && (
+                                  <div>Review: no longer eligible</div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td>{sourceDisplayName(a)}</td>
+                          <td>
+                            {targetById.get(a.target_id)?.label ??
+                              a.target_label}
                             <div>
-                              <strong>{a.display_name}</strong>
-                              {!a.eligible && (
-                                <div>Review: no longer eligible</div>
-                              )}
+                              <small>Role: {tourRoleLabel(a.role)}</small>
                             </div>
-                          </div>
-                        </td>
-                        <td>{sourceDisplayName(a)}</td>
-                        <td>
-                          {targetById.get(a.target_id)?.label ?? a.target_label}
-                          <div>
-                            <small>Role: {tourRoleLabel(a.role)}</small>
-                          </div>
-                        </td>
-                        <td>{a.notes}</td>
-                        <td>
-                          {archived ? (
-                            "Read-only"
-                          ) : (
-                            <div className={styles.actions}>
-                              <button
-                                className="btn btn-ghost btn-sm"
-                                disabled={!a.eligible || change.isPending}
-                                onClick={() => {
-                                  setSelected([]);
-                                  setDirectId(null);
-                                  setEditing(a);
-                                }}
-                              >
-                                Edit
-                              </button>
-                              <button
-                                className="btn btn-ghost btn-sm"
-                                disabled={change.isPending}
-                                onClick={() => setRemoving(a)}
-                              >
-                                Remove
-                              </button>
-                            </div>
+                          </td>
+                          {canReviewAvailability && (
+                            <td>
+                              <ReviewedAvailability
+                                dates={a.reviewed_availability}
+                                tourAvailable={a.reviewed_tour_available}
+                                comment={a.reviewed_comment}
+                              />
+                            </td>
                           )}
-                        </td>
-                      </tr>
+                          <td>{a.notes}</td>
+                          <td>
+                            {archived ? (
+                              "Read-only"
+                            ) : (
+                              <div className={styles.actions}>
+                                <button
+                                  className="btn btn-ghost btn-sm"
+                                  disabled={!a.eligible || change.isPending}
+                                  aria-expanded={editing?.id === a.id}
+                                  onClick={(e) => {
+                                    editTrigger.current = e.currentTarget;
+                                    if (editing?.id === a.id) closeEdit();
+                                    else setEditing(a);
+                                  }}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  className="btn btn-ghost btn-sm"
+                                  disabled={change.isPending}
+                                  onClick={() => setRemoving(a)}
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                        {!archived && editing?.id === a.id && (
+                          <tr>
+                            <td colSpan={canReviewAvailability ? 6 : 5}>
+                              <SavedAllocationEditor
+                                key={editing.version}
+                                baseline={editing}
+                                latest={a}
+                                data={data}
+                                pending={change.isPending}
+                                update={change.mutateAsync}
+                                close={closeEdit}
+                                reload={() => setEditing(a)}
+                              />
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
@@ -587,7 +634,10 @@ export function AllocationRoster({
               page={ap}
               pageSize={SIZE}
               total={assigned.length}
-              onPage={setAssignmentPage}
+              onPage={(next) => {
+                setEditing(null);
+                setAssignmentPage(next);
+              }}
             />
           </section>
         </Tabs.Panel>

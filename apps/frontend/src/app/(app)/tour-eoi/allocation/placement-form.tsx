@@ -10,6 +10,10 @@ import styles from "./placement-editor.module.css";
 type Placement = TourAllocationWorkspace["assignments"][number];
 type Target = TourAllocationWorkspace["targets"][number];
 
+function places(n: number) {
+  return `${n} ${n === 1 ? "place" : "places"}`;
+}
+
 // The feed separates levels with " / "; a slash inside an area name is literal.
 function areaChoice(
   t: Target,
@@ -24,18 +28,20 @@ function areaChoice(
     .filter((part, i, path) => i === 0 || part !== path[i - 1]);
   const free = t.required_count - t.assigned_count;
   const keeping = currentId === t.id;
-  const usable = !occupied.has(t.id) && free + (keeping ? 1 : 0) >= count;
-  const status = occupied.has(t.id)
+  // When editing in place, the current assignment already occupies one place.
+  const remaining = free - (count - (keeping ? 1 : 0));
+  const alreadyAssigned = occupied.has(t.id);
+  const usable = !alreadyAssigned && remaining >= 0;
+  const now = free > 0 ? `${places(free)} left` : "Full";
+  const status = alreadyAssigned
     ? count === 1
       ? "Already assigned"
       : "Already assigned to someone selected"
     : keeping && usable
-      ? "Current allocation"
-      : free <= 0
-        ? "Full"
-        : free < count
-          ? `${free} left · needs ${count} places`
-          : `${free} ${free === 1 ? "place" : "places"} left`;
+      ? `Current allocation · ${now} (unchanged)`
+      : remaining < 0
+        ? `${now} · needs ${places(count)} · over by ${-remaining}`
+        : `${now} · ${places(remaining)} left after allocation`;
   return {
     id: t.id,
     path: parts.join(" / ") || t.label,
@@ -58,21 +64,25 @@ function filterArea(area: AreaChoice, query: string) {
 export function PlacementForm({
   targets,
   count,
+  hiddenCount,
   personName,
   headingRef,
   current,
   placements,
   pending,
+  saveDisabled = false,
   onSave,
   onCancel,
 }: {
   targets: Target[];
   count: number;
+  hiddenCount?: number;
   personName?: string;
   headingRef?: Ref<HTMLHeadingElement>;
   current?: Placement;
   placements: Placement[];
   pending: boolean;
+  saveDisabled?: boolean;
   onSave: (
     target: string,
     notes: string,
@@ -103,12 +113,14 @@ export function PlacementForm({
       );
   }, [placements, targets, count, current?.target_id]);
   const selected = options.find((t) => t.id === target) ?? null;
-  const canSave = !pending && !pickerOpen && !!selected?.usable;
+  const canSave =
+    !pending && !saveDisabled && !pickerOpen && !!selected?.usable;
 
   return (
     <form
       className={styles.panel}
       aria-labelledby={uid + "-heading"}
+      aria-describedby={hiddenCount !== undefined ? uid + "-scope" : undefined}
       onSubmit={(e) => {
         e.preventDefault();
         if (canSave) void onSave(target, notes, role);
@@ -133,18 +145,29 @@ export function PlacementForm({
         }
       }}
     >
-      <h3
-        id={uid + "-heading"}
-        tabIndex={-1}
-        ref={headingRef}
-        className={styles.heading}
-      >
-        {current
-          ? `Edit allocation for ${current.display_name}`
-          : personName
-            ? `Assign seva to ${personName}`
-            : `Assign seva to ${count} selected`}
-      </h3>
+      <div className={styles.title}>
+        <h3
+          id={uid + "-heading"}
+          tabIndex={-1}
+          ref={headingRef}
+          className={styles.heading}
+        >
+          {current
+            ? `Edit allocation for ${current.display_name}`
+            : personName
+              ? `Assign seva to ${personName}`
+              : `Assign seva to ${count} selected`}
+        </h3>
+        {hiddenCount !== undefined && (
+          <p className={styles.scope} id={uid + "-scope"}>
+            This will assign{" "}
+            {count === 1
+              ? "the selected person"
+              : `all ${count} selected people`}
+            . {hiddenCount} outside the current filters.
+          </p>
+        )}
+      </div>
       <div className={styles.picker}>
         <label className={styles.label} htmlFor={uid + "-area"}>
           Seva area
@@ -169,6 +192,9 @@ export function PlacementForm({
             <Combobox.Input
               id={uid + "-area"}
               aria-label="Seva area"
+              aria-describedby={
+                selected && !pickerOpen ? uid + "-capacity" : undefined
+              }
               placeholder="Search or choose an area…"
               className={styles.input}
             />
@@ -211,7 +237,13 @@ export function PlacementForm({
           </Combobox.Portal>
         </Combobox.Root>
         {selected && !pickerOpen && (
-          <small className={styles.selectedStatus}>{selected.status}</small>
+          <small
+            id={uid + "-capacity"}
+            role="status"
+            className={styles.selectedStatus}
+          >
+            {selected.status}
+          </small>
         )}
         {!options.some((t) => t.usable) && (
           <p className={styles.empty} role="status">

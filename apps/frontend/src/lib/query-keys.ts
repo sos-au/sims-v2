@@ -297,6 +297,7 @@ export const queryKeys = {
         userId: string;
         tourPlanner: boolean;
         readScope: string | string[];
+        peopleScope: string | string[];
       } | null,
     ) =>
       [

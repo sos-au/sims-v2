@@ -11,6 +11,7 @@ from sqlmodel import Session, col, select
 
 from app.api.deps import CurrentAccess, CurrentUser, SessionDep
 from app.api.routes import tour_eoi as eoi
+from app.api.routes.tour_availability import router as spreadsheet_router
 from app.core.time import centre_today
 from app.models.file import File
 from app.models.sangat import Sangat
@@ -19,6 +20,7 @@ from app.models.seva_area import Event
 from app.models.sevadar import Sevadar
 from app.models.tour_allocation import (
     TourAllocationBulkCreate,
+    TourAllocationBulkRemove,
     TourAllocationCandidate,
     TourAllocationCreate,
     TourAllocationSetup,
@@ -60,6 +62,7 @@ def require_national_tour_planner(access: CurrentAccess) -> None:
 router = APIRouter(
     prefix="/tour-eoi/allocation", tags=["tour-eoi"], dependencies=[Depends(require_tour_planner)]
 )
+router.include_router(spreadsheet_router)
 
 
 @router.get("/hosts")
@@ -296,7 +299,7 @@ def get_tour_allocation(
                 ids = {person.sevadar_id for person in batch if person.sevadar_id is not None}
                 attendance = eoi._attendance_by_sevadar(db, ids, "all", (start, today))
                 seva = eoi._existing_seva_by_sevadar(db, ids, paths, today, started_only=True)
-                prior = eoi._last_tour_seva_by_sevadar(
+                prior = eoi._last_tour_history_by_sevadar(
                     db,
                     ids,
                     paths,
@@ -309,16 +312,18 @@ def get_tour_allocation(
                         continue
                     person.attendance_12m = attendance.get(person.sevadar_id, 0)
                     person.existing_seva = seva.get(person.sevadar_id, [])
-                    person.last_tour_seva = prior.get(person.sevadar_id)
+                    history = prior.get(person.sevadar_id)
+                    if history is not None:
+                        person.last_tour_seva = history.representative
+                        person.last_tour_areas = history.areas
         by_submission = {p.submission_id: p for p in matched}
         for draft in result.assignments:
             p = by_submission.get(draft.submission_id)
             if p and draft.eligible and draft.sevadar_id == p.sevadar_id:
-                draft.attendance_12m, draft.existing_seva, draft.last_tour_seva = (
-                    p.attendance_12m,
-                    p.existing_seva,
-                    p.last_tour_seva,
-                )
+                draft.attendance_12m = p.attendance_12m
+                draft.existing_seva = p.existing_seva
+                draft.last_tour_seva = p.last_tour_seva
+                draft.last_tour_areas = p.last_tour_areas
     return result
 
 
@@ -366,6 +371,22 @@ def bulk_create_tour_allocations(
             config,
             role=body.role,
         )
+
+
+@router.post("/{destination}/{event_id}/assignments/bulk-remove", status_code=204)
+def bulk_remove_tour_allocations(
+    destination: Destination,
+    event_id: str,
+    body: TourAllocationBulkRemove,
+    db: SessionDep,
+    user: CurrentUser,
+    access: CurrentAccess,
+) -> None:
+    with plans.mutation(db, destination, event_id, access) as (event, _config):
+        if len({item.id for item in body.assignments}) != len(body.assignments):
+            raise HTTPException(422, "Select each allocation only once.")
+        for item in body.assignments:
+            plans.remove(db, event, item.id, item.version, user.id, target_id=body.target_id)
 
 
 @router.put("/{destination}/{event_id}/assignments/{assignment_id}", status_code=204)

@@ -36,6 +36,7 @@ class AllocationReportRow(SQLModel):
     required_count: int
     allocated: int
     allocation_source: Literal["operational_seva", "tour_planner"] = "operational_seva"
+    can_view_people: bool = False
     variance: int
     status: str
 
@@ -94,12 +95,13 @@ def _area_ancestors(
     return category_id, category_name, area_id, area_name, leaf
 
 
-def _allocated_by_event_area(db: Session, *, event_ids: set[str]) -> dict[tuple[str, str], int]:
-    """Count distinct people, not dated assignments; unpublished drafts never enter this query."""
-    if not event_ids:
-        return {}
+def operational_people(event_ids: set[str], area_id: str | None = None):
+    """Distinct identities counted by both the aggregate and its people view."""
     regular = sa_select(
-        col(Seva.event_id), col(Seva.seva_area_id), literal("person"), col(Seva.sevadar_id)
+        col(Seva.event_id),
+        col(Seva.seva_area_id),
+        literal("person").label("kind"),
+        col(Seva.sevadar_id).label("identity"),
     ).where(
         col(Seva.event_id).in_(event_ids),
         Seva.status == SevaStatus.ACTIVE,
@@ -152,7 +154,16 @@ def _allocated_by_event_area(db: Session, *, event_ids: set[str]) -> dict[tuple[
         col(day.seva_id).is_(None),  # a linked Seva is already counted when active
         or_(col(day.sevadar_id).is_not(None), ~also_published_with_profile),
     )
-    people = union(regular, event_only).subquery()
+    if area_id is not None:
+        regular = regular.where(Seva.seva_area_id == area_id)
+        event_only = event_only.where(day.seva_area_id == area_id)
+    return union(regular, event_only).subquery()
+
+
+def _allocated_by_event_area(db: Session, *, event_ids: set[str]) -> dict[tuple[str, str], int]:
+    if not event_ids:
+        return {}
+    people = operational_people(event_ids)
     rows = db.execute(
         sa_select(people.c.event_id, people.c.seva_area_id, func.count())
         .select_from(people)
@@ -178,6 +189,26 @@ def _placements_by_demand(db: Session, target_ids: set[str]) -> dict[str, int]:
         .group_by(TourAllocation.target_id)
     ).all()
     return {target_id: count for target_id, count in rows}
+
+
+def counts_tour_plan(
+    access: EffectiveAccess | None, centre_id: str, event_type: str | None, permission: str
+) -> bool:
+    return bool(
+        access
+        and access.can_plan_tours_nationally
+        and event_type == MASTER_TOUR_EVENT_TYPE_CODE
+        and permission in access.permissions_for(centre_id)
+    )
+
+
+def can_view_people(access: EffectiveAccess | None, centre_id: str, planned: bool) -> bool:
+    return bool(
+        access
+        and access.can_access_centre(centre_id)
+        and "reports.allocation.read" in access.permissions_for(centre_id)
+        and (planned or "sevadar.read" in access.permissions_for(centre_id))
+    )
 
 
 def build_allocation_report(
@@ -246,10 +277,7 @@ def build_allocation_report(
     tour_targets = {
         demand.id
         for demand, event, event_type in demand_rows
-        if access
-        and access.can_plan_tours_nationally
-        and event_type == MASTER_TOUR_EVENT_TYPE_CODE
-        and report_permission in access.permissions_for(event.centre_id)
+        if counts_tour_plan(access, event.centre_id, event_type, report_permission)
     }
     allocated_map = _allocated_by_event_area(
         db,
@@ -295,6 +323,7 @@ def build_allocation_report(
                 required_count=demand.required_count,
                 allocated=allocated,
                 allocation_source="tour_planner" if from_planner else "operational_seva",
+                can_view_people=can_view_people(access, event.centre_id, from_planner),
                 variance=variance,
                 status=status_label,
             )

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 import { Icon } from "@/components/icon";
-import { Badge, Field, inputStyle, roleLabel } from "@/components/primitives";
+import { Badge, Field, inputStyle } from "@/components/primitives";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import {
   AGE_BAND_OPTS,
@@ -12,7 +12,6 @@ import {
   attendanceApplied,
   attendanceBounds,
   attendanceUnit,
-  sevaPath,
   type AttendanceOp,
 } from "@/lib/tour-eoi";
 import { ApplicantAvatar } from "./applicant-avatar";
@@ -38,8 +37,32 @@ export const initialFilters = {
 export type Filters = typeof initialFilters;
 type Seva = NonNullable<Candidate["existing_seva"]>[number];
 
-function areaLabel(s: Seva) {
-  return s.area || s.sub_area || s.category || "Seva";
+const missingAreaLabel = "Area not recorded";
+function currentSevaLabel(s: Seva) {
+  const area = s.area?.trim() || missingAreaLabel;
+  const category = s.category?.trim();
+  switch (category?.toLowerCase()) {
+    case "satsang":
+    case "sunday":
+    case "sunday satsang":
+      return area + " (Sunday)";
+    case "property":
+      return area + " (Property)";
+    default:
+      return category ? area + " (" + category + ")" : area;
+  }
+}
+function lastTourAreas(c: Candidate) {
+  if (!c.sevadar_id) return [{ value: "unmatched", label: "Unavailable" }];
+  // Older SIMS responses contain only the representative assignment.
+  const areas =
+    c.last_tour_areas ?? (c.last_tour_seva ? [c.last_tour_seva.area] : []);
+  if (!areas.length) return [{ value: "none", label: "None recorded" }];
+  return [...new Set(areas.map((name) => name?.trim() || null))].map((area) =>
+    area
+      ? { value: "area:" + area, label: area }
+      : { value: "missing-area", label: missingAreaLabel },
+  );
 }
 type Source = Pick<Candidate, "source_centre_name" | "source_location_slug">;
 export function sourceKey(row: Source): string {
@@ -90,18 +113,20 @@ function centreOptions(data: TourAllocationWorkspace) {
 export function reviewOptions(data: TourAllocationWorkspace) {
   const unique = (values: string[]) =>
     [...new Set(values)].sort((a, b) => a.localeCompare(b));
+  const previous = data.candidates.flatMap(lastTourAreas);
   return {
     centres: centreOptions(data),
     current: unique(
       data.candidates.flatMap((c) =>
-        c.sevadar_id ? (c.existing_seva ?? []).map(areaLabel) : [],
+        c.sevadar_id ? (c.existing_seva ?? []).map(currentSevaLabel) : [],
       ),
     ),
     previous: unique(
-      data.candidates.flatMap((c) =>
-        c.sevadar_id && c.last_tour_seva ? [areaLabel(c.last_tour_seva)] : [],
+      previous.flatMap(({ value, label }) =>
+        value.startsWith("area:") ? [label] : [],
       ),
     ),
+    missingPreviousArea: previous.some(({ value }) => value === "missing-area"),
   };
 }
 function matchesSeva(filter: string, linked: boolean, recorded: Seva[]) {
@@ -110,7 +135,7 @@ function matchesSeva(filter: string, linked: boolean, recorded: Seva[]) {
   if (!linked) return false;
   return filter === "none"
     ? !recorded.length
-    : recorded.some((s) => "area:" + areaLabel(s) === filter);
+    : recorded.some((s) => "area:" + currentSevaLabel(s) === filter);
 }
 function recordedDays(c: Candidate) {
   return c.sevadar_id ? (c.attendance_12m ?? null) : null;
@@ -167,16 +192,19 @@ export function matchesApplicant(
     matchesAge(c.sevadar_id ? (c.age ?? null) : null) &&
     matchesAttendance(c, f) &&
     matchesSeva(f.current, !!c.sevadar_id, c.existing_seva ?? []) &&
-    matchesSeva(
-      f.previous,
-      !!c.sevadar_id,
-      c.last_tour_seva ? [c.last_tour_seva] : [],
-    ) &&
+    (!f.previous ||
+      lastTourAreas(c).some(({ value }) => value === f.previous)) &&
     (!f.placement ||
       (f.placement === "assigned" ? placements.length > 0 : !placements.length))
   );
 }
-function SevaOptions({ areas }: { areas: string[] }) {
+function SevaOptions({
+  areas,
+  missingArea = false,
+}: {
+  areas: string[];
+  missingArea?: boolean;
+}) {
   return (
     <>
       <option value="">All</option>
@@ -186,6 +214,7 @@ function SevaOptions({ areas }: { areas: string[] }) {
         </option>
       ))}
       <option value="none">None recorded</option>
+      {missingArea && <option value="missing-area">{missingAreaLabel}</option>}
       <option value="unmatched">No local SIMS match</option>
     </>
   );
@@ -205,46 +234,19 @@ export function ReviewFilters({
 }) {
   const [expanded, setExpanded] = useState(false);
   const filterId = useId();
-  // Only the visible fields apply on this tab. A roster-only filter can stay
-  // selected while the planner inspects saved allocations.
-  const activeCount = allocationsView
-    ? Number(!!filters.centre)
-    : Object.entries(filters).filter(
-        ([key, value]) =>
-          ![
-            "term",
-            "attendanceCount",
-            "attendanceUpper",
-            "ageMin",
-            "ageMax",
-          ].includes(key) && value,
-      ).length;
+  const detailFilters = filterSummaries(filters);
+  const canClear = !!(
+    filters.term ||
+    filters.centre ||
+    (!allocationsView &&
+      (filters.availability || filters.placement || detailFilters.length))
+  );
   return (
-    <div className={styles.filters}>
-      <div className={styles.filterTitle}>
-        <h2>{allocationsView ? "Find allocations" : "Find people"}</h2>
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={`btn btn-ghost btn-sm ${styles.filterToggle}`}
-            aria-controls={filterId}
-            aria-expanded={expanded}
-            onClick={() => setExpanded((v) => !v)}
-          >
-            <Icon name="filter" width={14} height={14} /> Filters
-            {activeCount ? ` (${activeCount})` : ""}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={clear}
-            disabled={!filters.term && !activeCount}
-          >
-            Clear filters
-          </button>
-        </div>
-      </div>
-      <div id={filterId} className={styles.filterGrid} data-expanded={expanded}>
+    <section className={styles.filters} aria-labelledby={filterId + "-title"}>
+      <h2 className="sr-only" id={filterId + "-title"}>
+        {allocationsView ? "Find allocations" : "Find people"}
+      </h2>
+      <div className={styles.quickFilters}>
         <Field label="Search people">
           <input
             type="search"
@@ -285,6 +287,66 @@ export function ReviewFilters({
                 <option value="partial">Partial availability</option>
               </select>
             </Field>
+            <Field label="Allocation status">
+              <select
+                style={inputStyle}
+                value={filters.placement}
+                onChange={(e) => update("placement", e.target.value)}
+              >
+                <option value="">Any allocation</option>
+                <option value="unassigned">Unassigned</option>
+                <option value="assigned">Assigned</option>
+              </select>
+            </Field>
+          </>
+        )}
+        <div className={styles.filterActions}>
+          {!allocationsView && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-expanded={expanded}
+              aria-controls={filterId}
+              onClick={() => setExpanded((v) => !v)}
+            >
+              <Icon name="filter" width={14} height={14} />
+              {expanded ? "Fewer filters" : "More filters"}
+              {detailFilters.length ? ` (${detailFilters.length})` : ""}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={clear}
+            disabled={!canClear}
+          >
+            Clear filters
+          </button>
+        </div>
+      </div>
+      {!allocationsView && (
+        <>
+          {!expanded && detailFilters.length > 0 && (
+            <div
+              className={styles.actions}
+              role="group"
+              aria-label="Additional filters"
+            >
+              {detailFilters.map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  aria-label={`Remove filter: ${label}`}
+                  onClick={() => update(key, "")}
+                >
+                  {label}
+                  <span aria-hidden="true">×</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div id={filterId} hidden={!expanded} className={styles.filterGrid}>
             <div className={styles.numericFilter}>
               <Field label="Attendance (last 12 months)">
                 <select
@@ -377,25 +439,75 @@ export function ReviewFilters({
                 value={filters.previous}
                 onChange={(e) => update("previous", e.target.value)}
               >
-                <SevaOptions areas={options.previous} />
+                <SevaOptions
+                  areas={options.previous}
+                  missingArea={options.missingPreviousArea}
+                />
               </select>
             </Field>
-            <Field label="Allocation status">
-              <select
-                style={inputStyle}
-                value={filters.placement}
-                onChange={(e) => update("placement", e.target.value)}
-              >
-                <option value="">Any allocation</option>
-                <option value="unassigned">Unassigned</option>
-                <option value="assigned">Assigned</option>
-              </select>
-            </Field>
-          </>
-        )}
-      </div>
-    </div>
+          </div>
+        </>
+      )}
+    </section>
   );
+}
+function filterSummaries(f: Filters) {
+  const items: { key: keyof Filters; label: string }[] = [];
+  const range = (min?: number, max?: number) =>
+    min !== undefined && max !== undefined
+      ? min === max
+        ? String(min)
+        : `${min}–${max}`
+      : min !== undefined
+        ? `${min}+`
+        : max !== undefined
+          ? `≤${max}`
+          : "";
+  if (f.attendance) {
+    const b =
+      f.attendance === "unavailable"
+        ? undefined
+        : attendanceBounds(f.attendance, f.attendanceCount, f.attendanceUpper);
+    const bounds = b && range(b.min, b.max);
+    const value =
+      f.attendance === "unavailable"
+        ? "Unavailable"
+        : f.attendance !== "between" && f.attendanceCount !== ""
+          ? `${ATTENDANCE_OP_OPTS.find((o) => o.value === f.attendance)?.label} ${f.attendanceCount} ${attendanceUnit("all", Number(f.attendanceCount))}`
+          : bounds
+            ? `${bounds} days`
+            : "No count set";
+    items.push({ key: "attendance", label: `Attendance: ${value}` });
+  }
+  if (f.ageBand) {
+    const b = ageParams(f.ageBand, f.ageMin, f.ageMax);
+    const value =
+      f.ageBand === "custom"
+        ? range(b.ageMin, b.ageMax) || "No range set"
+        : (AGE_BAND_OPTS.find((o) => o.value === f.ageBand)?.label ??
+          "Unknown");
+    items.push({ key: "ageBand", label: `Age: ${value}` });
+  }
+  for (const [key, prefix] of [
+    ["current", "Current seva"],
+    ["previous", "Last Master Tour seva"],
+  ] as const) {
+    if (f[key]) {
+      const value =
+        f[key] === "none"
+          ? "None recorded"
+          : f[key] === "unmatched"
+            ? "No local SIMS match"
+            : f[key] === "missing-area"
+              ? missingAreaLabel
+              : f[key].replace(/^area:/, "");
+      items.push({
+        key,
+        label: `${prefix}: ${value}`,
+      });
+    }
+  }
+  return items;
 }
 function FilterNumber({
   label,
@@ -428,19 +540,12 @@ function FilterNumber({
     />
   );
 }
-function SevaSummary({ item }: { item: Seva }) {
-  return (
-    <>
-      <span>{sevaPath(item) || "Seva"}</span>
-      <small>{roleLabel(item.role)}</small>
-    </>
-  );
-}
 export function ReviewRow({
   candidate: c,
   placements,
   checked,
   disabled,
+  selectionAtLimit,
   onCheck,
   onAssign,
   onRemove,
@@ -452,14 +557,14 @@ export function ReviewRow({
   placements: Placement[];
   checked: boolean;
   disabled: boolean;
+  selectionAtLimit: boolean;
   onCheck: (checked: boolean) => void;
-  onAssign: () => void;
+  onAssign: (button: HTMLButtonElement) => void;
   onRemove?: (placement: Placement) => void;
   removalPending: boolean;
   expanded: boolean;
   profileHref?: string;
 }) {
-  const last = c.last_tour_seva;
   const days = recordedDays(c);
   return (
     <tr className={styles.reviewRow} data-selected={checked}>
@@ -468,7 +573,7 @@ export function ReviewRow({
           aria-label={`Select ${c.display_name}`}
           type="checkbox"
           checked={checked}
-          disabled={disabled}
+          disabled={disabled || (!checked && selectionAtLimit)}
           onChange={(e) => onCheck(e.target.checked)}
         />
       </td>
@@ -538,37 +643,23 @@ export function ReviewRow({
         <span className={styles.mobileLabel}>Current seva</span>
         {c.sevadar_id
           ? c.existing_seva?.length
-            ? c.existing_seva.map((s, i) => (
-                <div className={styles.sevaItem} key={i}>
-                  <SevaSummary item={s} />
-                </div>
-              ))
+            ? [...new Set(c.existing_seva.map(currentSevaLabel))].map(
+                (label) => (
+                  <div className={styles.sevaItem} key={label}>
+                    {label}
+                  </div>
+                ),
+              )
             : "None recorded"
           : "Unavailable"}
       </td>
       <td className={styles.lastCell}>
         <span className={styles.mobileLabel}>Last Master Tour seva</span>
-        {c.sevadar_id ? (
-          last ? (
-            <div className={styles.sevaItem}>
-              <SevaSummary item={last} />
-              <small>
-                {[
-                  last.event,
-                  last.year && !last.event.includes(String(last.year))
-                    ? last.year
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </small>
-            </div>
-          ) : (
-            "None recorded"
-          )
-        ) : (
-          "Unavailable"
-        )}
+        {lastTourAreas(c).map(({ value, label }) => (
+          <div key={value} className={styles.sevaItem}>
+            {label}
+          </div>
+        ))}
       </td>
       <td className={styles.placementCell}>
         <span className={styles.mobileLabel}>Tour allocation</span>
@@ -605,7 +696,7 @@ export function ReviewRow({
           }
           aria-expanded={expanded}
           disabled={disabled}
-          onClick={onAssign}
+          onClick={(e) => onAssign(e.currentTarget)}
         >
           {expanded ? "Close" : "Assign area"}{" "}
           <Icon

@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
 from pydantic import Field as PydanticField
-from sqlalchemy import CheckConstraint, Column, Index, UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, Column, Index, UniqueConstraint
 from sqlalchemy import Enum as SqlEnum
 from sqlmodel import Field
 
@@ -71,6 +71,14 @@ class TourAllocation(AuditBase, table=True):
         sa_column=_role_column(TourAllocationRole, "ck_tour_alloc_role"),
     )
     version: int = Field(default=1)
+    # Planner review only. Never used to change EOIs, capacity or published seva.
+    reviewed_availability: dict[str, bool] | None = Field(
+        default=None, sa_column=Column(JSON(none_as_null=True), nullable=True)
+    )
+    # Per-allocation reconfirmation; NULL means the area lead has not answered.
+    reviewed_tour_available: bool | None = Field(default=None)
+    # Shared with area leads in their workbook; never seed from internal notes.
+    reviewed_comment: str | None = Field(default=None, max_length=500)
 
 
 class TourEventSevaDay(AuditBase, table=True):
@@ -199,6 +207,18 @@ class TourAllocationBulkCreate(_TargetInput):
     role: TourAllocationRole = TourAllocationRole.SEVADAR
 
 
+class TourAllocationVersion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: Ref
+    version: int = PydanticField(ge=1)
+
+
+class TourAllocationBulkRemove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target_id: Ref
+    assignments: list[TourAllocationVersion] = PydanticField(min_length=1, max_length=100)
+
+
 class TourAllocationUpdate(_TargetInput):
     version: int = PydanticField(ge=1)
     role: TourAllocationRole | None = None  # Old clients omit this field; preserve the saved role.
@@ -248,6 +268,7 @@ class TourAllocationCandidate(BaseModel):
     attendance_12m: int | None = None
     existing_seva: list[TourEoiExistingSevaRead] = PydanticField(default_factory=list)
     last_tour_seva: TourEoiLastTourSevaRead | None = None
+    last_tour_areas: list[str | None] = PydanticField(default_factory=list)
     photo_url: str | None = None
 
 
@@ -266,11 +287,15 @@ class TourAllocationRead(BaseModel):
     role: TourAllocationRole
     notes: str
     version: int
+    reviewed_availability: dict[str, bool] | None = None
+    reviewed_tour_available: bool | None = None
+    reviewed_comment: str | None = PydanticField(default=None, max_length=500)
     eligible: bool
     photo_url: str | None = None
     attendance_12m: int | None = None
     existing_seva: list[TourEoiExistingSevaRead] = PydanticField(default_factory=list)
     last_tour_seva: TourEoiLastTourSevaRead | None = None
+    last_tour_areas: list[str | None] = PydanticField(default_factory=list)
 
 
 class TourAllocationSetup(BaseModel):
@@ -283,6 +308,7 @@ class TourAllocationSetup(BaseModel):
 
 
 class TourAllocationWorkspace(TourAllocationSetup):
+    can_review_availability: bool = False
     can_publish_event_seva: bool = False
     targets: list[TourAllocationTarget]
     candidates: list[TourAllocationCandidate]

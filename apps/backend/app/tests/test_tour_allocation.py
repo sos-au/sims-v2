@@ -532,6 +532,14 @@ def test_allocation_history_requires_profile_read_at_home(authz_client, session,
     person.birth_year = centre_today(session, adelaide).year - 42
     session.add(person)
     session.add(
+        Seva(
+            sevadar_id=person.id,
+            event_id=data.syd_event,
+            seva_area_id=session.get(SevaDemand, data.a).seva_area_id,
+            start_date=centre_today(session, adelaide) - timedelta(days=30),
+        )
+    )
+    session.add(
         SevadarAttendance(
             sevadar_id=data.adl_sevadar,
             centre_id=data.mel,
@@ -546,6 +554,7 @@ def test_allocation_history_requires_profile_read_at_home(authz_client, session,
         return next(p for p in result.json()["candidates"] if p["submission_id"] == data.adl)
 
     visible = applicant()
+    assert visible["last_tour_areas"] == ["Kitchen"]
     assert visible["attendance_12m"] == 1
     assert visible["age"] == 42 and "birth_year" not in visible
     session.delete(
@@ -561,6 +570,7 @@ def test_allocation_history_requires_profile_read_at_home(authz_client, session,
     assert row["attendance_12m"] is None  # unavailable, not a recorded zero
     assert row["age"] is None
     assert row["existing_seva"] == [] and row["last_tour_seva"] is None
+    assert row["last_tour_areas"] == []
 
 
 def test_allocation_age_uses_profile_home_year_and_preserves_unknown_age(
@@ -615,6 +625,82 @@ def test_prior_tour_is_relative_to_selected_event_not_another_2026_seva(
         person = next(p for p in board["candidates"] if p["sevadar_id"] == data.adl_sevadar)
         assert person["last_tour_seva"]["event"] == expected.name
         assert person["last_tour_seva"]["year"] == int(expected.name[-4:])
+
+
+def test_all_areas_from_one_latest_tour_in_workspace_and_draft(authz_client, session, data):
+    today = centre_today(session, data.mel)
+    selected = session.get(Event, data.event)
+    selected.start_date = today + timedelta(days=30)
+    session.add(selected)
+    scope = dict(centre_id=data.mel, event_type_id=selected.event_type_id)
+    prior = Event(**scope, name="Annual Tour")  # dates only recorded on individual assignments
+    older = Event(**scope, name=prior.name, start_date=today - timedelta(days=20))
+    future = Event(**scope, name="Next Tour", start_date=today + timedelta(days=15))
+    session.add_all([prior, older, future])
+    session.flush()
+
+    def area(name, depth=1, parent_id=None):
+        node = SevaArea(
+            name=name,
+            code=new_uuid(),
+            parent_centre_id=data.mel,
+            event_type_id=selected.event_type_id,
+            depth=depth,
+            parent_id=parent_id,
+        )
+        session.add(node)
+        session.flush()
+        return node.id
+
+    kitchen = session.get(SevaDemand, data.a).seva_area_id
+    parking = session.get(SevaDemand, data.b).seva_area_id
+    hidden = area("Not part of this tour")
+    for event, area_id, days, deleted in [
+        (prior, area("Meals", 2, kitchen), -25, False),
+        (prior, area("Snacks", 2, kitchen), -24, False),
+        (prior, parking, -10, False),
+        (prior, area("Relief"), None, False),  # another area on that same otherwise dated tour
+        (prior, area("Master Tour", 0), -12, False),  # assignment, but no parent area recorded
+        (older, hidden, -20, False),
+        (selected, hidden, -2, False),
+        (future, hidden, -1, False),
+        (prior, hidden, -9, True),
+        (prior, area("Pool"), -8, False),
+    ]:
+        session.add(
+            Seva(
+                sevadar_id=data.adl_sevadar,
+                seva_area_id=area_id,
+                event_id=event.id,
+                start_date=today + timedelta(days=days) if days is not None else None,
+                deleted_at=utc_now() if deleted else None,
+            )
+        )
+    session.commit()
+    saved = authz_client.post(data.url, json=_input(data.adl, data.b))
+    assert saved.status_code == 204, saved.text
+    response = authz_client.get(f"{BASE}/melbourne", params={"event_id": data.event})
+    assert response.status_code == 200
+    board = response.json()
+    people = {row["submission_id"]: row for row in board["candidates"]}
+    assert people[data.mel_eoi]["last_tour_areas"] == []  # no history, not a missing area
+    [draft] = board["assignments"]
+    person = people[data.adl]
+    assert len(person["last_tour_areas"]) == 4
+    assert set(person["last_tour_areas"]) == {"Kitchen", "Parking", "Relief", None}
+    assert draft["last_tour_areas"] == person["last_tour_areas"]
+    assert (
+        draft["last_tour_seva"]
+        == person["last_tour_seva"]
+        == {
+            "area": "Parking",
+            "sub_area": None,
+            "category": None,
+            "role": "SEVADAR",
+            "event": prior.name,
+            "year": (today - timedelta(days=10)).year,
+        }
+    )
 
 
 @pytest.mark.parametrize("change", ["resubmission", "legacy_id", "card_id"])
@@ -831,6 +917,63 @@ def test_two_writers_cannot_take_the_last_place(session, data, tmp_path):
         engine.dispose()
 
 
+@pytest.mark.parametrize("remove_both", [False, True])
+def test_bulk_remove_is_atomic_and_only_clears_requested_area_allocations(
+    authz_client, session, data, remove_both
+):
+    for person, target in ((data.adl, data.a), (data.mel_eoi, data.a), (data.adl, data.b)):
+        assert authz_client.post(data.url, json=_input(person, target)).status_code == 204
+    # A real, independently allocated draft for another tour of the same host.
+    event = Event(
+        centre_id=data.mel,
+        event_type_id=session.get(Event, data.event).event_type_id,
+        name="Second Melbourne Tour",
+    )
+    session.add(event)
+    session.flush()
+    other_target = SevaDemand(
+        event_id=event.id,
+        seva_area_id=session.get(SevaDemand, data.a).seva_area_id,
+        required_count=1,
+    )
+    session.add(other_target)
+    session.commit()
+    assert (
+        authz_client.post(
+            f"{BASE}/melbourne/{event.id}/assignments", json=_input(data.adl, other_target.id)
+        ).status_code
+        == 204
+    )
+
+    def snapshot():
+        return {
+            (p.submission_id, p.target_id): {"id": p.id, "version": p.version}
+            for p in session.exec(select(TourAllocation)).all()
+        }
+
+    before = snapshot()
+    first, second = before[data.adl, data.a], before[data.mel_eoi, data.a]
+    url = data.url + "/bulk-remove"
+
+    def remove(*items):
+        return authz_client.post(url, json={"target_id": data.a, "assignments": list(items)})
+
+    # The valid first row must survive rejection of any later row.
+    for items, status in [
+        ([first, {**second, "version": second["version"] + 1}], 409),
+        ([first, before[data.adl, data.b]], 409),
+        ([first, before[data.adl, other_target.id]], 404),
+        ([first, first], 422),
+        ([], 422),
+    ]:
+        assert remove(*items).status_code == status
+        assert snapshot() == before
+
+    selected = [first, second] if remove_both else [first]
+    assert remove(*selected).status_code == 204
+    assert snapshot() == {key: item for key, item in before.items() if item not in selected}
+
+
 def test_scope_and_atomic_bulk(authz_client, session, data):
     client = authz_client
     valid = _input(data.adl, data.a)
@@ -941,6 +1084,8 @@ def test_archived_event_keeps_draft_history_but_rejects_edits(authz_client, sess
     assert authz_client.post(data.url, json=_input(data.mel_eoi, data.b)).status_code == 409
     row = board["assignments"][0]
     assert authz_client.delete(f"{data.url}/{row['id']}?version=1").status_code == 409
+    body = {"target_id": row["target_id"], "assignments": [{"id": row["id"], "version": 1}]}
+    assert authz_client.post(data.url + "/bulk-remove", json=body).status_code == 409
 
 
 def test_melbourne_only_database_can_plan_from_adelaide_form(authz_client, session, monkeypatch):
@@ -1108,6 +1253,8 @@ def test_rejects_non_planners(authz_client, session, data, role):
     assert authz_client.get(f"{BASE}/melbourne/setup").status_code == 403
     assert authz_client.get(f"{BASE}/melbourne").status_code == 403
     assert authz_client.post(data.url, json=_input(data.adl, data.a)).status_code == 403
+    body = {"target_id": data.a, "assignments": [{"id": new_uuid(), "version": 1}]}
+    assert authz_client.post(data.url + "/bulk-remove", json=body).status_code == 403
 
 
 def test_coordinator_plans_only_for_their_host(authz_client, session, data):

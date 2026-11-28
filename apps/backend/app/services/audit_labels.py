@@ -217,6 +217,8 @@ ACTION_LABELS: dict[str, str] = {
     "tour_allocation.contact_confirm": "Tour applicant linked to SIMS profile",
     "tour_allocation.apply": "Tour assignments applied to event",
     "tour_allocation.create": "Tour placement added",
+    "tour_allocation.availability_export": "Tour availability spreadsheet downloaded",
+    "tour_allocation.availability_review": "Tour availability review saved",
     "tour_allocation.update": "Tour placement changed",
     "tour_allocation.remove": "Tour placement removed",
     "mfa.enrol": "Two-step sign-in set up",

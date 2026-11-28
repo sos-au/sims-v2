@@ -15,6 +15,7 @@ import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { normalizeApiError } from "@/lib/api-error";
 import { Can } from "@/components/can";
 import { AllocatedCount } from "@/components/allocation/allocated-count";
+import { AllocatedPeople } from "@/components/allocation/allocated-people";
 import { Icon } from "@/components/icon";
 import { Badge, Field, inputStyle } from "@/components/primitives";
 import type { BadgeKind } from "@/components/primitives";
@@ -97,6 +98,10 @@ export default function AllocationDemandPage() {
   );
 
   const [showAddDemand, setShowAddDemand] = React.useState(false);
+  const [peopleDemandId, setPeopleDemandId] = React.useState<string | null>(
+    null,
+  );
+  const peopleTrigger = React.useRef<HTMLButtonElement>(null);
   const [demandEventId, setDemandEventId] = React.useState("");
 
   // The picker needs the catalogue of the event being planned, which for a
@@ -106,10 +111,12 @@ export default function AllocationDemandPage() {
     () => events.find((ev) => ev.id === demandEventId) ?? null,
     [events, demandEventId],
   );
-  const { data: demandTree = [] } = useSevaAreaFullTree(
-    undefined,
-    demandEvent?.centre_id ?? null,
-  );
+  const {
+    data: demandTree = [],
+    isLoading: loadingAreas,
+    isError: areaLoadFailed,
+  } = useSevaAreaFullTree(undefined, demandEvent?.centre_id ?? null);
+  const [demandCategoryId, setDemandCategoryId] = React.useState("");
   const [demandLeafId, setDemandLeafId] = React.useState("");
   const [demandCount, setDemandCount] = React.useState("0");
   const [demandNotes, setDemandNotes] = React.useState("");
@@ -123,23 +130,44 @@ export default function AllocationDemandPage() {
 
   const [search, setSearch] = React.useState("");
   const [eventFilter, setEventFilter] = React.useState("");
+  const [categoryFilter, setCategoryFilter] = React.useState("");
   const [areaFilter, setAreaFilter] = React.useState("");
 
   function clearAllFilters() {
     setSearch("");
     setEventFilter("");
+    setCategoryFilter("");
     setAreaFilter("");
   }
 
   const demandEventTypeId = demandEvent?.event_type_id ?? null;
   // Empty until an event is chosen: an area is only valid against a specific
   // event's type and catalogue, so there is nothing truthful to offer before.
-  const demandLeaves = React.useMemo(() => {
+  const demandGroups = React.useMemo(() => {
     if (!demandEventTypeId) return [];
-    return flattenLeaves(demandTree).filter(
-      (l) => l.eventTypeId === demandEventTypeId,
-    );
+    const leaves = flattenLeaves(demandTree);
+    const groups = new Map<
+      string,
+      { id: string; name: string; leaves: typeof leaves }
+    >();
+    for (const leaf of leaves) {
+      if (leaf.eventTypeId !== demandEventTypeId) continue;
+      const id = leaf.categoryId ?? "uncategorised";
+      let group = groups.get(id);
+      if (!group) {
+        group = { id, name: leaf.categoryName ?? "Other areas", leaves: [] };
+        groups.set(id, group);
+      }
+      group.leaves.push(leaf);
+    }
+    return [...groups.values()];
   }, [demandTree, demandEventTypeId]);
+  const visibleGroups = demandCategoryId
+    ? demandGroups.filter((group) => group.id === demandCategoryId)
+    : demandGroups;
+  const validArea = visibleGroups.some((group) =>
+    group.leaves.some((leaf) => leaf.id === demandLeafId),
+  );
 
   function isEventClosed(eventId: string): boolean {
     return eventById.get(eventId)?.is_active === false;
@@ -160,8 +188,8 @@ export default function AllocationDemandPage() {
 
   async function onCreateDemand(e: React.FormEvent) {
     e.preventDefault();
-    if (!demandEventId || !demandLeafId) {
-      feedback.error("Select event and sub-area");
+    if (!demandEvent?.is_active || !validArea || areaLoadFailed) {
+      feedback.error("Choose an event and an area");
       return;
     }
     const count = Number(demandCount);
@@ -234,33 +262,51 @@ export default function AllocationDemandPage() {
     }
     return Array.from(seen, ([value, label]) => ({ value, label }));
   }, [allRows, eventNameById, eventById]);
-  const areaOptions = React.useMemo(() => {
-    const seen = new Set<string>();
-    for (const d of allRows) {
-      const label = d.sub_area_name ?? d.area_name;
-      if (label) seen.add(label);
-    }
-    return Array.from(seen).sort();
-  }, [allRows]);
+  const leafById = React.useMemo(
+    () => new Map(leaves.map((leaf) => [leaf.id, leaf])),
+    [leaves],
+  );
+  const eventRows = React.useMemo(
+    () =>
+      allRows
+        .filter((d) => !eventFilter || d.event_id === eventFilter)
+        .map((d) => {
+          const leaf = leafById.get(d.seva_area_id);
+          return {
+            demand: d,
+            category: d.category_name ?? leaf?.categoryName ?? "",
+            area: d.sub_area_name ?? d.area_name ?? leaf?.leafName ?? "",
+          };
+        }),
+    [allRows, eventFilter, leafById],
+  );
+  const categoryOptions = [
+    ...new Set(eventRows.map((r) => r.category).filter(Boolean)),
+  ].sort();
+  const categoryRows = eventRows.filter(
+    (r) => !categoryFilter || r.category === categoryFilter,
+  );
+  const areaOptions = [
+    ...new Set(categoryRows.map((r) => r.area).filter(Boolean)),
+  ].sort();
 
   const q = search.trim().toLowerCase();
-  const rows = allRows.filter((d) => {
-    if (eventFilter && d.event_id !== eventFilter) return false;
-    const areaLabel = d.sub_area_name ?? d.area_name ?? "";
-    if (areaFilter && areaLabel !== areaFilter) return false;
-    if (q) {
-      const eventName = eventNameById.get(d.event_id) ?? "";
-      if (
-        !eventName.toLowerCase().includes(q) &&
-        !areaLabel.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-    }
-    return true;
-  });
+  const rows = categoryRows.filter(
+    ({ demand, category, area }) =>
+      (!areaFilter || area === areaFilter) &&
+      (!q ||
+        [eventNameById.get(demand.event_id), category, area].some((label) =>
+          label?.toLowerCase().includes(q),
+        )),
+  );
   const showRows =
     !demandList.isLoading && !demandList.isError && rows.length > 0;
+  const reviewedRow =
+    peopleDemandId && showRows
+      ? rows.find(({ demand }) => demand.id === peopleDemandId)
+      : undefined;
+  // A count of zero is still reviewable. Losing read permission is not.
+  const reviewedGap = reviewedRow && gapByKey.get(reviewedRow.demand.id);
 
   if (meLoading) {
     return <div className="page fade-in empty">Loading…</div>;
@@ -321,6 +367,7 @@ export default function AllocationDemandPage() {
                 value={demandEventId}
                 onChange={(e) => {
                   setDemandEventId(e.target.value);
+                  setDemandCategoryId("");
                   setDemandLeafId("");
                 }}
                 required
@@ -333,18 +380,53 @@ export default function AllocationDemandPage() {
                 ))}
               </select>
             </Field>
-            <Field label="Sub-area">
+            <Field label="Category">
               <select
                 style={inputStyle}
-                value={demandLeafId}
+                value={demandCategoryId}
+                disabled={!demandGroups.length || areaLoadFailed}
+                onChange={(e) => {
+                  setDemandCategoryId(e.target.value);
+                  setDemandLeafId("");
+                }}
+              >
+                <option value="">All categories</option>
+                {demandGroups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Area">
+              <select
+                style={inputStyle}
+                value={validArea ? demandLeafId : ""}
+                disabled={!visibleGroups.length || areaLoadFailed}
                 onChange={(e) => setDemandLeafId(e.target.value)}
                 required
               >
-                <option value="">Select…</option>
-                {demandLeaves.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.label}
-                  </option>
+                <option value="">
+                  {!demandEvent
+                    ? "Choose an event first"
+                    : loadingAreas
+                      ? "Loading areas…"
+                      : areaLoadFailed
+                        ? "Could not load areas"
+                        : visibleGroups.length
+                          ? "Choose an area"
+                          : "No areas for this event"}
+                </option>
+                {visibleGroups.map((group) => (
+                  <optgroup key={group.id} label={group.name}>
+                    {group.leaves.map((leaf) => (
+                      <option key={leaf.id} value={leaf.id}>
+                        {leaf.areaName && leaf.areaName !== leaf.leafName
+                          ? leaf.areaName + " · " + leaf.leafName
+                          : leaf.leafName}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </Field>
@@ -370,7 +452,12 @@ export default function AllocationDemandPage() {
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={createDemand.isPending}
+              disabled={
+                createDemand.isPending ||
+                !demandEvent?.is_active ||
+                !validArea ||
+                areaLoadFailed
+              }
               style={{ height: 38 }}
             >
               {createDemand.isPending ? "Saving…" : "+ Add"}
@@ -383,15 +470,21 @@ export default function AllocationDemandPage() {
         <div className="searchbar list-toolbar-search">
           <Icon name="search" />
           <input
-            placeholder="Search event or area…"
+            aria-label="Search demand"
+            placeholder="Search event, category or area…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         <select
           className="toolbar-select"
+          aria-label="Filter by event"
           value={eventFilter}
-          onChange={(e) => setEventFilter(e.target.value)}
+          onChange={(e) => {
+            setEventFilter(e.target.value);
+            setCategoryFilter("");
+            setAreaFilter("");
+          }}
         >
           <option value="">All events</option>
           {eventOptions.map((o) => (
@@ -402,6 +495,23 @@ export default function AllocationDemandPage() {
         </select>
         <select
           className="toolbar-select"
+          aria-label="Filter by category"
+          value={categoryFilter}
+          onChange={(e) => {
+            setCategoryFilter(e.target.value);
+            setAreaFilter("");
+          }}
+        >
+          <option value="">All categories</option>
+          {categoryOptions.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select
+          className="toolbar-select"
+          aria-label="Filter by area"
           value={areaFilter}
           onChange={(e) => setAreaFilter(e.target.value)}
         >
@@ -487,8 +597,7 @@ export default function AllocationDemandPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((d) => {
-                const leaf = leaves.find((l) => l.id === d.seva_area_id);
+              {rows.map(({ demand: d, category, area }) => {
                 const closed = isEventClosed(d.event_id);
                 const editing = editingId === d.id && !closed;
                 const gap =
@@ -496,6 +605,8 @@ export default function AllocationDemandPage() {
                   gapByKey.get(`legacy:${d.event_id}:${d.seva_area_id}`);
                 const eventName =
                   eventNameById.get(d.event_id) ?? "Unknown event";
+                const canOpenPeople =
+                  gap?.can_view_people && gap.demand_id === d.id;
                 return (
                   <tr key={d.id} style={{ cursor: "default" }}>
                     <td style={{ fontWeight: 600 }}>
@@ -508,7 +619,12 @@ export default function AllocationDemandPage() {
                       </div>
                     </td>
                     <td>
-                      {d.sub_area_name ?? leaf?.leafName ?? d.area_name ?? "—"}
+                      {area || "—"}
+                      {category && (
+                        <div className="muted" style={{ fontSize: 12 }}>
+                          {category}
+                        </div>
+                      )}
                     </td>
                     <td>
                       {editing ? (
@@ -524,7 +640,32 @@ export default function AllocationDemandPage() {
                         d.required_count
                       )}
                     </td>
-                    <td>{gap ? <AllocatedCount row={gap} /> : "—"}</td>
+                    <td>
+                      {gap && canOpenPeople ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          aria-haspopup="dialog"
+                          onClick={(e) => {
+                            peopleTrigger.current = e.currentTarget;
+                            setPeopleDemandId(d.id);
+                          }}
+                        >
+                          <span>
+                            <AllocatedCount row={gap} />
+                          </span>
+                          <span className="sr-only">
+                            Show people allocated to {area || "this area"} for{" "}
+                            {eventName}
+                          </span>
+                          <span aria-hidden="true">Review</span>
+                        </button>
+                      ) : gap ? (
+                        <AllocatedCount row={gap} />
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td>{gap?.variance ?? "—"}</td>
                     <td>
                       {gap ? (
@@ -611,6 +752,23 @@ export default function AllocationDemandPage() {
           </table>
         </div>
       )}
+      {reviewedRow &&
+        reviewedGap?.can_view_people &&
+        reviewedGap.demand_id === reviewedRow.demand.id && (
+          <AllocatedPeople
+            key={reviewedRow.demand.id}
+            id={"allocated-people-" + reviewedRow.demand.id}
+            demandId={reviewedRow.demand.id}
+            eventId={reviewedRow.demand.event_id}
+            eventName={
+              eventNameById.get(reviewedRow.demand.event_id) ?? "Unknown event"
+            }
+            area={reviewedRow.area || "this area"}
+            basis={reviewedGap.allocation_source ?? "operational_seva"}
+            onClose={() => setPeopleDemandId(null)}
+            triggerRef={peopleTrigger}
+          />
+        )}
       <ConfirmDialog
         open={removeDemand !== null}
         onOpenChange={(open) => {

@@ -5,6 +5,7 @@ import api from "@/lib/api";
 import type {
   TourAllocationCreate,
   TourAllocationBulkCreate,
+  TourAllocationBulkRemove,
   TourAllocationUpdate,
   TourAllocationSetup,
   TourAllocationStarted,
@@ -158,6 +159,7 @@ export function useConfirmTourContactMatches(host: TourHost) {
 export type AllocationChange =
   | { action: "create"; body: TourAllocationCreate }
   | { action: "bulk"; body: TourAllocationBulkCreate }
+  | { action: "bulk-delete"; body: TourAllocationBulkRemove }
   | { action: "update"; id: string; body: TourAllocationUpdate }
   | { action: "delete"; id: string; version: number };
 
@@ -172,6 +174,9 @@ export function useChangeTourAllocation(host: TourHost, eventId: string) {
           break;
         case "bulk":
           await api.post(base + "/bulk", change.body);
+          break;
+        case "bulk-delete":
+          await api.post(base + "/bulk-remove", change.body);
           break;
         case "update":
           await api.put(

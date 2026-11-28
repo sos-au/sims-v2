@@ -8,6 +8,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type {
+  AllocationDemandPeopleResponse,
+  CurrentUser,
   AllocationReportResponse,
   ReportEvent,
   SevaDemandCreate,
@@ -31,6 +33,35 @@ export type {
   SevaDemandUpdate,
 } from "@/lib/api-types";
 
+export function useAllocationDemandPeople(demandId: string, basis: string) {
+  const { user } = useCurrentUser();
+  return useQuery({
+    // Names are permission-scoped and are not kept after the row closes.
+    queryKey: [
+      ...queryKeys.allocation.reportAll,
+      "people",
+      demandId,
+      basis,
+      user?.id,
+      user?.is_national,
+      user?.national_permissions,
+      user?.permissions_by_centre,
+      user?.roles,
+    ],
+    enabled: !!user,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<AllocationDemandPeopleResponse>(
+          `/api/v1/reports/allocation/demands/${encodeURIComponent(demandId)}/people`,
+          { signal },
+        )
+      ).data,
+  });
+}
+
 export interface AllocationFilters {
   centreId: string | null;
   allCentres?: boolean;
@@ -52,6 +83,14 @@ function filterParams(p: AllocationFilters) {
   };
 }
 
+function permissionScope(user: CurrentUser, permission: string) {
+  return user.national_permissions.includes(permission)
+    ? "national"
+    : Object.keys(user.permissions_by_centre)
+        .filter((id) => user.permissions_by_centre[id].includes(permission))
+        .sort();
+}
+
 export function useAllocationReport(p: AllocationFilters, enabled = true) {
   const { user } = useCurrentUser();
   // Responses are permission-dependent, even with identical event filters.
@@ -59,13 +98,8 @@ export function useAllocationReport(p: AllocationFilters, enabled = true) {
   const view = user && {
     userId: user.id,
     tourPlanner: isNationalTourPlanner(user),
-    readScope: user.national_permissions.includes("reports.allocation.read")
-      ? "national"
-      : Object.keys(user.permissions_by_centre)
-          .filter((id) =>
-            user.permissions_by_centre[id].includes("reports.allocation.read"),
-          )
-          .sort(),
+    readScope: permissionScope(user, "reports.allocation.read"),
+    peopleScope: permissionScope(user, "sevadar.read"),
   };
   return useQuery({
     queryKey: queryKeys.allocation.report(
