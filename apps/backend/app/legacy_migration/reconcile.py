@@ -172,9 +172,14 @@ _FIXED_STAGE_DATA = (
             "sevadar_language",
             "emergency_contact",
             "qr_credential",
-            "external_identifier_alias",
         ),
         ("ledger.jsonl",),
+    ),
+    (
+        "references",
+        ("sangat_person", "sangat_family", "sevamgmt_sevadar"),
+        ("external_identifier_alias", "identifier_namespace"),
+        (),
     ),
     ("cards", ("sevamgmt_sevadar_idcard",), ("id_card", "id_card_event"), ("ledger.jsonl",)),
     (
@@ -207,6 +212,7 @@ _FIXED_STAGE_DATA = (
         ("sevadar_attendance", "sangat_attendance"),
         ("ledger.jsonl",),
     ),
+    ("admin_log", ("django_admin_log",), ("audit_log",), ("ledger.jsonl",)),
     (
         "archive",
         (
@@ -214,7 +220,6 @@ _FIXED_STAGE_DATA = (
             "sevamgmt_skill",
             "sevamgmt_sevadar_skills",
             "configmgmt_dataimport",
-            "django_admin_log",
             "django_migrations",
             "django_session",
         ),

@@ -71,6 +71,14 @@ EXPECTED_LANGUAGE_CODES = frozenset(
         "marwari",
         "zulu",
         "pahari",
+        "czech",
+        "dutch",
+        "finnish",
+        "kannada",
+        "malayalam",
+        "russian",
+        "slovak",
+        "turkish",
     }
 )
 
@@ -111,6 +119,14 @@ EXPECTED_LANGUAGE_NAMES = frozenset(
         "Marwari",
         "Zulu",
         "Pahari",
+        "Czech",
+        "Dutch",
+        "Finnish",
+        "Kannada",
+        "Malayalam",
+        "Russian",
+        "Slovak",
+        "Turkish",
     }
 )
 
@@ -121,8 +137,8 @@ def test_reference_seed_uses_canonical_language_codes(session: Session):
 
     rows = session.exec(select(Language).order_by(Language.code)).all()
 
-    assert first == second == {"centres": 6, "languages": 35, "suburbs": 34}
-    assert len(rows) == 35
+    assert first == second == {"centres": 6, "languages": 43, "suburbs": 34}
+    assert len(rows) == 43
     assert {row.code for row in rows} == EXPECTED_LANGUAGE_CODES
     assert {row.name for row in rows} == EXPECTED_LANGUAGE_NAMES
     assert {row.code: row.name for row in rows if row.code in {"english", "hindi", "punjabi"}} == {
@@ -192,7 +208,7 @@ def test_reference_seed_reconciles_legacy_language_rows(session: Session):
     seed_reference_data(session)
 
     rows = session.exec(select(Language)).all()
-    assert len(rows) == 35
+    assert len(rows) == 43
     assert {row.code for row in rows} == EXPECTED_LANGUAGE_CODES
     assert session.get(Language, language.id).code == "english"
     assert session.get(SevadarLanguage, link.id).language_id == language.id
@@ -203,7 +219,7 @@ def test_reference_seed_is_idempotent(session: Session):
     second = seed_reference_data(session)
 
     centres = session.exec(select(Centre).order_by(Centre.code)).all()
-    assert first == second == {"centres": 6, "languages": 35, "suburbs": 34}
+    assert first == second == {"centres": 6, "languages": 43, "suburbs": 34}
     assert [centre.code for centre in centres] == ["ADL", "DRW", "HBA", "LST", "MEL", "SYD"]
     assert [centre.id for centre in centres] == [
         fixture_id("centre", "adelaide"),

@@ -31,12 +31,22 @@ def _mapped_fields(bundle: MappingBundle, table: str, row: Mapping[str, Any]) ->
     }
 
 
+def _text_or_empty(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
 def _require_person_identity(mapped: dict[str, Any]) -> None:
-    for field, label in (("first_name", "first name"), ("last_name", "family name")):
-        value = mapped.get(field)
-        if not isinstance(value, str) or not value.strip():
-            raise MappingError(f"{label} is required")
-        mapped[field] = value.strip()
+    first_name = _text_or_empty(mapped.get("first_name"))
+    if not first_name:
+        raise MappingError("first name is required")
+    # Same fallback as Alembic 0129_sangat_required_identity_fields.
+    last_name = (
+        _text_or_empty(mapped.get("last_name"))
+        or _text_or_empty(mapped.get("middle_name"))
+        or first_name
+    )
+    mapped["first_name"] = first_name
+    mapped["last_name"] = last_name
 
 
 def _contact_preference(value: Any) -> ContactPreference:

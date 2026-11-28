@@ -6,7 +6,7 @@ import hashlib
 import json
 import sqlite3
 from collections.abc import Iterator, Mapping
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -14,9 +14,11 @@ from zoneinfo import ZoneInfo
 import sqlalchemy as sa
 from sqlmodel import Session, select
 
+from app.core.time import as_utc
 from app.legacy_migration.context import MigrationContext, source_to_target_id
 from app.legacy_migration.ledger import LedgerEntry
 from app.legacy_migration.mappings import MappingBundle, MappingError
+from app.legacy_migration.stages.operations import attendance_register_area_ids
 from app.legacy_migration.types import (
     Disposition,
     MigrationIssue,
@@ -55,22 +57,8 @@ _STATE_TIMEZONES = {
 _TIMESTAMP_FIELDS = ("scheduled_time", "start_time", "end_time")
 
 
-class NonexistentWallTime(ValueError):
-    """A source local wall time falls inside a DST gap."""
-
-
-class AmbiguousWallTime(ValueError):
-    """A source local wall time has two valid UTC instants."""
-
-
 class AttendanceMappingError(ValueError):
     """A source attendance row cannot be mapped without guessing."""
-
-
-class UnresolvedAttendanceAmbiguity(AttendanceMappingError):
-    def __init__(self, issue: MigrationIssue) -> None:
-        super().__init__(issue.summary)
-        self.issue = issue
 
 
 def _clean_timestamp(value: Any) -> str | None:
@@ -79,7 +67,8 @@ def _clean_timestamp(value: Any) -> str | None:
     return value.isoformat(sep=" ") if isinstance(value, datetime) else str(value).strip()
 
 
-def _parse_local(value: Any) -> datetime | None:
+def _utc_timestamp(value: Any) -> datetime | None:
+    """Read a v1 time. v1 runs Django with USE_TZ = True, so a naive value is UTC."""
     cleaned = _clean_timestamp(value)
     if cleaned is None:
         return None
@@ -87,46 +76,14 @@ def _parse_local(value: Any) -> datetime | None:
         parsed = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
     except ValueError as error:
         raise AttendanceMappingError(f"invalid attendance timestamp: {value!r}") from error
-    return parsed
-
-
-def local_timestamp_to_utc(
-    value: Any, timezone: ZoneInfo, *, fold: int | None = None
-) -> datetime | None:
-    """Convert a source centre-local timestamp, refusing gaps and silent folds."""
-    local = _parse_local(value)
-    if local is None:
-        return None
-    if local.tzinfo is not None:
-        return local.astimezone(UTC)
-    valid: dict[int, datetime] = {}
-    for candidate_fold in (0, 1):
-        candidate = local.replace(tzinfo=timezone, fold=candidate_fold)
-        candidate_utc = candidate.astimezone(UTC)
-        if candidate_utc.astimezone(timezone).replace(tzinfo=None) == local:
-            valid[candidate_fold] = candidate_utc
-    zone_name = getattr(timezone, "key", str(timezone))
-    unique_instants = set(valid.values())
-    if not valid:
-        raise NonexistentWallTime(f"nonexistent local timestamp {local.isoformat()} in {zone_name}")
-    if fold is None and len(unique_instants) > 1:
-        raise AmbiguousWallTime(f"ambiguous local timestamp {local.isoformat()} in {zone_name}")
-    if fold is not None and (
-        isinstance(fold, bool) or not isinstance(fold, int) or fold not in (0, 1)
-    ):
-        raise AttendanceMappingError("attendance fold must be 0 or 1")
-    if fold is not None and fold not in valid:
-        raise AttendanceMappingError(
-            f"fold={fold} is not valid for {local.isoformat()} in {zone_name}"
-        )
-    return next(iter(unique_instants)) if fold is None else valid[fold]
+    return as_utc(parsed)
 
 
 def _audit_timestamp(value: Any) -> datetime:
-    parsed = _parse_local(value)
+    parsed = _utc_timestamp(value)
     if parsed is None:
         raise AttendanceMappingError("attendance audit timestamp is empty")
-    return parsed.astimezone(UTC) if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+    return parsed
 
 
 def _rows(source: sqlite3.Connection, table: str, *, batch_size: int) -> Iterator[sqlite3.Row]:
@@ -190,100 +147,6 @@ def _field_contract(
     return mapped
 
 
-def _decision(context: MigrationContext, issue_id: str) -> Mapping[str, Any] | None:
-    return next((item for item in context.decisions if item.get("issue_id") == issue_id), None)
-
-
-def _decision_from(
-    decisions: tuple[Mapping[str, Any], ...], issue_id: str
-) -> Mapping[str, Any] | None:
-    return next((item for item in decisions if item.get("issue_id") == issue_id), None)
-
-
-def _ambiguity_issue(
-    source_ref: SourceRef, field: str, local: datetime, timezone: ZoneInfo
-) -> MigrationIssue:
-    return MigrationIssue(
-        f"ATTENDANCE_AMBIGUOUS_{field.upper()}",
-        SourceRef.from_row(
-            source_ref.source_table,
-            f"{source_ref.source_primary_key}:{field}",
-            {"row": source_ref.source_row_hash, "field": field},
-        ),
-        f"ambiguous local timestamp {local.isoformat()} in {getattr(timezone, 'key', timezone)}",
-    )
-
-
-def _fold_for(
-    context: MigrationContext,
-    source_ref: SourceRef,
-    field: str,
-    local: datetime,
-    timezone: ZoneInfo,
-) -> int | None:
-    issue = _ambiguity_issue(source_ref, field, local, timezone)
-    decision = _decision(context, issue.issue_id)
-    if decision is None:
-        return None
-    if decision.get("resolution") not in (None, "MIGRATE"):
-        raise AttendanceMappingError(f"attendance decision {issue.issue_id} must resolve MIGRATE")
-    if decision.get("timestamp_field") not in (None, field):
-        raise AttendanceMappingError(
-            f"attendance decision {issue.issue_id} names the wrong timestamp field"
-        )
-    fold = decision.get("fold")
-    if isinstance(fold, bool) or not isinstance(fold, int) or fold not in (0, 1):
-        raise AttendanceMappingError(
-            f"attendance decision {issue.issue_id} requires fold=0 or fold=1"
-        )
-    return int(fold)
-
-
-def _fold_from_decisions(
-    decisions: tuple[Mapping[str, Any], ...],
-    source_ref: SourceRef,
-    field: str,
-    local: datetime,
-    timezone: ZoneInfo,
-) -> int | None:
-    issue = _ambiguity_issue(source_ref, field, local, timezone)
-    decision = _decision_from(decisions, issue.issue_id)
-    if decision is None:
-        return None
-    fold = decision.get("fold")
-    if (
-        decision.get("resolution") not in (None, "MIGRATE")
-        or isinstance(fold, bool)
-        or not isinstance(fold, int)
-        or fold not in (0, 1)
-    ):
-        raise AttendanceMappingError(
-            f"attendance decision {issue.issue_id} requires MIGRATE with fold=0 or fold=1"
-        )
-    return int(fold)
-
-
-def _timestamp(
-    context: MigrationContext, source_ref: SourceRef, field: str, value: Any, timezone: ZoneInfo
-) -> datetime | None:
-    local = _parse_local(value)
-    if local is None:
-        return None
-    if local.tzinfo is None:
-        try:
-            return local_timestamp_to_utc(local, timezone)
-        except AmbiguousWallTime as error:
-            fold = _fold_for(context, source_ref, field, local, timezone)
-            if fold is None:
-                raise UnresolvedAttendanceAmbiguity(
-                    _ambiguity_issue(source_ref, field, local, timezone)
-                ) from error
-            return local_timestamp_to_utc(local, timezone, fold=fold)
-        except NonexistentWallTime:
-            return local_timestamp_to_utc(local + timedelta(hours=1), timezone)
-    return local_timestamp_to_utc(local, timezone)
-
-
 class _SourceLookup:
     def __init__(self, source: sqlite3.Connection, table: str) -> None:
         self._source = source
@@ -325,17 +188,10 @@ def _attendance_target_values(
     area_id: str | None,
     timezone: ZoneInfo,
 ) -> dict[str, Any]:
-    ref = _source_ref(_ATTENDANCE_TABLE, source_row)
     mapped = dict(_field_contract(context.mapping_bundle, _ATTENDANCE_TABLE, source_row))
-    scheduled = _timestamp(
-        context, ref, "scheduled_time", source_row.get("scheduled_time"), timezone
-    )
-    start = _timestamp(context, ref, "start_time", source_row.get("start_time"), timezone)
-    end = _timestamp(context, ref, "end_time", source_row.get("end_time"), timezone)
-    manual_reason = None
-    if start is not None and end is not None and end < start:
-        end = start
-        manual_reason = "attendance end time normalised to start time"
+    scheduled = _utc_timestamp(source_row.get("scheduled_time"))
+    start = _utc_timestamp(source_row.get("start_time"))
+    end = _utc_timestamp(source_row.get("end_time"))
     created = _audit_timestamp(source_row.get("created_dttm"))
     updated = _audit_timestamp(source_row.get("updated_dttm"))
     target_id = str(context.target_id(_ATTENDANCE_TABLE, source_row["id"]))
@@ -360,7 +216,7 @@ def _attendance_target_values(
             "logical_event_key": f"{context.source_system}:{_SEVA_TABLE}:{seva['id']}",
             "created_at": created,
             "updated_at": updated,
-            "manual_reason": manual_reason,
+            "manual_reason": None,
             "card_reference": None,
             "void_reason": None,
             "created_by": _audit_actor(context.source_system, source_row.get("created_by")),
@@ -395,11 +251,6 @@ def _sangat_date(value: Any) -> date:
         return date.fromisoformat(value)
     except ValueError as error:
         raise AttendanceMappingError("sangat event_date must be an ISO date") from error
-
-
-def _validate_attendance_window(start: datetime | None, end: datetime | None) -> None:
-    if start is not None and end is not None and end < start:
-        raise AttendanceMappingError("attendance end time precedes start time")
 
 
 def _sangat_target_values(
@@ -572,9 +423,9 @@ def migrate_attendance(
     try:
         sevas = _load_sevas(source, batch_size=batch_size)
         events = _load_events(source, batch_size=batch_size)
+        register_area_ids = attendance_register_area_ids(source, batch_size=batch_size)
         pending_attendance: list[tuple[SourceRef, str]] = []
         with session.begin():
-            seen_open_sessions: set[tuple[str, date]] = set()
             centres = _load_target_centres(session)
             invalid_seva_ids = _invalid_seva_ids(context)
             timezone_cache: dict[str, ZoneInfo] = {}
@@ -626,7 +477,10 @@ def migrate_attendance(
                             "attendance sevadar source relationship is missing"
                         )
                     area_id = None
-                    if effective_area_id is not None:
+                    if (
+                        effective_area_id is not None
+                        and seva["assigned_team_id"] not in register_area_ids
+                    ):
                         area_id = _target_area_id(
                             context.source_system,
                             effective_area_id,
@@ -644,33 +498,9 @@ def migrate_attendance(
                     target_values = _attendance_target_values(
                         context, values, effective_seva, centre, area_id, timezone
                     )
-                    if (
-                        target_values["start_time"] is not None
-                        and target_values["end_time"] is None
-                    ):
-                        open_key = (target_values["sevadar_id"], target_values["business_day"])
-                        if open_key in seen_open_sessions:
-                            target_values["end_time"] = target_values["start_time"]
-                            target_values["event_end_time"] = target_values["start_time"]
-                            target_values["manual_reason"] = (
-                                "duplicate open attendance session normalised"
-                            )
-                        else:
-                            seen_open_sessions.add(open_key)
                     session.add(SevadarAttendance(**target_values))
                     pending_attendance.append((ref, target_values["id"]))
-                except UnresolvedAttendanceAmbiguity as error:
-                    context.add_issue(error.issue)
-                    issue_ids.append(error.issue.issue_id)
-                    _record(context, ref, Disposition.QUARANTINED, reason=error.issue.summary)
-                except (
-                    AttendanceMappingError,
-                    AmbiguousWallTime,
-                    NonexistentWallTime,
-                    MappingError,
-                    TypeError,
-                    ValueError,
-                ) as error:
+                except (AttendanceMappingError, MappingError, TypeError, ValueError) as error:
                     _issue(context, issue_ids, "ATTENDANCE_MAPPING_INVALID", ref, str(error))
                     _record(context, ref, Disposition.QUARANTINED, reason=str(error))
             session.flush()
@@ -680,7 +510,7 @@ def migrate_attendance(
                     pending_ref,
                     Disposition.TRANSFORMED,
                     target=target_id,
-                    reason="legacy local timestamps converted to UTC",
+                    reason="legacy UTC timestamps kept as UTC",
                 )
             pending_sangat: list[tuple[SourceRef, str]] = []
             seen_sangat_keys: set[tuple[str, date]] = set()
@@ -779,7 +609,7 @@ def attendance_decision_issues(
     *,
     batch_size: int = 256,
 ) -> tuple[MigrationIssue, ...]:
-    """Precompute stable issues so fold decisions are validated before import."""
+    """Precompute stable attendance issues so decisions are validated before import."""
     sevas = _load_sevas(source, batch_size=batch_size)
     events = _load_events(source, batch_size=batch_size)
     issues: list[MigrationIssue] = []
@@ -796,7 +626,7 @@ def attendance_decision_issues(
             event_centre_id = event["centre_id"] if event is not None else None
             effective_centre_id, _ = _effective_seva_scope(seva, decisions, event_centre_id)
             effective_centre_id = _source_centre_id(source, source_system, effective_centre_id)
-            timezone = _cached_source_timezone(source, effective_centre_id, timezone_cache)
+            _cached_source_timezone(source, effective_centre_id, timezone_cache)
         except AttendanceMappingError as error:
             issues.append(
                 MigrationIssue(
@@ -812,14 +642,7 @@ def attendance_decision_issues(
             continue
         for field in _TIMESTAMP_FIELDS:
             try:
-                local = _parse_local(values.get(field))
-                if local is None or local.tzinfo is not None:
-                    continue
-                local_timestamp_to_utc(local, timezone)
-            except AmbiguousWallTime:
-                issues.append(_ambiguity_issue(ref, field, local, timezone))
-            except NonexistentWallTime:
-                continue
+                _utc_timestamp(values.get(field))
             except (AttendanceMappingError, TypeError, ValueError) as error:
                 issues.append(
                     MigrationIssue(
@@ -935,8 +758,8 @@ def reconcile_attendance(
     """Compare streamed full-row source transformations with target projections."""
     sevas = _load_sevas(source, batch_size=batch_size)
     events = _load_events(source, batch_size=batch_size)
+    register_area_ids = attendance_register_area_ids(source, batch_size=batch_size)
     centres = {str(row.id): row for row in session.exec(select(Centre)).all()}
-    seen_recon_open_sessions: set[tuple[str, date]] = set()
     seen_recon_sangat_keys: set[tuple[str, date]] = set()
     timezone_cache: dict[str, ZoneInfo] = {}
 
@@ -969,11 +792,15 @@ def reconcile_attendance(
             )
             if centre is None:
                 continue
-            area_id = _target_area_id(
-                source_system,
-                effective_area_id,
-                event=event,
-                session=session,
+            area_id = (
+                None
+                if seva["assigned_team_id"] in register_area_ids
+                else _target_area_id(
+                    source_system,
+                    effective_area_id,
+                    event=event,
+                    session=session,
+                )
             )
             try:
                 timezone = _cached_source_timezone(
@@ -987,26 +814,10 @@ def reconcile_attendance(
                     centre,
                     area_id,
                     source_system,
-                    decisions,
                     timezone,
                 )
-                if projection["start_time"] is not None and projection["end_time"] is None:
-                    open_key = (projection["sevadar_id"], projection["business_day"])
-                    if open_key in seen_recon_open_sessions:
-                        projection["end_time"] = projection["start_time"]
-                        projection["event_end_time"] = projection["start_time"]
-                        projection["manual_reason"] = "duplicate open attendance session normalised"
-                    else:
-                        seen_recon_open_sessions.add(open_key)
                 yield values["id"], projection
-            except (
-                AttendanceMappingError,
-                AmbiguousWallTime,
-                NonexistentWallTime,
-                MappingError,
-                TypeError,
-                ValueError,
-            ):
+            except AttendanceMappingError, MappingError, TypeError, ValueError:
                 continue
 
     def sangat_source_rows() -> Iterator[tuple[Any, Mapping[str, Any]]]:
@@ -1075,27 +886,6 @@ def reconcile_attendance(
     }
 
 
-def _projection_timestamp(
-    decisions: tuple[Mapping[str, Any], ...],
-    source_ref: SourceRef,
-    field: str,
-    value: Any,
-    timezone: ZoneInfo,
-) -> datetime | None:
-    local = _parse_local(value)
-    if local is None or local.tzinfo is not None:
-        return local_timestamp_to_utc(local, timezone)
-    try:
-        return local_timestamp_to_utc(local, timezone)
-    except AmbiguousWallTime:
-        fold = _fold_from_decisions(decisions, source_ref, field, local, timezone)
-        if fold is None:
-            raise
-        return local_timestamp_to_utc(local, timezone, fold=fold)
-    except NonexistentWallTime:
-        return local_timestamp_to_utc(local + timedelta(hours=1), timezone)
-
-
 _ATTENDANCE_COLUMNS = (
     "id",
     "sevadar_id",
@@ -1150,20 +940,12 @@ def _attendance_projection(
     centre: Centre,
     area_id: str | None,
     source_system: str,
-    decisions: tuple[Mapping[str, Any], ...] = (),
     timezone: ZoneInfo | None = None,
 ) -> dict[str, Any]:
     timezone = timezone or ZoneInfo(centre.timezone)
-    ref = SourceRef.from_row(_ATTENDANCE_TABLE, values["id"], values)
-    start = _projection_timestamp(decisions, ref, "start_time", values.get("start_time"), timezone)
-    end = _projection_timestamp(decisions, ref, "end_time", values.get("end_time"), timezone)
-    scheduled = _projection_timestamp(
-        decisions, ref, "scheduled_time", values.get("scheduled_time"), timezone
-    )
-    manual_reason = None
-    if start is not None and end is not None and end < start:
-        end = start
-        manual_reason = "attendance end time normalised to start time"
+    start = _utc_timestamp(values.get("start_time"))
+    end = _utc_timestamp(values.get("end_time"))
+    scheduled = _utc_timestamp(values.get("scheduled_time"))
     return {
         "id": str(source_to_target_id(source_system, _ATTENDANCE_TABLE, values["id"])),
         "sevadar_id": str(
@@ -1187,7 +969,7 @@ def _attendance_projection(
         "import_batch_id": f"{source_system}:attendance",
         "source_issuer": source_system,
         "logical_event_key": f"{source_system}:{_SEVA_TABLE}:{seva['id']}",
-        "manual_reason": manual_reason,
+        "manual_reason": None,
         "void_reason": None,
         "superseded_by_id": None,
         "corrects_attendance_id": None,
@@ -1228,10 +1010,7 @@ def _sangat_projection(
 
 
 __all__ = [
-    "AmbiguousWallTime",
-    "NonexistentWallTime",
     "attendance_decision_issues",
-    "local_timestamp_to_utc",
     "migrate_attendance",
     "reconcile_attendance",
 ]

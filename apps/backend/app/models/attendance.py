@@ -4,8 +4,6 @@ Legacy attendance hung off a seva (``attandancemgmt_attendance.seva_id``). Here
 it is linked directly to the sevadar, so a person's attendance history is a
 first-class fact independent of any single seva. ``seva_area_id`` is retained
 only as optional context ("what they were doing"), never the primary link.
-
-Migrated from the legacy register by ``scripts/migrate_attendance.py``.
 """
 
 from datetime import date, datetime

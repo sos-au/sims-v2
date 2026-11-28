@@ -88,7 +88,7 @@ retention.
 
 Prerequisite: Decisions 010/011, spec 18, Plan 01 context. Allowed current paths:
 `apps/backend/app/models/file.py`, `app/services/files.py`, `app/api/routes/files.py`,
-`scripts/import_sevadar_photos.py`, `apps/frontend/src/app/(app)/sevadars/[sevadarId]/page.tsx`;
+`apps/frontend/src/app/(app)/sevadars/[sevadarId]/page.tsx`;
 new `app/models/media_asset.py`, `app/services/headshots.py`,
 `src/components/sevadars/headshot-editor.tsx` + matching tests/migration. No-touch:
 auth, identifier/QR, audit-writer code. First red:

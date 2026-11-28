@@ -42,7 +42,6 @@ RETIRED_TABLES = frozenset(
         "sevamgmt_skill",
         "sevamgmt_sevadar_skills",
         "configmgmt_dataimport",
-        "django_admin_log",
         "django_migrations",
     }
 )
@@ -55,7 +54,7 @@ GENERIC_RECORD_NAMES = {
         "sevamgmt_sevadar_skills",
     ),
     "retired_imports.jsonl": ("configmgmt_dataimport",),
-    "retired_history.jsonl": ("django_admin_log", "django_migrations"),
+    "retired_history.jsonl": ("django_migrations",),
     "retired_fields.jsonl": (),
     "session_digests.jsonl": (SESSION_TABLE,),
 }
@@ -485,7 +484,6 @@ def collect_retired_data(
         ("sevamgmt_skill", "retired_catalogue.jsonl"),
         ("sevamgmt_sevadar_skills", "retired_catalogue.jsonl"),
         ("configmgmt_dataimport", "retired_imports.jsonl"),
-        ("django_admin_log", "retired_history.jsonl"),
         ("django_migrations", "retired_history.jsonl"),
     )
     total_record_bytes = 0

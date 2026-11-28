@@ -62,7 +62,7 @@ without losing migration evidence or changing unrelated profile data.
 - 2026-08-04 Package 2 runtime guard deployed (merged PR #71): removed
   `availability` from sevadar API schemas/detail/register/update (stale field →
   422), stopped fixture seed + payload validation deny, converted
-  `migrate_availability.py` to import-deny, removed frontend create/edit chips and
+  the v1 availability script (since deleted) to import-deny, removed frontend create/edit chips and
   profile Availability tab. Table/model retained until forward cleanup after
   `RETIREMENT_ACTIVE`. Waitlist `is_available` / `wednesday_available` unchanged.
 - 2026-08-04 Package 3 merged (PR #72): downstream sweep with zero
@@ -218,9 +218,8 @@ gates; consumer plans remove paths only then, followed by independent QA final s
   availability tab/section/input.
 - Reference sweep: no operational availability symbols in app routes, schemas,
   services, fixtures, CLI/scripts or migration revisions except retirement evidence.
-  Explicitly fail closed for `apps/backend/scripts/migrate_availability.py`,
-  `apps/backend/app/fixtures.py`, `apps/backend/fixtures/demo/operational.json`,
-  `apps/backend/app/tests/test_fixtures.py`, `apps/backend/scripts/migrate_legacy.py`
+  Explicitly fail closed for `apps/backend/app/fixtures.py`, `apps/backend/fixtures/demo/operational.json`,
+  `apps/backend/app/tests/test_fixtures.py`
   and all frontend profile import/write paths; import-deny tests must prove no row
   recreation. Immutable pre-retirement revision
   `apps/backend/app/alembic/versions/0002_sevadar_availability.py` remains labelled

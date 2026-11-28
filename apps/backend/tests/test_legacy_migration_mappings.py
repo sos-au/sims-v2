@@ -344,25 +344,25 @@ def test_dependent_exception_must_match_issue_evidence() -> None:
         validate_decisions([decision], identity, [issue])
 
 
-def test_ambiguity_decision_timestamp_field_matches_issue_kind() -> None:
+def test_attendance_fold_decision_without_issue_is_ignored() -> None:
     identity = SourceIdentity("schema", "media", ("a" * 64,))
-    issue = MigrationIssue(
-        "ATTENDANCE_AMBIGUOUS_START_TIME",
-        SourceRef("attandancemgmt_attendance:1:start_time", "x", "b" * 64),
-    )
-    decision = {
-        "issue_id": issue.issue_id,
+    fold_decision = {
+        "issue_id": "issue_" + "c" * 64,
         "resolution": "MIGRATE",
         "source_identity_digest": identity.digest,
         "fold": 0,
-        "timestamp_field": "end_time",
+        "timestamp_field": "start_time",
     }
-    with pytest.raises(MappingError, match="timestamp field"):
-        validate_decisions([decision], identity, [issue])
-    missing_fold = dict(decision, fold=None)
-    missing_fold.pop("fold")
-    with pytest.raises(MappingError, match="fold"):
-        validate_decisions([missing_fold], identity, [issue])
+    assert validate_decisions([fold_decision], identity, []) == ()
+    with pytest.raises(MappingError, match="unknown issue ID"):
+        validate_decisions([dict(fold_decision, resolution="ARCHIVE")], identity, [])
+    without_fold = {
+        key: value for key, value in fold_decision.items() if key not in {"fold", "timestamp_field"}
+    }
+    with pytest.raises(MappingError, match="unknown issue ID"):
+        validate_decisions([without_fold], identity, [])
+    with pytest.raises(MappingError, match="canonical source identity"):
+        validate_decisions([dict(fold_decision, source_identity_digest="d" * 64)], identity, [])
 
 
 def test_fixture_column_addition_blocks_field_inspection(tmp_path: Path) -> None:
@@ -425,3 +425,58 @@ def test_canonical_topology_skips_absent_satellites_and_rejects_orphans() -> Non
         ],
     )
     assert [(s["id"], p["id"]) for s, p in pairs] == [("lst", "mel"), ("hba", "mel")]
+
+
+def test_language_map_covers_reviewed_spellings() -> None:
+    bundle = load_mapping_bundle(ROOT)
+    mappings = {
+        "LITTLE ENGLISH": "english",
+        "BASIC SPANISH": "spanish",
+        "FRENCH": "french",
+        "GUJURATI": "gujarati",
+        "HARYANWI": "haryanvi",
+        "HARIYANVI": "haryanvi",
+        "JAPANEESE": "japanese",
+        "KISWAHILI": "swahili",
+        "PAHADI": "pahari",
+        "KANGRI (HIMACHALI)": "pahari",
+        "TAGLO": "tagalog",
+        "KANNADA": "kannada",
+        "RUSSIAN": "russian",
+        "RUSSIAN (BEGINNER)": "russian",
+        "CZECH": "czech",
+        "SLOVAK": "slovak",
+        "DUTCH": "dutch",
+        "FINNISH": "finnish",
+        "TURKISH": "turkish",
+        "MALYALAM": "malayalam",
+    }
+    for source, target in mappings.items():
+        assert bundle.code("Language", source, "language", "code") == target
+
+
+def test_language_targets_exist_in_reference_list() -> None:
+    bundle = load_mapping_bundle(ROOT)
+    reference = json.loads(
+        (Path(__file__).parents[1] / "fixtures" / "reference" / "languages.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    codes = {row["code"] for row in reference["languages"]}
+    targets = {
+        target
+        for (field, _), row in bundle.codes.items()
+        if field == "Language"
+        for target in [bundle.code(field, _, "language", "code")]
+    }
+    assert targets <= codes
+    assert {
+        "kannada",
+        "russian",
+        "czech",
+        "slovak",
+        "dutch",
+        "finnish",
+        "turkish",
+        "malayalam",
+    } <= codes

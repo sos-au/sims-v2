@@ -213,5 +213,4 @@ npm audit, push and pull request) is still open.
   - Capitalise names on entry forms.
   - Check the 13 px typography floor across the app. The waitlist caller line is 11 px.
   - The app-wide messages PR (shared "Requires permission" text).
-  - Remove `migrate_legacy.py` and `migrate_attendance.py`.
   - Hosted guests.

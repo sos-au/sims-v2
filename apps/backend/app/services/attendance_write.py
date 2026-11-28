@@ -74,14 +74,21 @@ def lock_active_sevadar(db: Session, sevadar_id: str) -> None:
 
 
 def open_session(db: Session, *, sevadar_id: str, business_day: date) -> Any:
-    """The sevadar's open session on ``business_day``, if one exists."""
+    """The sevadar's open live session on ``business_day``, if one exists.
+
+    Imported v1 rows are history and never count as an open check-in.
+    """
     return db.execute(
         text(
             "SELECT id, card_reference FROM sevadar_attendance WHERE sevadar_id = :sid "
-            "AND deleted_at IS NULL AND end_time IS NULL "
+            "AND deleted_at IS NULL AND end_time IS NULL AND source <> :legacy "
             "AND business_day = :business_day LIMIT 1"
         ),
-        {"sid": sevadar_id, "business_day": business_day},
+        {
+            "sid": sevadar_id,
+            "business_day": business_day,
+            "legacy": AttendanceSource.LEGACY.value,
+        },
     ).first()
 
 

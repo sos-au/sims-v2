@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime, timedelta
+
 import pytest
 from fastapi import HTTPException
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
 import app.api.routes.qr_credentials as qr_routes
-from app.models.attendance import SevadarAttendance
+from app.core.time import centre_today, utc_now
+from app.models.attendance import AttendanceCaptureMethod, AttendanceSource, SevadarAttendance
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.operational_placement import PlacementCreate
@@ -504,3 +507,94 @@ def test_qr_check_in_response_hides_details_from_qr_only_user(authz_client, sess
     assert response.status_code == 201, response.text
     assert response.json()["seva_area"] is None
     assert response.json()["manual_reason"] is None
+
+
+def _open_v1_row(
+    session: Session, sevadar: Sevadar, centre_id: str, at: datetime, day: date
+) -> str:
+    row = SevadarAttendance(
+        sevadar_id=sevadar.id,
+        centre_id=centre_id,
+        start_time=at,
+        event_time=at,
+        business_day=day,
+        source=AttendanceSource.LEGACY,
+        capture_method=AttendanceCaptureMethod.IMPORT,
+    )
+    session.add(row)
+    session.commit()
+    return row.id
+
+
+def _still_open(session: Session, attendance_id: str) -> bool:
+    session.expire_all()
+    row = session.get(SevadarAttendance, attendance_id)
+    return row is not None and row.end_time is None
+
+
+def test_qr_check_in_ignores_open_v1_row_from_earlier_today(authz_client, session: Session):
+    centre = _make_centre(session, "QR-V1-IN")
+    sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-v1-check-in", centre.id)
+    authz_client.set_user(user)
+    today = centre_today(session, centre.id)
+    v1_id = _open_v1_row(session, sevadar, centre.id, utc_now() - timedelta(hours=2), today)
+
+    checked_in = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert checked_in.status_code == 201, checked_in.text
+    assert checked_in.json()["id"] != v1_id
+    assert checked_in.json()["source"] == "QR"
+    assert checked_in.json()["business_day"] == today.isoformat()
+    assert _still_open(session, v1_id)
+
+
+def test_qr_check_out_closes_live_session_not_later_open_v1_row(authz_client, session: Session):
+    centre = _make_centre(session, "QR-V1-OUT")
+    sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-v1-check-out", centre.id)
+    authz_client.set_user(user)
+    checked_in = authz_client.post(
+        f"{API}/qr-credentials/check-in",
+        json={"token": token, "centre_id": centre.id},
+    )
+    assert checked_in.status_code == 201, checked_in.text
+    live = session.get(SevadarAttendance, checked_in.json()["id"])
+    assert live is not None and live.event_time is not None and live.business_day is not None
+    # Later than the live session, so a reader that ignores the source would pick it.
+    v1_at = live.event_time + timedelta(minutes=1)
+    v1_id = _open_v1_row(session, sevadar, centre.id, v1_at, live.business_day)
+
+    checked_out = authz_client.post(
+        f"{API}/qr-credentials/check-out",
+        json={"token": token, "centre_id": centre.id},
+    )
+
+    assert checked_out.status_code == 200, checked_out.text
+    assert checked_out.json()["id"] == live.id
+    assert checked_out.json()["end_time"] is not None
+    assert _still_open(session, v1_id)
+
+
+def test_open_v1_row_today_is_not_a_live_check_in(authz_client, session: Session):
+    centre = _make_centre(session, "QR-V1-STATUS")
+    sevadar, token = _issue(session, centre.id)
+    user = _make_user(session, "qr-v1-status", centre.id)
+    authz_client.set_user(user)
+    v1_id = _open_v1_row(session, sevadar, centre.id, utc_now(), centre_today(session, centre.id))
+
+    preview = authz_client.post(f"{API}/qr-credentials/preview", json={"token": token})
+    today = authz_client.get(f"{API}/sevadars/{sevadar.id}/attendance/today")
+    checkout = authz_client.post(f"{API}/sevadars/{sevadar.id}/attendance/checkout")
+
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["attendance_status"] == "NONE"
+    assert preview.json()["attendance_started_at"] is None
+    assert today.status_code == 200, today.text
+    assert today.json()["status"] == "NONE"
+    assert checkout.status_code == 409
+    assert checkout.json() == {"detail": "No open check-in for today"}
+    assert _still_open(session, v1_id)

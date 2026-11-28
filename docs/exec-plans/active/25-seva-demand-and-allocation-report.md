@@ -47,7 +47,7 @@ Update each checkpoint. Unchecked till evidence exist.
 - Plan 13 owns Tour EOI/capacity allocation (Decision 024). Plan 08 owns generic
   report provenance/export pipeline. This plan owns demand schema and the
   allocation-gap report only.
-- Legacy `scripts/migrate_legacy.py` explicitly defers demand/allocation.
+- The v1 migration tool (`app/legacy_migration`) does not import demand/allocation.
 - 2026-08-03: User confirmed Package 1 handoffs OK (Plans 01 + 12 Package 1;
   Plan 10 writer or interim `record_audit` fail-closed). Plan 08 Package 3
   provenance deferred until Package 3.
@@ -79,8 +79,8 @@ Update each checkpoint. Unchecked till evidence exist.
   audited with no artefact); formula-neutralised CSV; SHA-256 over streamed
   bytes; frozen filter scope; TRANSIENT stream TTL headers. Frontend
   `/reports/allocation` for the allocation report; `/reports` hub lists
-  **Allocation report**. Export hidden without export perm. Legacy
-  `migrate_legacy.py` maps SevaDemand → `seva_demand` via event/leaf aliases
+  **Allocation report**. Export hidden without export perm. The
+  earlier v1 import script (since deleted) mapped SevaDemand → `seva_demand` via event/leaf aliases
   (counts/collisions/skips; never invents allocated). Green:
   `uv run --env-file .env.test pytest app/tests/test_allocation_report_export.py -q`
   → 6 passed. OpenAPI contracts regenerated.
@@ -194,8 +194,7 @@ export route under reports, frontend
 `apps/frontend/src/app/(app)/reports/allocation/` report surface and
 `apps/frontend/src/app/(app)/allocation/` demand surface, hub link from
 `apps/frontend/src/app/(app)/reports/`,
-`scripts/migrate_legacy.py` demand mapping slice (or dedicated importer owned
-here), fixtures, browser evidence,
+fixtures, browser evidence,
 `app/tests/test_allocation_report_export.py`. No-touch: Plan 13 Tour workbook,
 rotation final sheet. First red:
 `uv run --env-file .env.test pytest app/tests/test_allocation_report_export.py -q`

@@ -317,20 +317,6 @@ def _record_backfill_audit(db: Session, record, centre_id: str) -> None:
     )
 
 
-def _seed_sevadar_sequence(db: Session) -> None:
-    maximum = db.execute(text("SELECT MAX(simsv1_sevadar_id) FROM sevadar")).scalar_one()
-    if maximum is None:
-        return
-    namespace = db.exec(
-        select(IdentifierNamespace).where(IdentifierNamespace.entity_type == "sevadar")
-    ).one()
-    expected = int(maximum) + 1
-    if namespace.next_sequence < expected:
-        namespace.next_sequence = expected
-        db.add(namespace)
-        db.flush()
-
-
 def _backfill_report(db: Session, records, *, mode: str, centre: Centre) -> dict[str, Any]:
     sevadar_ids = {
         str(row[0]): row[1]
@@ -353,10 +339,10 @@ def _backfill_report(db: Session, records, *, mode: str, centre: Centre) -> dict
         counts = totals.setdefault(record.entity_type, {"total": 0, "created": 0, "existing": 0})
         counts["total"] += 1
         counts["created" if record.created else "existing"] += 1
-    namespaces = {
-        namespace.entity_type: namespace.next_sequence
-        for namespace in db.exec(select(IdentifierNamespace)).all()
-    }
+    # A column select, because the allocator's raw UPDATEs leave loaded namespace rows stale.
+    namespaces = dict(
+        db.exec(select(IdentifierNamespace.entity_type, IdentifierNamespace.next_sequence)).all()
+    )
     return {
         "mode": mode,
         "database_centre": {
@@ -385,7 +371,6 @@ def _run_identifier_backfill(db: Session, *, requested_code: str, apply: bool) -
         for record in records:
             if record.created:
                 _record_backfill_audit(db, record, centre.id)
-        _seed_sevadar_sequence(db)
         report = _backfill_report(db, records, mode="apply" if apply else "preview", centre=centre)
         if apply:
             db.commit()

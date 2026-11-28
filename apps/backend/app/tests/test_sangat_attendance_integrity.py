@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import importlib
 import os
 import uuid
 from datetime import date, datetime
@@ -35,8 +34,6 @@ from app.models.seva_area import Event, EventType
 from app.models.user import Role, User, UserCentreRole
 from app.services.auth import EffectiveAccess
 from app.tests.conftest import _run_migrations, insert_historical_centre
-
-migrate_sangat_attendance = importlib.import_module("scripts.migrate_sangat_attendance")
 
 pytestmark = [pytest.mark.integration, pytest.mark.regression]
 COUNT_FIELDS = (
@@ -106,83 +103,6 @@ def test_headcount_requests_reject_overlong_comments() -> None:
         )
     with pytest.raises(ValidationError):
         SangatAttendanceUpdate(comments=comments)
-
-
-def _legacy_row(event_id: str, *, event_date: date = date(2026, 8, 2), cars: int = 1) -> dict:
-    return {
-        "event_id": event_id,
-        "event_date": event_date,
-        "cars": cars,
-        "adults_main_hall": 2,
-        "adults_family_area": 3,
-        "children_family_area": 4,
-        "children_lwr_story_time": 5,
-        "children_life_talk": 6,
-        "sangat_in_buses": 7,
-        "comments": "legacy",
-    }
-
-
-def test_legacy_import_rejects_unresolved_event_id() -> None:
-    with pytest.raises(SystemExit, match="Unresolved legacy event IDs"):
-        migrate_sangat_attendance._build_rows([_legacy_row("missing")], {})
-
-
-def test_legacy_import_accepts_later_migration_revision() -> None:
-    scripts = migrate_sangat_attendance.ScriptDirectory.from_config(
-        migrate_sangat_attendance.Config("alembic.ini")
-    )
-
-    assert migrate_sangat_attendance._is_at_or_after(
-        scripts, "0095_coordinator_event_read", "0094_sangat_attendance_drop_event"
-    )
-    assert migrate_sangat_attendance._is_at_or_after(
-        scripts, "0120_sevadar_attendance_corrections", "0094_sangat_attendance_drop_event"
-    )
-
-
-def test_legacy_import_skips_empty_insert(migrated_session: Session) -> None:
-    migrate_sangat_attendance._insert_rows(migrated_session, [])
-    assert (
-        migrated_session.execute(text("SELECT COUNT(*) FROM sangat_attendance")).scalar_one() == 0
-    )
-
-
-def test_legacy_import_rejects_duplicate_centre_days() -> None:
-    rows = [_legacy_row("event-a"), _legacy_row("event-b")]
-    with pytest.raises(SystemExit, match="Duplicate legacy centre/date rows"):
-        migrate_sangat_attendance._build_rows(rows, {"event-a": "centre", "event-b": "centre"})
-
-
-def test_legacy_import_rejects_conflicting_existing_row(migrated_session: Session) -> None:
-    centre = _centre(migrated_session)
-    migrated_session.add(
-        SangatAttendance(centre_id=centre.id, attendance_date=date(2026, 8, 2), cars=99)
-    )
-    migrated_session.commit()
-    rows = migrate_sangat_attendance._build_rows(
-        [_legacy_row("event-a", cars=1)], {"event-a": centre.id}
-    )
-
-    with pytest.raises(SystemExit, match="differs from legacy row"):
-        migrate_sangat_attendance._rows_to_insert(migrated_session, rows)
-
-
-def test_legacy_import_uses_utc_timestamps(migrated_session: Session, monkeypatch) -> None:
-    centre = _centre(migrated_session)
-    expected = datetime(2026, 8, 2, 3, 4, 5)
-    monkeypatch.setattr(migrate_sangat_attendance, "utc_now_naive", lambda: expected)
-    rows = migrate_sangat_attendance._build_rows([_legacy_row("event-a")], {"event-a": centre.id})
-
-    migrate_sangat_attendance._insert_rows(migrated_session, rows)
-    migrated_session.commit()
-    timestamps = migrated_session.execute(
-        text("SELECT created_at, updated_at FROM sangat_attendance WHERE centre_id = :centre_id"),
-        {"centre_id": centre.id},
-    ).one()
-
-    assert datetime.fromisoformat(str(timestamps[0])) == expected
-    assert datetime.fromisoformat(str(timestamps[1])) == expected
 
 
 @pytest.mark.parametrize("field", COUNT_FIELDS)

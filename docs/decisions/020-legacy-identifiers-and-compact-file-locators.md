@@ -29,6 +29,11 @@ Keep SIMS v1 user-facing IDs. Kill manual file naming + orphan problems. No over
 - Human refs like `SGT-MEL-012345`, `SVD-MEL-0123` = separate aliases only. They
   never overwrite legacy integer/card values. Neither new nor legacy aliases
   authenticate or authorise requests.
+- v1 sevadar `SVD` sequence = v1 sevadar number, padded to six digits: v1 `1020` →
+  `SVD-<CODE>-001020`. Sevadar counter set first to at least highest v1 number, so
+  refs made in v2 come after it. Existing refs never change. v1 number not a whole
+  number 1–999999, or ref already held by another record → run stops, error names
+  the v1 number. See Decision 040 ruling 6.
 - Keep source system, entity type, source row, namespace, migration run, confidence for every imported alias.
 - ID-card records link preserved card code, current profile, template, QR token history.
 
