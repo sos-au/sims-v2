@@ -15,9 +15,10 @@ from PIL import Image
 
 from app.legacy_migration.context import source_to_target_id
 from app.legacy_migration.manifest import build_media_manifest, media_manifest_digest
-from app.legacy_migration.mappings import MappingBundle, source_identity_for
+from app.legacy_migration.mappings import MappingBundle, MappingError, source_identity_for
 from app.legacy_migration.runner import run_migration
 from app.legacy_migration.source import SourceConfig, build_source_manifest
+from app.legacy_migration.stages import sevadars as sevadars_stage
 from app.legacy_migration.stages.sevadars import (
     _incomplete_contact_note,
     _language_values,
@@ -27,6 +28,14 @@ from app.legacy_migration.types import RunStatus
 from tests.helpers.legacy_database import build_legacy_database
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
+
+_LANGUAGE_LIST = Path(__file__).parents[1] / "fixtures" / "reference" / "languages.json"
+_LINKED_LANGUAGES = (
+    "SELECT language.code, language.name FROM sevadar_language "
+    "JOIN sevadar ON sevadar.id = sevadar_language.sevadar_id "
+    "JOIN language ON language.id = sevadar_language.language_id "
+    "WHERE sevadar.simsv1_sevadar_id = ? ORDER BY language.code"
+)
 
 
 def test_profile_photo_derivatives_are_migrated_from_normalised_master(
@@ -364,3 +373,182 @@ def test_approved_profile_photo_omission_retains_sevadar(tmp_path: Path) -> None
         item for item in media_records if item["source_reference"] == "sevamgmt_sevadar:601:image"
     )
     assert photo["disposition"] == "MISSING_APPROVED"
+
+
+def _listed_languages() -> list[tuple[str, str]]:
+    rows = json.loads(_LANGUAGE_LIST.read_text(encoding="utf-8"))["languages"]
+    return sorted((row["code"], row["name"]) for row in rows)
+
+
+def _target_languages(target_db: Path) -> list[tuple[str, str]]:
+    with _connection(target_db) as connection:
+        rows = connection.execute("SELECT code, name FROM language ORDER BY code").fetchall()
+    return [(row["code"], row["name"]) for row in rows]
+
+
+def test_every_listed_language_is_loaded_and_links_use_list_names(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    with _connection(fixture.database_path) as connection:
+        connection.execute(
+            "INSERT INTO configmgmt_codes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "system",
+                "2024-01-01T00:00:00",
+                "system",
+                "2024-01-01T00:00:00",
+                "Language",
+                "ENG",
+                90,
+                "2024-01-01",
+                "A",
+                "english",
+                "english",
+            ),
+        )
+        connection.execute("DELETE FROM sevamgmt_sevadar_languages")
+        connection.execute(
+            "INSERT INTO sevamgmt_sevadar_languages(id, sevadar_id, codes_id) VALUES (?, ?, ?)",
+            (1102, 600, "ENG"),
+        )
+        connection.execute(
+            "UPDATE sevamgmt_sevadar SET other_languages = ? WHERE id = ?",
+            ("RUSSIAN (BEGINNER)", 600),
+        )
+        connection.commit()
+
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
+
+    listed = _listed_languages()
+    assert len(listed) == 43
+    assert _target_languages(result.target_db) == listed
+    with _connection(result.target_db) as connection:
+        linked = connection.execute(_LINKED_LANGUAGES, (600,)).fetchall()
+        rows = connection.execute("SELECT id, code, is_active FROM language").fetchall()
+    assert [tuple(row) for row in linked] == [("english", "English"), ("russian", "Russian")]
+    assert all(row["is_active"] == 1 for row in rows)
+    assert all(
+        row["id"] == str(source_to_target_id("legacy-django", "language", row["code"]))
+        for row in rows
+    )
+
+
+def test_target_without_v1_languages_still_has_every_listed_language(tmp_path: Path) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    with _connection(fixture.database_path) as connection:
+        connection.execute("DELETE FROM sevamgmt_sevadar_languages")
+        connection.execute("UPDATE sevamgmt_sevadar SET other_languages = NULL")
+        connection.commit()
+
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
+
+    sevadar_stage = next(stage for stage in result.stages if stage.stage == "sevadars")
+    assert sevadar_stage.status is not RunStatus.FAILED
+    assert _target_languages(result.target_db) == _listed_languages()
+    with _connection(result.target_db) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM sevadar_language").fetchone()[0] == 0
+
+
+def test_language_link_outside_the_list_is_refused_as_an_issue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shipped_code = MappingBundle.code
+
+    def code_outside_list(
+        bundle: MappingBundle,
+        source_field: str,
+        source_value: str,
+        target_table: str | None = None,
+        target_column: str | None = None,
+    ) -> str:
+        if (source_field, source_value) == ("Language", "HIN"):
+            return "elvish"
+        return shipped_code(bundle, source_field, source_value, target_table, target_column)
+
+    monkeypatch.setattr(MappingBundle, "code", code_outside_list)
+    fixture = build_legacy_database(tmp_path / "source")
+    with _connection(fixture.database_path) as connection:
+        connection.execute("UPDATE sevamgmt_sevadar SET other_languages = NULL")
+        connection.commit()
+
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
+
+    assert result.status is RunStatus.BLOCKED
+    assert _target_languages(result.target_db) == _listed_languages()
+    with _connection(result.target_db) as connection:
+        assert connection.execute(_LINKED_LANGUAGES, (600,)).fetchall() == []
+    details = [
+        json.loads(line)
+        for line in (result.target_db.parent.parent / "issue-details.jsonl")
+        .read_text()
+        .splitlines()
+    ]
+    issue = next(
+        item
+        for item in details
+        if item["source_table"] == "sevamgmt_sevadar_languages"
+        and item["source_primary_key"] == 1100
+    )
+    assert issue["kind"] == "LANGUAGE_MAPPING_INVALID"
+    assert "elvish" in issue["summary"]
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (None, "language reference list is missing"),
+        (
+            '{"languages": [{"code": "elvish", "name": "Elvish"},'
+            ' {"code": "elvish", "name": "Elvish"}]}',
+            "language reference list repeats code 'elvish'",
+        ),
+        (
+            '{"languages": [{"code": "elvish", "name": " "}]}',
+            "language reference list has no name for code 'elvish'",
+        ),
+    ],
+)
+def test_language_list_is_validated_before_use(
+    tmp_path: Path, content: str | None, message: str
+) -> None:
+    path = tmp_path / "languages.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+
+    with pytest.raises(MappingError, match=message):
+        sevadars_stage._reference_languages(path)
+
+
+def test_broken_language_list_stops_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sevadars_stage, "_LANGUAGE_LIST", tmp_path / "missing.json")
+    fixture = build_legacy_database(tmp_path / "source")
+
+    result = run_migration(
+        fixture.database_path,
+        fixture.media_root,
+        tmp_path / "target.sqlite",
+        database_centre_code="EC",
+    )
+
+    assert result.status is RunStatus.FAILED
+    sevadar_stage = next(stage for stage in result.stages if stage.stage == "sevadars")
+    assert sevadar_stage.status is RunStatus.FAILED
+    assert "language reference list is missing" in (sevadar_stage.error or "")
+    later_stages = {"cards", "evidence", "operations", "attendance", "admin_log"}
+    assert later_stages.isdisjoint(stage.stage for stage in result.stages)

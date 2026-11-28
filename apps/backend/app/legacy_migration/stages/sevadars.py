@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlmodel import Session, select
 
+from app.fixtures import FIXTURE_ROOT, _read_fixture
 from app.legacy_migration.context import MigrationContext
 from app.legacy_migration.ledger import LedgerEntry, MediaLedgerEntry
 from app.legacy_migration.manifest import hash_media_file
@@ -49,6 +50,7 @@ from app.services.identifiers import format_simsv1_card_id
 
 _SEVADAR_TABLE = "sevamgmt_sevadar"
 _LANGUAGE_TABLE = "sevamgmt_sevadar_languages"
+_LANGUAGE_LIST = FIXTURE_ROOT / "reference" / "languages.json"
 _PROFILE_PHOTO_ARCHIVE_RATIONALE = (
     "approved omission of unavailable or content-mismatched legacy sevadar "
     "profile photo; sevadar metadata retained without a file reference"
@@ -765,35 +767,63 @@ def _profile_photo_issue(
     return None
 
 
-def _language_name(source: sqlite3.Connection, source_value: str, language_code: str) -> str:
-    row = source.execute(
-        'SELECT "short_description", "long_description" '
-        'FROM "configmgmt_codes" WHERE "field_value" = ?',
-        (source_value,),
-    ).fetchone()
-    return str((row[1] or row[0]) if row else language_code).strip()
+def _reference_languages(path: Path) -> tuple[tuple[str, str], ...]:
+    """Return the validated (code, name) pairs of the shared language list."""
+    try:
+        payload = _read_fixture(path)
+    except FileNotFoundError as error:
+        raise MappingError(f"language reference list is missing: {path}") from error
+    except (OSError, ValueError) as error:
+        raise MappingError(f"language reference list cannot be read: {path}") from error
+    rows = payload.get("languages") if isinstance(payload, dict) else None
+    if not isinstance(rows, list) or not rows:
+        raise MappingError(f"language reference list has no languages: {path}")
+    languages: dict[str, str] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise MappingError("language reference list has a row that is not an object")
+        # Same clean-up as the app seed, so both write the same row for one list entry.
+        code = str(row.get("code") or "").strip().lower()
+        name = str(row.get("name") or "").strip()
+        if not code:
+            raise MappingError("language reference list has a row with no code")
+        if not name:
+            raise MappingError(f"language reference list has no name for code {code!r}")
+        if code in languages:
+            raise MappingError(f"language reference list repeats code {code!r}")
+        languages[code] = name
+    return tuple(languages.items())
+
+
+def _load_reference_languages(
+    context: MigrationContext,
+    session: Session,
+    languages: tuple[tuple[str, str], ...],
+) -> None:
+    for code, name in languages:
+        session.add(
+            Language(
+                id=str(context.target_id("language", code)),
+                code=code,
+                name=name,
+                is_active=True,
+            )
+        )
+    session.flush()
 
 
 def _add_language_link(
     context: MigrationContext,
-    source: sqlite3.Connection,
     session: Session,
     sevadar_id: str,
     source_id: Any,
-    source_value: str,
     language_code: str,
     *,
     source_ref: SourceRef | None = None,
 ) -> None:
     language_id = str(context.target_id("language", language_code))
     if session.get(Language, language_id) is None:
-        session.add(
-            Language(
-                id=language_id,
-                code=language_code,
-                name=_language_name(source, source_value, language_code),
-            )
-        )
+        raise MappingError(f"language code {language_code!r} is not in the language reference list")
     existing = session.exec(
         select(SevadarLanguage).where(
             SevadarLanguage.sevadar_id == sevadar_id,
@@ -899,6 +929,7 @@ def migrate_sevadars(
     imported: set[Any] = set()
     try:
         bundle = context.mapping_bundle or MappingBundle.load(source_connection=source)
+        languages = _reference_languages(_LANGUAGE_LIST)
         preflight, refs = _preflight(context, source, session, database_centre_state)
         session.rollback()
         if preflight:
@@ -932,6 +963,7 @@ def migrate_sevadars(
                     )
 
         with session.begin():
+            _load_reference_languages(context, session, languages)
             for row in _rows(source, _SEVADAR_TABLE, '"id"'):
                 values = dict(row)
                 source_id = values["id"]
@@ -1056,11 +1088,9 @@ def migrate_sevadars(
                             continue
                         _add_language_link(
                             context,
-                            source,
                             session,
                             target_id,
                             f"{source_id}:other_language:{language_code}",
-                            language.upper(),
                             language_code,
                         )
                         mapped_languages.add(language_code)
@@ -1123,11 +1153,9 @@ def migrate_sevadars(
                     language_code = bundle.code("Language", code, "language", "code")
                     _add_language_link(
                         context,
-                        source,
                         session,
                         target_sevadar_id,
                         values["id"],
-                        code,
                         language_code,
                         source_ref=source_ref,
                     )
