@@ -9,8 +9,15 @@
   border-block-end: 1px solid var(--field-rule);
   border-inline-start: 3px solid var(--field-teal);
 }
-.heading {
+.title {
   grid-area: heading;
+}
+.scope {
+  margin: 0.2rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+}
+.heading {
   color: var(--field-ink);
   font-size: 0.93rem;
   font-weight: 700;

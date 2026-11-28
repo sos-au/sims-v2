@@ -29,7 +29,9 @@ const sample = {
   attendance_12m: 8,
   existing_seva: [{ category: "Satsang", area: "Kitchen", role: "SEVADAR" }],
   last_tour_seva: {
+    category: "Master Tour",
     area: "Hall",
+    sub_area: "Portables",
     event: "Winter Tour",
     year: 2024,
     role: "SEVADAR",
@@ -43,6 +45,7 @@ function setup(
   const data: TourAllocationWorkspace = {
     can_publish_event_seva: false,
     event_id: "event",
+    can_review_availability: true,
     events: [{ id: "event", name: "Master Tour", archived: false }],
     configured_sources: ["melbourne", "adelaide"],
     guest_feed_enabled: true,
@@ -99,8 +102,45 @@ function setup(
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
 const attendanceLabel = "Attendance (last 12 months)";
-const changeFilter = (label: string, value: string) =>
+function openMoreFilters() {
+  const more = screen.queryByRole("button", { name: /^More filters/ });
+  if (more) fireEvent.click(more);
+}
+const changeFilter = (label: string, value: string) => {
+  if (
+    [
+      attendanceLabel,
+      "Age (approx.)",
+      "Current seva",
+      "Last Master Tour seva",
+    ].includes(label)
+  )
+    openMoreFilters();
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
+};
+it("keeps frequent filters visible and identifies hidden criteria without clearing them", () => {
+  setup();
+  expect(
+    screen.getByRole("combobox", { name: "Allocation status" }),
+  ).toBeVisible();
+  expect(screen.queryByRole("combobox", { name: attendanceLabel })).toBeNull();
+  changeFilter(attendanceLabel, "eq");
+  changeFilter("Attendance count", "8");
+  expect(shownApplicants()).toEqual(["Volunteer"]);
+  fireEvent.click(screen.getByRole("button", { name: "Fewer filters (1)" }));
+  const remove = screen.getByRole("button", {
+    name: "Remove filter: Attendance: Exactly 8 days",
+  });
+  expect(remove).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "More filters (1)" }),
+  ).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(remove);
+  expect(shownApplicants()).toEqual(["Guest", "Volunteer"]);
+  expect(
+    screen.queryByRole("group", { name: "Additional filters" }),
+  ).toBeNull();
+});
 it.each([
   [
     "melbourne",
@@ -137,7 +177,9 @@ it.each([
       screen.getByText(/No eligible EOIs from .* are in the synced roster/),
     ).toBeVisible();
     expect(screen.queryByText(/EOI feed details/i)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Select all matching EOIs")).toBeNull();
+    expect(
+      screen.queryByRole("checkbox", { name: "Select this page" }),
+    ).toBeNull();
     expect(mutate).not.toHaveBeenCalled();
   },
 );
@@ -237,6 +279,9 @@ it("shows saved placement counts instead of unknown eligibility for archived eve
   ).toBeNull();
   expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+  expect(
+    screen.queryByRole("region", { name: "Availability workbooks" }),
+  ).toBeNull();
 });
 function attendanceRoster() {
   setup((data) => {
@@ -269,12 +314,18 @@ const ageLabel = "Age (approx.)";
 it("switches to saved allocations, keeps roster-only filters out of this view, and restores the roster age filter", () => {
   setup((data) => {
     data.candidates[0] = { ...data.candidates[0], age: 35 };
+    data.assignments[0].reviewed_tour_available = false;
+    data.assignments[0].reviewed_comment = "Area lead confirmed";
+    data.assignments[0].notes = "Planner note only";
   });
   const roster = screen.getByRole("tab", { name: /^Roster\b/ });
   const allocations = screen.getByRole("tab", {
     name: /^Allocations\s*\(1\)$/,
   });
   expect(roster).toHaveAttribute("aria-selected", "true");
+  expect(
+    screen.queryByRole("button", { name: "Download workbooks (.zip)" }),
+  ).toBeNull();
   expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   changeFilter(ageLabel, "unknown");
   expect(shownApplicants()).toEqual(["Guest"]);
@@ -285,6 +336,15 @@ it("switches to saved allocations, keeps roster-only filters out of this view, a
     screen.queryByRole("table", { name: "Eligible EOI roster" }),
   ).toBeNull();
   const saved = within(screen.getByRole("row", { name: /Test Volunteer/ }));
+  fireEvent.click(saved.getByText("Reviewed · Tour: No · Comment"));
+  expect(saved.getByText("Area lead confirmed")).toBeVisible();
+  expect(saved.getByRole("cell", { name: "Planner note only" })).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Download workbooks (.zip)" }),
+  ).toBeEnabled();
+  expect(
+    screen.getByRole("button", { name: "Upload workbook (.xlsx)" }),
+  ).toBeEnabled();
   expect(saved.getByRole("button", { name: "Edit" })).toBeEnabled();
   expect(saved.getByRole("button", { name: "Remove" })).toBeEnabled();
   fireEvent.click(saved.getByRole("button", { name: "Remove" }));
@@ -297,6 +357,24 @@ it("switches to saved allocations, keeps roster-only filters out of this view, a
   expect(screen.getByLabelText(ageLabel)).toHaveValue("unknown");
   expect(shownApplicants()).toEqual(["Guest"]);
   expect(mutate).not.toHaveBeenCalled();
+});
+it("keeps saved allocations visible without exposing the availability spreadsheet when export is not permitted", () => {
+  setup((data) => {
+    data.can_review_availability = false;
+  });
+  fireEvent.click(screen.getByRole("tab", { name: /^Allocations\b/ }));
+  expect(
+    screen.getByRole("table", { name: "Saved allocations" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Download workbooks (.zip)" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: "Upload workbook (.xlsx)" }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole("columnheader", { name: "Reviewed availability" }),
+  ).toBeNull();
 });
 it("opens the empty Allocations tab using the keyboard and returns to the roster", async () => {
   setup((data) => {
@@ -332,6 +410,7 @@ it("filters by the same non-overlapping age bands as Tour EOIs, keeping unknown 
       });
     }
   });
+  openMoreFilters();
   const ageSelect = screen.getByRole("combobox", { name: ageLabel });
   expect(
     within(ageSelect).getByRole("option", { name: "Any age" }),
@@ -378,10 +457,10 @@ it("supports one-sided and inclusive custom age bounds and selects only matching
   expect(shownApplicants()).toEqual(["Older", "Volunteer"]);
   changeFilter("Maximum age", "");
   expect(shownApplicants()).toEqual(["Older"]);
-  fireEvent.click(screen.getByLabelText("Select all matching EOIs"));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select this page" }));
   expect(screen.getByLabelText("Select Test Older")).toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-  expect(screen.getByLabelText("Select Test Older")).not.toBeChecked();
+  expect(screen.getByLabelText("Select Test Older")).toBeChecked();
   expect(screen.queryByLabelText("Minimum age")).toBeNull();
   expect(shownApplicants()).toEqual(["Guest", "Older", "Volunteer"]);
   expect(mutate).not.toHaveBeenCalled();
@@ -390,17 +469,17 @@ it("shows matched history without expanding, falls back to initials if the photo
   setup();
   const row = screen.getByRole("row", { name: /Select Test Volunteer/ });
   expect(within(row).getByRole("cell", { name: /8 days$/ })).toBeVisible();
-  expect(within(row).getByText("Satsang → Kitchen")).toBeVisible();
-  expect(within(row).getByText("Winter Tour · 2024")).toBeVisible();
+  expect(within(row).getByText("Kitchen (Sunday)")).toBeVisible();
+  const history = within(row).getByText("Last Master Tour seva").closest("td");
+  expect(history).toHaveTextContent(/^Last Master Tour sevaHall$/);
   const photo = within(row).getByRole("img", { name: "Test Volunteer" });
   expect((photo as HTMLImageElement).src).toBe(
     new URL(sample.photo_url, window.location.href).href,
   );
   fireEvent.error(photo);
   expect(within(row).getByText("TV")).toBeVisible();
-  const choose = (label: string, value: string) =>
-    fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  choose("Current seva", "area:Kitchen");
+  const choose = changeFilter;
+  choose("Current seva", "area:Kitchen (Sunday)");
   choose("Last Master Tour seva", "area:Hall");
   choose("Allocation status", "assigned");
   choose("Search people", "12345");
@@ -421,6 +500,248 @@ it("shows matched history without expanding, falls back to initials if the photo
     screen.getByRole("checkbox", { name: "Select Test Guest" }),
   ).toBeVisible();
   expect(mutate).not.toHaveBeenCalled();
+});
+it("summarises current seva by area and category and filters by the same labels", () => {
+  const maintenance = {
+    area: "Maintenance",
+    category: "Property",
+    role: "SEVADAR",
+  };
+  const transport = { area: "Transport", category: "Satsang", role: "SEVADAR" };
+  setup((data) => {
+    data.candidates[0].existing_seva = [
+      { ...maintenance, sub_area: "Gardens" },
+      { ...transport, sub_area: "Sangat Pickup" },
+      { ...transport, sub_area: "Bus", role: "HEAD_SEVADAR" },
+      { ...transport, category: "Property", sub_area: "Vehicles" },
+    ];
+    data.candidates.push(
+      {
+        ...sample,
+        display_name: "Test Property",
+        sevadar_id: "s-property",
+        submission_id: "e-property",
+        existing_seva: [{ ...transport, category: "Property" }],
+      },
+      {
+        ...sample,
+        display_name: "Test None",
+        sevadar_id: "s-none",
+        submission_id: "e-none",
+        existing_seva: [],
+      },
+    );
+  });
+  const label = "Current seva";
+  const cell = (name: string) =>
+    within(screen.getByLabelText("Select Test " + name).closest("tr")!)
+      .getByText(label)
+      .closest("td")!;
+  const volunteer = cell("Volunteer");
+  for (const text of [
+    "Maintenance (Property)",
+    "Transport (Sunday)",
+    "Transport (Property)",
+  ]) {
+    expect(within(volunteer).getByText(text)).toBeVisible();
+  }
+  expect(volunteer).not.toHaveTextContent(
+    /Gardens|Sangat Pickup|Bus|Vehicles|Sevadar|→/i,
+  );
+  expect(cell("Guest")).toHaveTextContent(/Unavailable$/);
+  expect(cell("None")).toHaveTextContent(/None recorded$/);
+  changeFilter(label, "");
+  const filter = screen.getByLabelText(label);
+  for (const [name, people] of [
+    ["Transport (Property)", ["Property", "Volunteer"]],
+    ["Transport (Sunday)", ["Volunteer"]],
+    ["Maintenance (Property)", ["Volunteer"]],
+    ["None recorded", ["None"]],
+    ["No local SIMS match", ["Guest"]],
+  ] as const) {
+    const option = within(filter).getByRole<HTMLOptionElement>("option", {
+      name,
+    });
+    changeFilter(label, option.value);
+    expect(shownApplicants()).toEqual(people);
+  }
+});
+it("preselects the only allocated area and lets the planner cancel without removing it", async () => {
+  setup();
+  fireEvent.click(screen.getByLabelText("Select Test Volunteer"));
+  fireEvent.click(screen.getByLabelText("Select Test Guest"));
+  const open = screen.getByRole("button", { name: "Deallocate selected" });
+  fireEvent.click(open);
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Deallocate selected people" }),
+  );
+  expect(dialog.getByLabelText("Seva area to remove")).toHaveValue("t-1");
+  expect(
+    dialog.getByRole("button", { name: "Deallocate 1 allocation" }),
+  ).toBeEnabled();
+  expect(mutate).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: "Deallocate selected people" }),
+    ).toBeNull(),
+  );
+  expect(mutate).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Select Test Volunteer")).toBeChecked();
+  expect(screen.getByLabelText("Select Test Guest")).toBeChecked();
+});
+it("deallocates only the confirmed area of the selected people, using their saved IDs and versions", async () => {
+  setup((data) => {
+    data.candidates.push({
+      ...sample,
+      display_name: "Test Untouched",
+      submission_id: "e-3",
+      sevadar_id: "s-3",
+    });
+    const original = data.assignments[0];
+    data.assignments.push(
+      {
+        ...original,
+        id: "a-guest",
+        sevadar_id: null,
+        submission_id: "e-2",
+        display_name: "Test Guest",
+        version: 7,
+      },
+      {
+        ...original,
+        id: "a-other-area",
+        target_id: "t-2",
+        target_label: "Bus",
+        version: 4,
+      },
+      {
+        ...original,
+        id: "a-unselected",
+        submission_id: "e-3",
+        sevadar_id: "s-3",
+        display_name: "Test Untouched",
+        version: 9,
+      },
+    );
+  });
+  fireEvent.click(screen.getByLabelText("Select Test Volunteer"));
+  fireEvent.click(screen.getByLabelText("Select Test Guest"));
+  fireEvent.click(screen.getByRole("button", { name: "Deallocate selected" }));
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Deallocate selected people" }),
+  );
+  const area = dialog.getByLabelText("Seva area to remove");
+  expect(area).toHaveValue("");
+  fireEvent.change(area, { target: { value: "t-2" } });
+  expect(
+    dialog.getByRole("button", { name: "Deallocate 1 allocation" }),
+  ).toBeEnabled();
+  fireEvent.change(area, { target: { value: "t-1" } });
+  expect(mutate).not.toHaveBeenCalled();
+  fireEvent.click(
+    dialog.getByRole("button", { name: "Deallocate 2 allocations" }),
+  );
+  await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+  const [request] = mutate.mock.calls[0];
+  expect(request).toEqual({
+    action: "bulk-delete",
+    body: {
+      target_id: "t-1",
+      assignments: expect.arrayContaining([
+        { id: "a-1", version: 1 },
+        { id: "a-guest", version: 7 },
+      ]),
+    },
+  });
+  expect(request.body.assignments).toHaveLength(2);
+});
+it("filters last-tour history by area only and distinguishes missing, empty and unlinked history", () => {
+  setup((data) => {
+    for (const [name, history] of [
+      ["Same", { ...sample.last_tour_seva, area: " Hall ", sub_area: "Stage" }],
+      ["Incomplete", { ...sample.last_tour_seva, area: " " }],
+      ["None", null],
+    ] as const) {
+      data.candidates.push({
+        ...sample,
+        display_name: "Test " + name,
+        submission_id: "eoi-" + name,
+        sevadar_id: "sim-" + name,
+        last_tour_seva: history,
+      });
+    }
+  });
+  const label = "Last Master Tour seva";
+  changeFilter(label, "area:Hall");
+  expect(shownApplicants()).toEqual(["Same", "Volunteer"]);
+  const options = within(screen.getByLabelText(label)).getAllByRole("option");
+  expect(options.map((option) => option.textContent)).toEqual([
+    "All",
+    "Hall",
+    "None recorded",
+    "Area not recorded",
+    "No local SIMS match",
+  ]);
+  for (const [value, name, text] of [
+    ["missing-area", "Incomplete", "Area not recorded"],
+    ["none", "None", "None recorded"],
+    ["unmatched", "Guest", "Unavailable"],
+  ]) {
+    changeFilter(label, value);
+    expect(shownApplicants()).toEqual([name]);
+    const row = screen.getByLabelText("Select Test " + name).closest("tr")!;
+    expect(within(row).getByText(label).closest("td")?.textContent).toBe(
+      label + text,
+    );
+  }
+});
+it("shows each distinct area from the last tour and finds the applicant by any of them", () => {
+  setup((data) => {
+    data.candidates[0] = {
+      ...data.candidates[0],
+      last_tour_areas: ["Cleaning", "Security", "Cleaning", null],
+    };
+    // Even if a mismatched feed includes history, don't expose it on an unlinked row.
+    data.candidates[1] = {
+      ...data.candidates[1],
+      last_tour_areas: ["Guest-only area"],
+    };
+    data.candidates.push({
+      ...sample,
+      display_name: "Test None",
+      submission_id: "eoi-none",
+      sevadar_id: "sim-none",
+      last_tour_areas: [],
+    });
+  });
+  const label = "Last Master Tour seva";
+  const historyCell = (name: string) =>
+    within(screen.getByLabelText("Select Test " + name).closest("tr")!)
+      .getByText(label)
+      .closest("td")!;
+  const cell = historyCell("Volunteer");
+  for (const area of ["Cleaning", "Security", "Area not recorded"]) {
+    expect(within(cell).getByText(area)).toBeVisible();
+  }
+  expect(cell).not.toHaveTextContent(/Hall|Portables|Winter Tour|SEVADAR/i);
+  expect(historyCell("None")).toHaveTextContent(/None recorded$/);
+  expect(historyCell("Guest")).toHaveTextContent(/Unavailable$/);
+  changeFilter(label, "");
+  const filter = within(screen.getByLabelText(label));
+  expect(filter.queryByRole("option", { name: "Guest-only area" })).toBeNull();
+  expect(filter.queryByRole("option", { name: "Hall" })).toBeNull();
+  for (const [name, expectedApplicant] of [
+    ["Cleaning", "Volunteer"],
+    ["Security", "Volunteer"],
+    ["Area not recorded", "Volunteer"],
+    ["None recorded", "None"],
+    ["No local SIMS match", "Guest"],
+  ]) {
+    const option = filter.getByRole<HTMLOptionElement>("option", { name });
+    changeFilter(label, option.value);
+    expect(shownApplicants()).toEqual([expectedApplicant]);
+  }
 });
 it("shows an interstate applicant's contact name and phone even without a local SIMS match", () => {
   setup((data) => {
@@ -499,7 +820,7 @@ it("keeps both ends of an attendance range and selects only table rows matching 
     screen.getByRole("table", { name: "Eligible EOI roster" }),
   );
   const selectAll = screen.getByRole("checkbox", {
-    name: "Select all matching EOIs",
+    name: "Select this page",
   });
   fireEvent.click(selectAll);
   expect(
@@ -508,9 +829,7 @@ it("keeps both ends of an attendance range and selects only table rows matching 
   expect(
     table.getByRole("checkbox", { name: "Select Test Volunteer" }),
   ).toBeChecked();
-  expect(
-    screen.getByRole("heading", { name: "Assign seva to 2 selected" }),
-  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Assign selected" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
   expect(screen.getByLabelText(attendanceLabel)).toHaveValue("");
   expect(screen.getByLabelText("Source centre")).toHaveValue("");
@@ -548,7 +867,7 @@ it("focuses a named editor and allows a third distinct area, without duplicating
   expect(
     screen.getByRole("heading", { name: "Assign seva to Test Volunteer" }),
   ).toHaveFocus();
-  expect(screen.getByLabelText("Select Test Guest")).not.toBeChecked();
+  expect(screen.getByLabelText("Select Test Guest")).toBeChecked();
   expect(screen.queryByLabelText("Placement type")).toBeNull();
   const user = userEvent.setup();
   const picker = screen.getByRole("combobox", { name: "Seva area" });
@@ -586,7 +905,8 @@ it("shows why an area cannot take the whole selected group and offers only areas
       { id: "t-4", label: "Cloakroom", required_count: 1, assigned_count: 1 },
     );
   });
-  fireEvent.click(screen.getByLabelText("Select all matching EOIs"));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select this page" }));
+  fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
   expect(screen.queryByLabelText("Placement type")).toBeNull();
   const user = userEvent.setup();
   const picker = screen.getByRole("combobox", { name: "Seva area" });
@@ -610,7 +930,7 @@ it("shows why an area cannot take the whole selected group and offers only areas
   expect(mutate).not.toHaveBeenCalled();
 });
 
-it("offers a single roster table without a layout switcher and clears hidden selections after a centre change", () => {
+it("offers a single roster table without a layout switcher and retains hidden selections after a centre change", () => {
   setup();
   const roster = screen.getByRole("table", { name: "Eligible EOI roster" });
   expect(roster).toBeVisible();
@@ -624,9 +944,19 @@ it("offers a single roster table without a layout switcher and clears hidden sel
   });
   expect(within(roster).queryByLabelText("Select Test Volunteer")).toBeNull();
   expect(within(roster).getByLabelText("Select Test Guest")).not.toBeChecked();
+  const selection = within(
+    screen.getByRole("group", { name: "Roster selection" }),
+  );
+  expect(selection.getByRole("status")).toHaveTextContent(
+    "1 selected · 1 hidden by current filters",
+  );
   expect(
     screen.queryByRole("heading", { name: /Assign seva to .*selected/ }),
   ).toBeNull();
+  fireEvent.click(selection.getByRole("button", { name: "Assign selected" }));
+  expect(
+    screen.getByRole("form", { name: "Assign seva to 1 selected" }),
+  ).toHaveAccessibleDescription(/1 outside the current filters/);
   expect(screen.getByLabelText("Source centre")).toHaveValue("adelaide");
   expect(mutate).not.toHaveBeenCalled();
 });
@@ -640,8 +970,15 @@ it("keeps a draft beneath its applicant row until it is cancelled and reopens wi
   const editor = row.nextElementSibling as HTMLElement;
   const user = userEvent.setup();
   const area = within(editor).getByRole("combobox", { name: "Seva area" });
-  await user.click(area);
-  await user.click(await screen.findByRole("option", { name: /^Bus/i }));
+  await user.click(
+    within(editor).getByRole("button", { name: "Show seva areas" }),
+  );
+  const options = within(
+    await screen.findByRole("listbox", { name: "Seva areas" }),
+  );
+  await user.click(
+    options.getByRole("option", { name: /^Bus.*2 places left/i }),
+  );
   expect(
     within(editor).queryByRole("textbox", {
       name: "Allocation notes (optional)",

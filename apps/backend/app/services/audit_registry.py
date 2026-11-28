@@ -480,6 +480,17 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Apply approved tour allocations to dated event seva",
         ),
         _action(
+            "tour_allocation.availability_export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Download the protected allocation availability workbook",
+        ),
+        _action(
+            "tour_allocation.availability_review",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Confirm a spreadsheet review of availability without changing seva",
+        ),
+        _action(
             "tour_allocation.create",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Plan a Tour EOI assignment",
@@ -1567,6 +1578,16 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.tour_allocation:add",
         status=CoverageStatus.COVERED,
         action_codes=("tour_allocation.create",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_availability:download",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.availability_export",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_availability:confirm",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.availability_review",),
     ),
     CoverageEntry(
         site="app.services.tour_allocation:revise",

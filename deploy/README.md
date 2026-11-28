@@ -551,6 +551,32 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    does not contact applicants. Back up the database and upgrade through
    `0159_tour_allocation_roles` before using role-aware event allocations.
 
+**Review an area's allocations:** On **Allocation**, select its count in **Alloc.**
+to open the list for that event and area. For an editable planned allocation,
+choose **Remove** next to the person, then confirm. This frees one planned
+place; it does not remove their other areas or cancel published event seva.
+Live seva counts are read-only here.
+
+**Review availability in Excel:** On the tour’s **Allocations** tab, download
+and unzip the availability pack. **Master.xlsx** covers every reviewable saved
+allocation for the event. Each area also has its own workbook; give an area
+lead only their own file. A person allocated in two areas has one row in each.
+SIMS uses a hidden allocation ID and version to match each returned row.
+
+Set **Available for tour seva** to Yes or No to reconfirm that allocation.
+A blank means the area lead has not yet answered; it does not mean No. The
+separate editable date columns are based on the applicant’s EOI; a locked blank
+means their form didn’t ask that date. Select **Upload changes**, choose a single
+edited area workbook or the master, and preview the differences before confirming.
+The editable **Comments** column after the dates holds up to 500 characters per
+allocation. Add, edit, or clear a comment without changing availability. Confirmed
+comments appear on the next download; internal planner notes stay out of the workbook.
+Setting the overall answer or every date to No does not remove the allocation,
+change its headcount, rewrite the EOI, or cancel event seva. Download a fresh
+copy if SIMS reports that the workbook is stale. These files contain contact information:
+keep them private. Download and upload require the host planning grant and
+allocation export permission; the deployment's export step-up policy applies.
+
 When upgrading from ranked tour placements, release the frontend and API
 together and refresh any open planner tabs. Migration
 `0153_tour_eoi_unranked` keeps both formerly ranked placements and removes

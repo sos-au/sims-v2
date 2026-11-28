@@ -192,6 +192,17 @@ def test_published_days_count_people_once_without_exposing_unpublished_drafts(
     planner = _rows_by_area(_report(authz_client, world.planner, world.event.id))
     assert (regular[world.leaf_a.id]["allocated"], regular[world.leaf_b.id]["allocated"]) == (3, 0)
     assert (planner[world.leaf_a.id]["allocated"], planner[world.leaf_b.id]["allocated"]) == (4, 0)
+    authz_client.set_user(world.centre_admin)
+    detail = authz_client.get(f"{API}/demands/{world.demand_a.id}/people").json()
+    # Only their own profile is visible: the two-day guest and visitor are
+    # each counted once, and no draft-only applicant is included.
+    assert detail == {
+        "allocation_source": "operational_seva",
+        "people": [
+            {"display_name": "Local Kaur", "centre_name": world.centre.name, "role": "SEVADAR"}
+        ],
+        "restricted_count": 2,
+    }
     # After a local profile is linked, an earlier unlinked day is still a
     # genuine event-only place if all ordinary assignments are later closed.
     session.add(

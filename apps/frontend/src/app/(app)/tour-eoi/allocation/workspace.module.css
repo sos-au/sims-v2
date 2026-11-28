@@ -61,20 +61,6 @@
 .filterPanel {
   padding: 0.7rem 1rem 0.85rem;
 }
-.filterTitle .filterToggle {
-  display: none;
-}
-@media (max-width: 760px) {
-  .filterTitle .filterToggle {
-    display: inline-flex;
-  }
-  .filterGrid[data-expanded="false"] > :not(:first-child) {
-    display: none;
-  }
-  .filterGrid[data-expanded="false"] > :first-child {
-    grid-column: 1/-1;
-  }
-}
 .rosterHead,
 .selectBand {
   display: flex;
@@ -182,17 +168,47 @@
   display: grid;
   gap: 0.85rem;
 }
-.filterTitle {
+.quickFilters {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: end;
   gap: 0.75rem;
   flex-wrap: wrap;
 }
+.quickFilters > :not(.filterActions) {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.quickFilters > :first-child {
+  flex: 2 1 15rem;
+}
+.quickFilters :is(input, select) {
+  max-width: 100%;
+}
+.filterActions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
 .filterGrid {
+  border-top: 1px solid var(--field-rule);
+  padding-top: 0.75rem;
   align-items: start;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.4rem), 1fr));
   gap: 0.55rem 0.75rem;
+}
+.filterGrid[hidden] {
+  display: none;
+}
+@media (max-width: 40rem) {
+  .quickFilters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quickFilters > :first-child,
+  .filterActions {
+    grid-column: 1 / -1;
+  }
 }
 .numericFilter {
   min-width: 0;

@@ -188,6 +188,111 @@
         "title": "AdminPasswordReset",
         "type": "object"
       },
+      "AllocationDemandPeople": {
+        "properties": {
+          "allocation_source": {
+            "enum": [
+              "tour_planner",
+              "operational_seva"
+            ],
+            "title": "Allocation Source",
+            "type": "string"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationDemandPerson"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "restricted_count": {
+            "title": "Restricted Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allocation_source",
+          "people",
+          "restricted_count"
+        ],
+        "title": "AllocationDemandPeople",
+        "type": "object"
+      },
+      "AllocationDemandPerson": {
+        "properties": {
+          "centre_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Name"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "removal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllocationPlanRemoval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          }
+        },
+        "required": [
+          "display_name",
+          "centre_name",
+          "role"
+        ],
+        "title": "AllocationDemandPerson",
+        "type": "object"
+      },
+      "AllocationPlanRemoval": {
+        "properties": {
+          "assignment_id": {
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "host": {
+            "enum": [
+              "melbourne",
+              "sydney",
+              "perth"
+            ],
+            "title": "Host",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "host",
+          "assignment_id",
+          "version"
+        ],
+        "title": "AllocationPlanRemoval",
+        "type": "object"
+      },
       "AllocationReportResponse": {
         "properties": {
           "rows": {
@@ -244,6 +349,11 @@
               }
             ],
             "title": "Area Name"
+          },
+          "can_view_people": {
+            "default": false,
+            "title": "Can View People",
+            "type": "boolean"
           },
           "category_id": {
             "anyOf": [
@@ -2558,6 +2668,27 @@
         "title": "AustralianState",
         "type": "string"
       },
+      "Body_confirm_availability_api_v1_tour_eoi_allocation__destination___event_id__spreadsheet_confirm_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          },
+          "preview_token": {
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Preview Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "preview_token"
+        ],
+        "title": "Body_confirm_availability_api_v1_tour_eoi_allocation__destination___event_id__spreadsheet_confirm_post",
+        "type": "object"
+      },
       "Body_create_batch_api_v1_attendance_intake_batches_post": {
         "properties": {
           "file": {
@@ -2597,6 +2728,20 @@
           "file"
         ],
         "title": "Body_create_batch_api_v1_attendance_intake_batches_post",
+        "type": "object"
+      },
+      "Body_preview_availability_api_v1_tour_eoi_allocation__destination___event_id__spreadsheet_preview_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_preview_availability_api_v1_tour_eoi_allocation__destination___event_id__spreadsheet_preview_post",
         "type": "object"
       },
       "Body_upload_allocation_contacts_api_v1_tour_eoi_allocation__destination__contacts_upload_post": {
@@ -19156,6 +19301,32 @@
         "title": "TourAllocationBulkCreate",
         "type": "object"
       },
+      "TourAllocationBulkRemove": {
+        "additionalProperties": false,
+        "properties": {
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/TourAllocationVersion"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Assignments",
+            "type": "array"
+          },
+          "target_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id",
+          "assignments"
+        ],
+        "title": "TourAllocationBulkRemove",
+        "type": "object"
+      },
       "TourAllocationCandidate": {
         "properties": {
           "age": {
@@ -19236,6 +19407,20 @@
               }
             ],
             "title": "Last Name"
+          },
+          "last_tour_areas": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Last Tour Areas",
+            "type": "array"
           },
           "last_tour_seva": {
             "anyOf": [
@@ -19444,6 +19629,20 @@
             "title": "Id",
             "type": "string"
           },
+          "last_tour_areas": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Last Tour Areas",
+            "type": "array"
+          },
           "last_tour_seva": {
             "anyOf": [
               {
@@ -19468,6 +19667,43 @@
               }
             ],
             "title": "Photo Url"
+          },
+          "reviewed_availability": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Availability"
+          },
+          "reviewed_comment": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Comment"
+          },
+          "reviewed_tour_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Tour Available"
           },
           "role": {
             "$ref": "#/components/schemas/TourAllocationRole"
@@ -19686,6 +19922,28 @@
         "title": "TourAllocationUpdate",
         "type": "object"
       },
+      "TourAllocationVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "TourAllocationVersion",
+        "type": "object"
+      },
       "TourAllocationWorkspace": {
         "properties": {
           "assignments": {
@@ -19698,6 +19956,11 @@
           "can_publish_event_seva": {
             "default": false,
             "title": "Can Publish Event Seva",
+            "type": "boolean"
+          },
+          "can_review_availability": {
+            "default": false,
+            "title": "Can Review Availability",
             "type": "boolean"
           },
           "candidates": {
@@ -19754,6 +20017,125 @@
           "assignments"
         ],
         "title": "TourAllocationWorkspace",
+        "type": "object"
+      },
+      "TourAvailabilityChange": {
+        "properties": {
+          "added_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Added Dates",
+            "type": "array"
+          },
+          "allocation_id": {
+            "title": "Allocation Id",
+            "type": "string"
+          },
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "comment_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment After"
+          },
+          "comment_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Before"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "removed_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Removed Dates",
+            "type": "array"
+          },
+          "tour_available_after": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tour Available After"
+          },
+          "tour_available_before": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tour Available Before"
+          }
+        },
+        "required": [
+          "allocation_id",
+          "display_name",
+          "area",
+          "added_dates",
+          "removed_dates"
+        ],
+        "title": "TourAvailabilityChange",
+        "type": "object"
+      },
+      "TourAvailabilityPreview": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/TourAvailabilityChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preview_token",
+          "changes"
+        ],
+        "title": "TourAvailabilityPreview",
+        "type": "object"
+      },
+      "TourAvailabilityResult": {
+        "properties": {
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "title": "TourAvailabilityResult",
         "type": "object"
       },
       "TourCanonicalisationVersion": {
@@ -30104,6 +30486,48 @@
         ]
       }
     },
+    "/api/v1/reports/allocation/demands/{demand_id}/people": {
+      "get": {
+        "operationId": "get_allocation_demand_people_api_v1_reports_allocation_demands__demand_id__people_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "demand_id",
+            "required": true,
+            "schema": {
+              "title": "Demand Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocationDemandPeople"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Allocation Demand People",
+        "tags": [
+          "reports-allocation"
+        ]
+      }
+    },
     "/api/v1/reports/allocation/export": {
       "get": {
         "description": "CSV export \u2014 requires ``reports.allocation.export`` (not implied by read).",
@@ -38920,6 +39344,65 @@
         ]
       }
     },
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/assignments/bulk-remove": {
+      "post": {
+        "operationId": "bulk_remove_tour_allocations_api_v1_tour_eoi_allocation__destination___event_id__assignments_bulk_remove_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TourAllocationBulkRemove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Remove Tour Allocations",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
     "/api/v1/tour-eoi/allocation/{destination}/{event_id}/assignments/{assignment_id}": {
       "delete": {
         "operationId": "delete_tour_allocation_api_v1_tour_eoi_allocation__destination___event_id__assignments__assignment_id__delete",
@@ -39260,6 +39743,195 @@
           }
         },
         "summary": "Preview Tour Event Seva",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/spreadsheet": {
+      "get": {
+        "operationId": "download_availability_api_v1_tour_eoi_allocation__destination___event_id__spreadsheet_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Availability",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/spreadsheet/confirm": {
+      "post": {
+        "operationId": "confirm_availability_api_v1_tour_eoi_allocation__destination___event_id__spreadsheet_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_confirm_availability_api_v1_tour_eoi_allocation__destination___event_id__spreadsheet_confirm_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourAvailabilityResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Availability",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-eoi/allocation/{destination}/{event_id}/spreadsheet/preview": {
+      "post": {
+        "operationId": "preview_availability_api_v1_tour_eoi_allocation__destination___event_id__spreadsheet_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_availability_api_v1_tour_eoi_allocation__destination___event_id__spreadsheet_preview_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TourAvailabilityPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Availability",
         "tags": [
           "tour-eoi"
         ]

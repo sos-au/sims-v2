@@ -553,7 +553,13 @@ def _tour_date(start: date | None, end: date | None, name: str | None) -> date |
     return date(int(years[-1]), 1, 1) if years else None
 
 
-def _last_tour_seva_by_sevadar(
+@dataclass(frozen=True)
+class _LastTourHistory:
+    representative: TourEoiLastTourSevaRead
+    areas: list[str | None]
+
+
+def _last_tour_history_by_sevadar(
     db: Session,
     sevadar_ids: set[str],
     paths: dict[str, _SevaAreaPath],
@@ -561,10 +567,12 @@ def _last_tour_seva_by_sevadar(
     planning_as_of: date | None = None,
     exclude_event_id: str | None = None,
     before_tour: date | None = None,
-) -> dict[str, TourEoiLastTourSevaRead]:
-    """Each sevadar's seva on the most recent master tour they served (any status:
-    tour seva is history). Tours are ordered by the tour's own date first, so an
-    undated seva on the newer tour still beats a dated one on an older tour."""
+) -> dict[str, _LastTourHistory]:
+    """Retain the representative assignment and all areas of that same event.
+
+    Rank by tour date first (any seva status); only use the assignment date
+    when the tour has neither event dates nor a year in its name.
+    """
     if not sevadar_ids:
         return {}
     statement = (
@@ -573,6 +581,7 @@ def _last_tour_seva_by_sevadar(
             col(Seva.seva_area_id),
             type_coerce(Seva.role, String),
             col(Seva.start_date),
+            col(Event.id),
             col(Event.name),
             col(Event.start_date),
             col(Event.end_date),
@@ -587,39 +596,73 @@ def _last_tour_seva_by_sevadar(
     )
     if exclude_event_id is not None:
         statement = statement.where(Event.id != exclude_event_id)
-    rows = db.execute(statement).all()
     latest: dict[str, tuple[Any, ...]] = {}
-    for sevadar_id, area_id, role, seva_start, event_name, event_start, event_end in rows:
+    areas_by_event: dict[tuple[str, str], set[str | None]] = {}
+    for (
+        sevadar_id,
+        area_id,
+        role,
+        seva_start,
+        event_id,
+        event_name,
+        event_start,
+        event_end,
+    ) in db.execute(statement):
         tour = _tour_date(event_start, event_end, event_name) or seva_start
         if planning_as_of is not None and (
             area_id not in paths
-            or tour is None
-            or tour > planning_as_of
+            or (tour is not None and tour > planning_as_of)
             or (seva_start and seva_start > planning_as_of)
-            or (before_tour is not None and tour >= before_tour)
+            or (before_tour is not None and tour is not None and tour >= before_tour)
             or (before_tour is not None and seva_start is not None and seva_start >= before_tour)
         ):
             continue
-        rank = (tour or date.min, seva_start or date.min, event_name or "", area_id or "")
+        path = paths.get(area_id)
+        area_name = " ".join(path.area.split()) if path and path.area else ""
+        areas_by_event.setdefault((sevadar_id, event_id), set()).add(area_name or None)
+        # An undated assignment can belong to a known prior event, but must
+        # not by itself identify an undated tour as prior to the selected one.
+        if planning_as_of is not None and tour is None:
+            continue
+        rank = (
+            tour or date.min,
+            seva_start or date.min,
+            event_name or "",
+            area_id or "",
+            event_id,
+            str(role),
+        )
         current = latest.get(sevadar_id)
         if current is None or rank > current[0]:
             latest[sevadar_id] = (
                 rank,
                 area_id,
                 role,
+                event_id,
                 event_name,
                 tour if planning_as_of else seva_start or tour,
             )
     result = {}
-    for sevadar_id, (_, area_id, role, event_name, when) in latest.items():
+    for sevadar_id, (_, area_id, role, event_id, event_name, when) in latest.items():
         path = paths.get(area_id) or _SevaAreaPath(None, None, None, False)
-        result[sevadar_id] = TourEoiLastTourSevaRead(
-            event=event_name,
-            year=when.year if when else None,
-            category=path.category,
-            area=path.area,
-            sub_area=path.sub_area,
-            role=str(role),
+        names = areas_by_event[sevadar_id, event_id]
+        # Same area can occur across days, roles, sub-areas or legacy spellings.
+        distinct: dict[str, str] = {}
+        for name in sorted(n for n in names if n is not None):
+            distinct.setdefault(_name_key(name), name)
+        areas: list[str | None] = [distinct[key] for key in sorted(distinct)]
+        if None in names:
+            areas.append(None)
+        result[sevadar_id] = _LastTourHistory(
+            representative=TourEoiLastTourSevaRead(
+                event=event_name,
+                year=when.year if when else None,
+                category=path.category,
+                area=path.area,
+                sub_area=path.sub_area,
+                role=str(role),
+            ),
+            areas=areas,
         )
     return result
 
@@ -814,7 +857,10 @@ def list_tour_eoi_sevadars(
     attendance_window = _attendance_window(attendance_period, attendance_from, attendance_to, today)
     age_range = _age_range(age_band, age_min, age_max)
     attendance_12m = _attendance_by_sevadar(db, visible_ids, attendance_day, attendance_window)
-    tour_seva = _last_tour_seva_by_sevadar(db, visible_ids, paths)
+    tour_seva = {
+        sid: history.representative
+        for sid, history in _last_tour_history_by_sevadar(db, visible_ids, paths).items()
+    }
 
     matching_area_ids = _matching_seva_area_ids(paths, seva_category, seva_area, seva_sub_area)
     active_areas = (

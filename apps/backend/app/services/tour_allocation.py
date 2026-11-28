@@ -555,6 +555,10 @@ def workspace(
     if event_id is None:
         return result
     archived = {e.id for e in metadata.events if e.archived}
+    if access and event_id not in archived and (event := db.get(Event, event_id)):
+        result.can_review_availability = access.can_plan_tour_for(
+            event.centre_id
+        ) and "reports.allocation.export" in access.permissions_for(event.centre_id)
     people = [
         TourAllocationCandidate.model_validate(person)
         for person in candidates(db, destination, config=config)
@@ -664,6 +668,15 @@ def workspace(
             role=plan.role,
             notes=plan.notes,
             version=plan.version,
+            reviewed_availability=plan.reviewed_availability
+            if result.can_review_availability and eligible
+            else None,
+            reviewed_tour_available=plan.reviewed_tour_available
+            if result.can_review_availability and eligible
+            else None,
+            reviewed_comment=plan.reviewed_comment
+            if result.can_review_availability and eligible
+            else None,
         )
         if draft.eligible and person and known == person.sevadar_id:
             draft._photo_profile_id = known
@@ -909,8 +922,18 @@ def revise(
         )
 
 
-def remove(db: Session, event: Event, plan_id: str, version: int, actor_id: str) -> None:
+def remove(
+    db: Session,
+    event: Event,
+    plan_id: str,
+    version: int,
+    actor_id: str,
+    *,
+    target_id: str | None = None,
+) -> None:
     plan = _assignment(db, event, plan_id, version)
+    if target_id is not None and plan.target_id != target_id:
+        raise HTTPException(409, "This allocation is not in the selected area. Refresh and review.")
     audit_service.record_registered(
         db,
         action="tour_allocation.remove",
