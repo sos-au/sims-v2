@@ -33,8 +33,8 @@ Blob, later S3).
 | Family phone-tree upload/delete | `POST/DELETE /api/v1/families/{id}/phone-tree` |
 | `photo_url` in responses | sangat lists + sevadars list/detail for Sevadar records |
 | Frontend: `fileUrl()`, upload hooks, Avatar `src` | `src/lib/api.ts`, `people-api.ts`, profile/list pages |
-| Bulk import | `scripts/import_sevadar_photos.py` |
-| Legacy headshot backfill | `scripts/backfill_headshots.py` + `app/services/headshot_backfill.py` |
+| v1 photo import | `python -m app.legacy_migration` (see the root `README.md`) |
+| Headshot variant backfill | `app/services/headshot_backfill.py` |
 
 ## Settings (`app/core/config.py`)
 
@@ -64,11 +64,9 @@ Existing stored files are not silently rewritten and may have legacy dimensions.
 A bounded backfill/version gate is required before those rows qualify as
 canonical card-print input.
 
-Run `python scripts/backfill_headshots.py` for a dry-run report. Use
-`--apply --limit N` for an explicit batch; each run caps `N` at 500 and leaves
-replaced source rows soft-deleted for audit and later GC. If a scan reports a
-`next_cursor`, pass it as `--after-id` on the next run to continue past clean
-masters.
+`app/services/headshot_backfill.py` implements the bounded backfill (batches capped at
+500; replaced source rows stay soft-deleted for audit and later GC). It has no
+command-line entry point.
 
 ## Serving — capability URLs
 
@@ -86,22 +84,11 @@ new id, so caching is safe).
 `known_keys` includes soft-deleted rows so their pending blobs aren't purged
 early. Run periodically (script/cron — not yet scheduled).
 
-## Bulk import (`scripts/import_sevadar_photos.py`)
+## v1 photo import
 
-Source: `{number}_{Centre}_{First}_{Last}.jpg` (Django re-upload suffixes ok).
-**Matching key:** `base64decode(sevadar.qr_code).split(':')[0]` == filename
-number → attach to that sevadar's member. Safety: newest-by-mtime per number,
-skip tiny placeholders (`--min-bytes`), skip if a photo exists (idempotent),
-**skip + flag** when filename vs DB name disagree (no token overlap and no
-space-stripped containment) to avoid attaching the wrong face. `--dry-run`.
-
-Local run (photos on host, mounted into the container):
-```
-docker compose run --rm -v "/Users/abhi/media/sevadars:/import:ro" app \
-  python scripts/import_sevadar_photos.py /import --dry-run     # then without --dry-run
-```
-First local run: **1902 imported**, 8 name-mismatches flagged for manual review,
-135 numbers with no sevadar.
+`python -m app.legacy_migration` reads the v1 media folder and writes each sevadar photo
+through the same ingest path as an upload. See the "v1 migration" section of the root
+`README.md`.
 
 ## Deploy to prod (not done yet — needs Azure Blob)
 

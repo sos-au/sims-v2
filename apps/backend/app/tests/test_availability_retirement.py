@@ -26,7 +26,6 @@ from app.services.availability_retirement import (
     ARCHIVE_IMPORT_DENY_WRITERS,
     AVAILABILITY_RETIRED_DETAIL,
     assert_archive_import_denied,
-    deny_availability_import,
 )
 from app.tests.conftest import _run_migrations
 
@@ -165,17 +164,6 @@ def test_api_rejects_stale_availability_writes_and_omits_field(authz_client, ses
     assert "availability" not in detail.json()
 
 
-def test_migrate_availability_script_denies_import():
-    with pytest.raises(RuntimeError, match="availability import/write is denied"):
-        deny_availability_import(writer="scripts/migrate_availability.py")
-
-    migrate_script = (REPO_ROOT / "apps/backend/scripts/migrate_availability.py").read_text(
-        encoding="utf-8"
-    )
-    assert "deny_availability_import" in migrate_script
-    assert "INSERT INTO sevadar_availability" not in migrate_script
-
-
 def test_frontend_profile_paths_no_longer_expose_availability_controls():
     operational = (REPO_ROOT / "apps/backend/fixtures/demo/operational.json").read_text(
         encoding="utf-8"
@@ -246,10 +234,6 @@ def test_av01_archive_import_deny_probe():
     for writer in ARCHIVE_IMPORT_DENY_WRITERS:
         with pytest.raises(RuntimeError, match="availability import/write is denied"):
             assert_archive_import_denied(writer=writer)
-
-    legacy = (REPO_ROOT / "apps/backend/scripts/migrate_legacy.py").read_text(encoding="utf-8")
-    assert "INSERT INTO sevadar_availability" not in legacy
-    assert "Decision 028" in legacy
 
     with pytest.raises(ValueError, match="availability is retired"):
         fixtures.validate_operational_fixture_payload(

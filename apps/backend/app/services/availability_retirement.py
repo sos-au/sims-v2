@@ -12,8 +12,6 @@ from typing import Any
 AVAILABILITY_RETIRED_DETAIL = "Sevadar weekday availability is retired (Decision 028 / Plan 24)."
 
 ARCHIVE_IMPORT_DENY_WRITERS = (
-    "scripts/migrate_availability.py",
-    "scripts/migrate_legacy.py",
     "app.fixtures.seed_demo_data",
     "POST/PATCH /api/v1/sevadars (availability field)",
 )

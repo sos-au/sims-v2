@@ -8,7 +8,6 @@ import pytest
 from sqlalchemy import text
 from sqlmodel import Session, select
 
-from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.database_centre import DatabaseCentre
 from app.models.family import Family
@@ -32,7 +31,6 @@ from app.services.identifiers import (
     release_writer_lease,
     resolve_identifier,
 )
-from scripts.backfill_human_references import run_backfill
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 API = "/api/v1"
@@ -425,41 +423,6 @@ def test_explicit_sequence_must_sit_below_the_counter(session) -> None:
         )
 
     assert _sevadar_references(session) == {}
-
-
-def test_backfill_command_audits_created_references_once(
-    session, configure_database_centre
-) -> None:
-    centre = _make_centre(session, "AUD")
-    _make_sangat(session, centre.id, "Audited")
-    family = Family(centre_id=centre.id)
-    session.add(family)
-    session.commit()
-    configure_database_centre(session, centre.id)
-
-    first = run_backfill(session)
-
-    assert first.created == 2
-    assert first.existing == 0
-    audit_rows = session.exec(
-        select(AuditLog).where(AuditLog.action == "identifier.human_ref.backfill")
-    ).all()
-    assert len(audit_rows) == 2
-    assert {row.field for row in audit_rows} == {"human_reference"}
-    assert {row.entity_type for row in audit_rows} == {"sangat", "family"}
-
-    second = run_backfill(session)
-
-    assert second.created == 0
-    assert second.existing == 2
-    assert (
-        len(
-            session.exec(
-                select(AuditLog).where(AuditLog.action == "identifier.human_ref.backfill")
-            ).all()
-        )
-        == 2
-    )
 
 
 def test_active_writer_lease_fences_other_and_expired_writer(session):
