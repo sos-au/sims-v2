@@ -114,16 +114,6 @@ export function summaryParts(summary: ImportSummary) {
 
 // --- people table (owner wording, 17 Nov) ----------------------------------------
 
-type PersonLine = Pick<
-  PersonSummary,
-  | "first_name"
-  | "last_name"
-  | "mobile"
-  | "row_count"
-  | "first_event_time"
-  | "last_event_time"
->;
-
 type PersonCounts = Pick<
   PersonSummary,
   | "matched"
@@ -145,17 +135,6 @@ export function personNameText(person: {
   return (
     [person.first_name, person.last_name].filter(Boolean).join(" ") ||
     NOT_SUPPLIED
-  );
-}
-
-export function personLineText(person: PersonLine): string {
-  const range = checkInRangeText(
-    person.row_count,
-    person.first_event_time,
-    person.last_event_time,
-  );
-  return [personNameText(person), person.mobile || NOT_SUPPLIED, range].join(
-    " · ",
   );
 }
 
@@ -273,6 +252,8 @@ export function earlierMatchText(
     .join(" · ");
 }
 
+export const SIMILAR_NAME = "Similar name";
+
 const SIGNAL_WORDS: Record<string, string> = {
   mobile_exact: "Same mobile",
   email_exact: "Same email",
@@ -280,11 +261,20 @@ const SIGNAL_WORDS: Record<string, string> = {
   last_name_exact: "Same last name",
 };
 
+// A fixed order, names before contact details, lets an eye run down a long list.
+const REASON_ORDER = [
+  "Same first name",
+  "Same last name",
+  SIMILAR_NAME,
+  "Same mobile",
+  "Same email",
+];
+
 // A similar-name signal carries its similarity ("full_name_similar:0.92"); the value stays off screen.
 export function reasonText(signal: string): string | null {
   const code = signal.split(":")[0];
   if (code in SIGNAL_WORDS) return SIGNAL_WORDS[code];
-  return code.endsWith("_similar") ? "Similar name" : null;
+  return code.endsWith("_similar") ? SIMILAR_NAME : null;
 }
 
 export function reasonsText(signals: readonly string[]): string[] {
@@ -293,9 +283,9 @@ export function reasonsText(signals: readonly string[]): string[] {
   );
   // "Similar name" beside a same first and last name says nothing new.
   if (words.has("Same first name") && words.has("Same last name")) {
-    words.delete("Similar name");
+    words.delete(SIMILAR_NAME);
   }
-  return [...words];
+  return REASON_ORDER.filter((word) => words.has(word));
 }
 
 // --- check-in status and warnings ----------------------------------------------

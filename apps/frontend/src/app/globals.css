@@ -214,10 +214,12 @@
   /* status (reuse action palette) */
   --ok: oklch(0.5 0.06 145);
   --ok-tint: oklch(0.94 0.025 145);
+  --ok-ink: oklch(0.4 0.1 145);
   --warn: oklch(0.68 0.11 75);
   --warn-tint: oklch(0.94 0.04 75);
   --danger: oklch(0.55 0.15 25);
   --danger-tint: oklch(0.955 0.025 25);
+  --danger-ink: oklch(0.46 0.14 25);
   /* Field Sheet tokens also style dialogs rendered through document.body. */
   --field-ink: #1c3039;
   --field-ink-soft: #4e6873;
@@ -2790,9 +2792,42 @@ label.import-choice[data-chosen="true"]:hover {
   overflow-wrap: anywhere;
 }
 .import-choice__reasons {
-  color: var(--field-teal-dark);
+  color: var(--field-ink-soft);
   font-size: 14px;
   font-weight: 600;
+}
+/* Exact evidence stays quiet; a wash marks what needs a second look. */
+.import-reason {
+  white-space: nowrap;
+}
+.import-reason[data-tone="exact"] {
+  color: var(--ok-ink);
+}
+.import-reason[data-tone="history"],
+.import-reason[data-tone="similar"],
+.import-missing {
+  padding: 0 5px;
+  border-radius: 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.import-reason[data-tone="history"] {
+  background: var(--ok-tint);
+  color: var(--ok-ink);
+}
+.import-reason[data-tone="similar"] {
+  background: var(--warn-tint);
+  color: var(--gold-tint-ink);
+}
+.import-missing {
+  width: fit-content;
+  background: var(--danger-tint);
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+/* A value that differs from the person's other check-ins keeps its heavier weight. */
+.import-checkins__typed strong .import-missing {
+  font-weight: inherit;
 }
 .import-status {
   color: var(--field-ink-soft);

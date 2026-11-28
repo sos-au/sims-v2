@@ -18,12 +18,14 @@ import { formatDisplayDate, formatDisplayTime } from "@/lib/utils";
 import {
   NO_PEOPLE_MATCH,
   pageRangeText,
-  personLineText,
+  NOT_SUPPLIED,
+  checkInRangeText,
   personNameText,
   personStatusText,
 } from "./import-copy";
 import { PeopleFilters, type TableFilters, tableQuery } from "./people-filters";
 import { PersonCheckIns } from "./person-check-ins";
+import { MissingContact } from "./reason-words";
 import {
   LIST_UNDO_REASON,
   type Picked,
@@ -31,6 +33,21 @@ import {
   SelectionBar,
   type SelectionAccess,
 } from "./selection-bar";
+
+/** Typed name, mobile and check-in range; a missing mobile is marked, not greyed. */
+function PersonLineText({ person }: { person: PersonSummary }) {
+  const range = checkInRangeText(
+    person.row_count,
+    person.first_event_time,
+    person.last_event_time,
+  );
+  return (
+    <span className="import-row__line">
+      {personNameText(person)} ·{" "}
+      {person.mobile || <MissingContact text={NOT_SUPPLIED} />} · {range}
+    </span>
+  );
+}
 
 type Props = {
   filters: TableFilters;
@@ -248,7 +265,7 @@ function PersonHead({
         onClick={onToggle}
       >
         <span className="import-row__text">
-          <span className="import-row__line">{personLineText(person)}</span>
+          <PersonLineText person={person} />
           {status && <span className="import-row__status">{status}</span>}
         </span>
         <ChevronDown aria-hidden="true" data-open={open} />

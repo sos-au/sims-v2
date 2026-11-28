@@ -8,6 +8,7 @@ import {
 } from "@/lib/attendance-intake-api";
 import { NO_CONTACT, SEARCH_MORE_TEXT } from "./import-copy";
 import { ProfileLink } from "./profile-link";
+import { MissingContact } from "./reason-words";
 import { SevadarCentre, SevadarName } from "./sevadar-name";
 import { NoPhotoNote, SevadarPhoto, usePhoto } from "./sevadar-photo";
 import { SevadarStatus } from "./sevadar-status";
@@ -40,8 +41,9 @@ function ResultButton({
         </span>
         <SevadarCentre name={sevadar.centre_name} />
         <span className="import-choice__contact">
-          {[sevadar.mobile, sevadar.email].filter(Boolean).join(" · ") ||
-            NO_CONTACT}
+          {[sevadar.mobile, sevadar.email].filter(Boolean).join(" · ") || (
+            <MissingContact text={NO_CONTACT} />
+          )}
         </span>
         <NoPhotoNote photo={photo} />
       </span>
