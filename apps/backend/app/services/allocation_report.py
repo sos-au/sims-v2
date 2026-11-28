@@ -6,9 +6,9 @@ planners, saved EOI placements. This report never promotes a draft to live seva.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from sqlalchemy import and_, case, func, literal, or_, union
+from sqlalchemy import Select, and_, case, func, literal, or_, union
 from sqlalchemy import select as sa_select
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, SQLModel, col, select
@@ -97,7 +97,7 @@ def _area_ancestors(
 
 def operational_people(event_ids: set[str], area_id: str | None = None):
     """Distinct identities counted by both the aggregate and its people view."""
-    regular = sa_select(
+    regular: Select[Any] = sa_select(
         col(Seva.event_id),
         col(Seva.seva_area_id),
         literal("person").label("kind"),

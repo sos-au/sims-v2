@@ -98,9 +98,9 @@ def _operational(db: Session, demand: SevaDemand, event: Event, access: Effectiv
         sa_select(
             counted.c.kind,
             counted.c.identity,
-            Sangat.first_name,
-            Sangat.last_name,
-            Centre.name,
+            col(Sangat.first_name),
+            col(Sangat.last_name),
+            col(Centre.name),
             func.min(role),
             func.max(role),
         )
