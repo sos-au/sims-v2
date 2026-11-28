@@ -136,58 +136,19 @@ describe("import mutations", () => {
 });
 
 describe("request timeouts", () => {
-  const LONG = [
-    "useRunMatching",
-    "useApplyAcceptClear",
-    "useBulkAssign",
-    "useBulkDelete",
-    "useBulkTag",
-  ];
-
-  it.each(MUTATIONS.filter(([name]) => LONG.includes(name)))(
-    "%s waits two minutes",
-    async (_name, useHook, input) => {
-      vi.mocked(api.post).mockResolvedValue({ data: {} });
-      const { wrapper } = setup();
-      const { result } = renderHook(
-        () => useHook() as ReturnType<typeof hooks.useRunMatching>,
-        { wrapper },
-      );
-      await act(async () => {
-        await result.current.mutateAsync(input as never);
-      });
-      expect(vi.mocked(api.post).mock.calls[0][2]).toMatchObject({
-        timeout: 120000,
-      });
-    },
-  );
-
-  it("upload waits two minutes", async () => {
+  // Each write can touch thousands of check-ins; a bulk undo is as slow as the bulk action.
+  it.each(MUTATIONS)("%s waits two minutes", async (_name, useHook, input) => {
     vi.mocked(api.post).mockResolvedValue({ data: {} });
     const { wrapper } = setup();
-    const { result } = renderHook(() => hooks.useCreateAttendanceImport(), {
-      wrapper,
-    });
+    const { result } = renderHook(
+      () => useHook() as ReturnType<typeof hooks.useRunMatching>,
+      { wrapper },
+    );
     await act(async () => {
-      await result.current.mutateAsync({ file: new File(["a"], "a.csv") });
+      await result.current.mutateAsync(input as never);
     });
-    expect(vi.mocked(api.post).mock.calls[0][2]).toMatchObject({
-      timeout: 120000,
-    });
-  });
-
-  it("matching one person keeps the default timeout", async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: {} });
-    const { wrapper } = setup();
-    const { result } = renderHook(() => hooks.useMatchPerson(), { wrapper });
-    await act(async () => {
-      await result.current.mutateAsync({
-        person_key: "p",
-        rows: ROWS,
-        target_id: "s1",
-      } as never);
-    });
-    expect(vi.mocked(api.post).mock.calls[0][2]).toBeUndefined();
+    const config = vi.mocked(api.post).mock.calls[0][2];
+    expect(config).toMatchObject({ timeout: 120000 });
   });
 });
 

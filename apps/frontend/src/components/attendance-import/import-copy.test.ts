@@ -5,7 +5,6 @@ import {
   alreadyInSimsText,
   assignWarningText,
   fileOptionText,
-  personLineText,
   personStatusText,
   deleteReasonLabel,
   EARLIER_MATCHES_TEXT,
@@ -45,6 +44,31 @@ describe("import copy", () => {
         "full_name_similar:1.00",
       ]),
     ).toEqual(["Same first name", "Same last name"]);
+  });
+
+  it("orders reasons names first, then mobile, then email", () => {
+    expect(
+      reasonsText([
+        "mobile_exact",
+        "email_exact",
+        "last_name_exact",
+        "full_name_similar:0.90",
+        "first_name_exact",
+      ]),
+    ).toEqual([
+      "Same first name",
+      "Same last name",
+      "Same mobile",
+      "Same email",
+    ]);
+    expect(
+      reasonsText([
+        "email_exact",
+        "mobile_exact",
+        "full_name_similar:0.90",
+        "last_name_exact",
+      ]),
+    ).toEqual(["Same last name", "Similar name", "Same mobile", "Same email"]);
   });
 
   it("labels the five delete reasons", () => {
@@ -247,21 +271,6 @@ describe("people table copy", () => {
     deleted_count: 4,
     invalid_count: 1,
   };
-
-  it("writes line 1 with the typed name, mobile and range", () => {
-    expect(personLineText(raj)).toBe(
-      "Raj Kumar · 0412 345 679 · 47 check-ins, 05 Mar 2022 to 18 Jun 2024",
-    );
-    expect(
-      personLineText({
-        ...raj,
-        last_name: null,
-        mobile: "",
-        row_count: 1,
-        last_event_time: raj.first_event_time,
-      }),
-    ).toBe("Raj · Not supplied · 1 check-in, 05 Mar 2022");
-  });
 
   it("writes line 2 in the owner's order, without zero parts", () => {
     expect(personStatusText(raj)).toBe(

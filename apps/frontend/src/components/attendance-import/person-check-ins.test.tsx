@@ -202,6 +202,13 @@ describe("PersonCheckIns typed line", () => {
     expect(field(line, "Old system ID")).toHaveTextContent(
       "Old system ID Not supplied",
     );
+    // A missing email is marked; other missing values stay grey.
+    expect(
+      field(line, "Email").querySelector(".import-missing"),
+    ).not.toBeNull();
+    expect(
+      field(line, "Company name").querySelector(".import-missing"),
+    ).toBeNull();
   });
 
   it("shows a correction after its field", () => {

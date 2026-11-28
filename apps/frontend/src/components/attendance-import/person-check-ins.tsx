@@ -14,6 +14,7 @@ import {
   stateLabel,
   warningText,
 } from "./import-copy";
+import { MissingContact } from "./reason-words";
 
 // The server caps one person's rows at the same number.
 const MAX_ROWS = 1000;
@@ -66,6 +67,8 @@ type TypedField = {
   value: (record: IntakeRecord) => string | null | undefined;
   corrected?: (record: IntakeRecord) => string | null | undefined;
   mobile?: boolean;
+  /** A mobile or email: a missing one is marked, not greyed. */
+  contact?: boolean;
   /** An old system ID is unique to its row, so it never counts as a difference. */
   compared?: boolean;
 };
@@ -86,11 +89,13 @@ const TYPED_FIELDS: readonly TypedField[] = [
     value: (r) => r.raw_mobile,
     corrected: (r) => r.corrected_mobile,
     mobile: true,
+    contact: true,
   },
   {
     label: "Email",
     value: (r) => r.raw_email,
     corrected: (r) => r.corrected_email,
+    contact: true,
   },
   { label: "Visitor status", value: (r) => r.raw_visitor_status },
   { label: "Company name", value: (r) => r.raw_company_name },
@@ -135,7 +140,9 @@ function TypedValue({
   common: string | null;
 }) {
   const shown = (field.value(record) ?? "").trim();
-  const text = shown || NOT_SUPPLIED;
+  const text =
+    shown ||
+    (field.contact ? <MissingContact text={NOT_SUPPLIED} /> : NOT_SUPPLIED);
   const corrected = field.corrected?.(record);
   const differs = common !== null && comparable(field, record) !== common;
   return (

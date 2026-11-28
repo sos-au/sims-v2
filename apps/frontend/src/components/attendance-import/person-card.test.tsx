@@ -188,14 +188,14 @@ describe("PersonCard", () => {
     const { container } = renderCard();
     const first = screen.getAllByRole("radio")[0].closest("label")!;
     expect(first).toHaveTextContent(
-      "Same mobile · Same last name · Similar name",
+      "Same last name · Similar name · Same mobile",
     );
     expect(container.textContent).not.toMatch(/%/);
     expect(container.textContent).not.toMatch(/\d\.\d/);
     const reasons = [...container.querySelectorAll(".import-choice__reasons")];
     expect(reasons.map((node) => node.textContent)).toEqual([
-      "Same mobile · Same last name · Similar name",
-      "Same mobile · Same last name",
+      "Same last name · Similar name · Same mobile",
+      "Same last name · Same mobile",
       "Same last name",
     ]);
     // Only the contact line and the key cap may hold digits: no bare score either.
@@ -609,10 +609,17 @@ describe("PersonCard earlier matches", () => {
     expect(radios[0]).toBeChecked();
     const reasons = [...document.querySelectorAll(".import-choice__reasons")];
     expect(reasons.map((node) => node.textContent)).toEqual([
-      "Matched before · Same mobile · Same last name",
-      "Same mobile · Same last name · Similar name",
+      "Matched before · Same last name · Same mobile",
+      "Same last name · Similar name · Same mobile",
       "Same last name",
     ]);
+    const tones = [...reasons[0].querySelectorAll(".import-reason")].map(
+      (word) => word.getAttribute("data-tone"),
+    );
+    expect(tones).toEqual(["history", "exact", "exact"]);
+    expect(reasons[1].querySelector('[data-tone="similar"]')).toHaveTextContent(
+      "Similar name",
+    );
     expect(
       screen.getAllByText(sevadarName("SVD-MEL-000002 · Asha Kumar")),
     ).toHaveLength(1);
@@ -982,5 +989,60 @@ describe("PersonCard default against contact evidence", () => {
       }),
     );
     expect(screen.getAllByRole("radio")[0]).toBeChecked();
+  });
+});
+
+describe("PersonCard missing contact details", () => {
+  it("marks a missing mobile or email and leaves other missing values plain", async () => {
+    searchResults = [
+      {
+        target_id: "s-8",
+        human_ref: "SVD-MEL-000008",
+        display_name: "Rohan Mehta",
+        status: "Active",
+        mobile: null,
+        email: null,
+        signals: [],
+      },
+    ];
+    const { container } = renderCard(
+      makePerson({
+        mobile: null,
+        email: null,
+        company_names: [],
+        candidates: [
+          {
+            ...candidate("s-1", "Rajesh Kumar", "Active", ["last_name_exact"]),
+            mobile: null,
+            email: null,
+          },
+        ],
+      }),
+    );
+    const typed = (label: string) =>
+      [...container.querySelectorAll(".import-typed__row")].find(
+        (row) => row.querySelector("dt")?.textContent === label,
+      )!;
+    expect(typed("Mobile").querySelector(".import-missing")).toHaveTextContent(
+      "Not supplied",
+    );
+    expect(typed("Email").querySelector(".import-missing")).toHaveTextContent(
+      "Not supplied",
+    );
+    expect(typed("Company name").querySelector(".import-missing")).toBeNull();
+    expect(
+      container.querySelector(".import-choice__contact .import-missing"),
+    ).toHaveTextContent("No mobile or email");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Find someone else" }),
+    );
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Rohan",
+    );
+    expect(
+      container.querySelector(".import-find__text .import-missing"),
+    ).toHaveTextContent("No mobile or email");
   });
 });

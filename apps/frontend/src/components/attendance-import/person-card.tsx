@@ -32,6 +32,7 @@ import {
 } from "./import-copy";
 import { PersonCheckIns } from "./person-check-ins";
 import { ProfileLink } from "./profile-link";
+import { MissingContact, ReasonWords } from "./reason-words";
 import { SevadarCentre, SevadarName } from "./sevadar-name";
 import { NoPhotoNote, SevadarPhoto, usePhoto } from "./sevadar-photo";
 import { SevadarStatus } from "./sevadar-status";
@@ -65,18 +66,25 @@ function Typed({
   label,
   value,
   corrected,
+  contact = false,
 }: {
   label: string;
   value: string | null | undefined;
   corrected?: string;
+  /** A mobile or email: a missing one is marked, not greyed. */
+  contact?: boolean;
 }) {
   return (
     <div className="import-typed__row">
       <dt>{label}</dt>
       <dd>
-        <span data-empty={value ? undefined : true}>
-          {value || NOT_SUPPLIED}
-        </span>
+        {!value && contact ? (
+          <MissingContact text={NOT_SUPPLIED} />
+        ) : (
+          <span data-empty={value ? undefined : true}>
+            {value || NOT_SUPPLIED}
+          </span>
+        )}
         {corrected && (
           <span className="import-typed__corrected">
             {correctedText(corrected)}
@@ -104,8 +112,18 @@ function TypedValues({ person }: { person: PersonGroup }) {
           value={person.last_name}
           corrected={fixed.last_name}
         />
-        <Typed label="Mobile" value={person.mobile} corrected={fixed.mobile} />
-        <Typed label="Email" value={person.email} corrected={fixed.email} />
+        <Typed
+          label="Mobile"
+          value={person.mobile}
+          corrected={fixed.mobile}
+          contact
+        />
+        <Typed
+          label="Email"
+          value={person.email}
+          corrected={fixed.email}
+          contact
+        />
         <Typed
           label="Visitor status"
           value={person.visitor_statuses.join(", ")}
@@ -166,10 +184,10 @@ function ChoiceText({ id, choice }: { id?: string; choice: Choice }) {
           <SevadarStatus status={choice.status} />
         </span>
         <SevadarCentre name={choice.centre_name} />
-        <span className="import-choice__contact">{contact || NO_CONTACT}</span>
-        {reasons.length > 0 && (
-          <span className="import-choice__reasons">{reasons.join(" · ")}</span>
-        )}
+        <span className="import-choice__contact">
+          {contact || <MissingContact text={NO_CONTACT} />}
+        </span>
+        <ReasonWords reasons={reasons} />
         <NoPhotoNote photo={photo} />
       </span>
     </span>
