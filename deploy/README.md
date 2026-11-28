@@ -307,8 +307,13 @@ uv run --locked python -m app.legacy_migration rehearse \
   --source-db /absolute/source.sqlite \
   --source-media /absolute/source-media \
   --run-path /absolute/migration-run \
+  --database-centre CODE \
+  --application-revision REV \
   --destination-db /absolute/rehearsal.sqlite
 ```
+
+`--application-revision` is required unless the `APP_REVISION` environment
+variable is set.
 
 Use the migration CLI's inspect, snapshot, rehearse, compare, report and
 publish-check commands as required by the centre's migration record. Do not
@@ -323,13 +328,27 @@ keep its run directory outside `/var/lib/sims`.
 
 After the centre owner reviews the migration report and publish check:
 
-1. Stop writers and place the reviewed database and media in the production
+1. Run the identifier backfill against the reviewed database file, which must
+   still be outside `/var/lib/sims`:
+
+   ```sh
+   cd /opt/sims/apps/backend
+   DB_URL=sqlite:////absolute/reviewed.sqlite uv run --locked python -m app.cli backfill-identifiers --database-centre CODE --apply
+   ```
+
+   Run it before the database is placed and before anyone uses the app. A
+   record added first takes the first SVD numbers, and those then clash with
+   the v1 numbers.
+2. Stop writers and place the reviewed database and media in the production
    current-data handoff location with service ownership and no symlinks.
-2. Keep the retained migration evidence under
+3. Keep the retained migration evidence under
    `/var/lib/sims/retained-migration-evidence`.
-3. Run `simsctl update`. It creates a backup of the pre-handoff state, runs the
+4. Run `simsctl update`. It creates a backup of the pre-handoff state, runs the
    current Alembic migrations in the Compose `migrate` service, starts the full
    stack and waits for health.
+
+Downgrading Alembic below `0160_open_session_index_live_rows` is refused while
+any sevadar-day holds more than one open session.
 
 Do not copy an extracted backup payload into the current data directory. Do not
 run legacy migration against the live database. If the report is blocked or the

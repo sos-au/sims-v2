@@ -54,20 +54,22 @@ uv run python -m app.legacy_migration inspect --source-db V1_DB --source-media V
 uv run python -m app.legacy_migration snapshot --source-db V1_DB --source-media V1_MEDIA \
   --run-path RUN_DIR
 uv run python -m app.legacy_migration rehearse --source-db V1_DB --source-media V1_MEDIA \
-  --run-path RUN_DIR --database-centre CODE --destination-db NEW_DB \
-  [--decisions FILE] [--archive FILE] [--passphrase-file FILE]
+  --run-path RUN_DIR --database-centre CODE --application-revision REV \
+  --destination-db NEW_DB [--decisions FILE] [--archive FILE] [--passphrase-file FILE]
 uv run python -m app.legacy_migration report --run-path RUN_DIR
 ```
 
 `rehearse` builds a fresh target database and writes the run evidence to `RUN_DIR`.
 Resolve any questions the report raises in a decisions file and run `rehearse` again.
 When the report is clean, `export --run-path RUN_DIR --output BUNDLE` seals the evidence.
-`import --bundle BUNDLE --run-path RUN_DIR` verifies it and loads it into the target.
+`import --bundle BUNDLE --run-path RUN_DIR` verifies the sealed bundle and unpacks it into a
+new run directory. It does not touch any database.
 `compare` checks a source and a target database against each other. `publish-check` checks
 an approval (`--run`, `--approve`, `--destination-db`, `--receipt`) without promoting.
 
-After the import, give every sevadar, sangat and family its human reference (SVD
-references keep the v1 number). The command previews by default; add `--apply` to write:
+Run the backfill right after the import and before anyone uses the app. It gives every
+sevadar, sangat and family its human reference (SVD references keep the v1 number). The
+command previews by default; add `--apply` to write:
 
 ```bash
 uv run python -m app.cli backfill-identifiers --database-centre CODE [--apply]
