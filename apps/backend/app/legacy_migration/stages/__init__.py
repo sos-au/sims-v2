@@ -16,6 +16,7 @@ from .operations import (
 )
 from .people import migrate_people
 from .reference import migrate_reference
+from .references import migrate_references
 from .sevadars import migrate_sevadars, sevadars_decision_issues
 
 STAGE_ORDER = (
@@ -23,6 +24,7 @@ STAGE_ORDER = (
     "identities",
     "people",
     "sevadars",
+    "references",
     "cards",
     "evidence",
     "operations",
@@ -48,6 +50,7 @@ __all__ = [
     "operations_decision_issues",
     "migrate_people",
     "migrate_reference",
+    "migrate_references",
     "migrate_sevadars",
     "migrate_evidence",
     "run_evidence_stage",

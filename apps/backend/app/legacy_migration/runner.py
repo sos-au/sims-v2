@@ -76,6 +76,7 @@ from app.legacy_migration.stages import (
     migrate_operations,
     migrate_people,
     migrate_reference,
+    migrate_references,
     migrate_sevadars,
     operations_decision_issues,
     reconcile_attendance,
@@ -957,6 +958,8 @@ def _report_counts(
     for result in stages:
         counts[f"stage:{result.stage}:processed"] = result.processed
         counts[f"stage:{result.stage}:issues"] = len(result.issue_ids)
+        for name, value in result.counts:
+            counts[f"stage:{result.stage}:{name}"] = value
     return counts
 
 
@@ -1870,6 +1873,8 @@ def run_migration(
                             database_centre_state=_database_centre_state,
                         )
                         if stage == "sevadars"
+                        else migrate_references(context)
+                        if stage == "references"
                         else migrate_cards(
                             context,
                             source,

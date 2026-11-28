@@ -175,6 +175,12 @@ _FIXED_STAGE_DATA = (
         ),
         ("ledger.jsonl",),
     ),
+    (
+        "references",
+        ("sangat_person", "sangat_family", "sevamgmt_sevadar"),
+        ("external_identifier_alias", "identifier_namespace"),
+        (),
+    ),
     ("cards", ("sevamgmt_sevadar_idcard",), ("id_card", "id_card_event"), ("ledger.jsonl",)),
     (
         "evidence",

@@ -67,10 +67,5 @@ new run directory. It does not touch any database.
 `compare` checks a source and a target database against each other. `publish-check` checks
 an approval (`--run`, `--approve`, `--destination-db`, `--receipt`) without promoting.
 
-Run the backfill right after the import and before anyone uses the app. It gives every
-sevadar, sangat and family its human reference (SVD references keep the v1 number). The
-command previews by default; add `--apply` to write:
-
-```bash
-uv run python -m app.cli backfill-identifiers --database-centre CODE [--apply]
-```
+The migration gives every sevadar, sangat member and family its reference: a v1 sevadar's
+SVD number is its v1 sevadar number, and sangat and family references start at 1000.

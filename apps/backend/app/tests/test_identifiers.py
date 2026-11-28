@@ -2,6 +2,7 @@
 
 import re
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -400,6 +401,94 @@ def test_ensure_human_references_refuses_duplicate_v1_number(
 
     with pytest.raises(IdentifierAliasConflict, match="v1 sevadar number 1020 "):
         ensure_human_references(session, writer_id="fixture")
+
+
+def _references(session: Session, entity_type: str) -> list[str]:
+    return sorted(
+        session.exec(
+            select(ExternalIdentifierAlias.external_id).where(
+                ExternalIdentifierAlias.entity_type == entity_type
+            )
+        ).all()
+    )
+
+
+def _next_sequences(session: Session) -> dict[str, int]:
+    return dict(
+        session.exec(
+            select(IdentifierNamespace.entity_type, IdentifierNamespace.next_sequence)
+        ).all()
+    )
+
+
+def _people_and_family(session: Session, centre_id: str) -> None:
+    _make_sangat(session, centre_id, "First")
+    _make_sangat(session, centre_id, "Second")
+    _make_sevadar(session, centre_id, "Low", 1020)
+    session.add(Family(centre_id=centre_id))
+    session.commit()
+
+
+def test_sangat_and_family_references_start_at_one_by_default(
+    session, configure_database_centre
+) -> None:
+    centre = _make_centre(session, "XXX")
+    _people_and_family(session, centre.id)
+    configure_database_centre(session, centre.id)
+
+    ensure_human_references(session, writer_id="fixture")
+
+    assert _references(session, "sangat") == ["SGT-XXX-000001", "SGT-XXX-000002", "SGT-XXX-000003"]
+    assert _references(session, "family") == ["FAM-XXX-000001"]
+    assert _references(session, "sevadar") == ["SVD-XXX-001020"]
+
+
+def test_first_sangat_and_family_sequence_raises_those_counters(
+    session, configure_database_centre
+) -> None:
+    centre = _make_centre(session, "XXX")
+    _people_and_family(session, centre.id)
+    configure_database_centre(session, centre.id)
+
+    ensure_human_references(session, writer_id="fixture", first_sangat_family_sequence=1000)
+
+    assert _references(session, "sangat") == ["SGT-XXX-001000", "SGT-XXX-001001", "SGT-XXX-001002"]
+    assert _references(session, "family") == ["FAM-XXX-001000"]
+    assert _references(session, "sevadar") == ["SVD-XXX-001020"]
+    assert _next_sequences(session) == {"sangat": 1003, "family": 1001, "sevadar": 1021}
+
+
+def test_first_sangat_and_family_sequence_never_lowers_a_counter(
+    session, configure_database_centre
+) -> None:
+    centre = _make_centre(session, "XXX")
+    _make_sangat(session, centre.id, "Only")
+    session.add(
+        IdentifierNamespace(
+            centre_id=centre.id, entity_type="sangat", prefix="SGT-XXX", next_sequence=1500
+        )
+    )
+    session.commit()
+    configure_database_centre(session, centre.id)
+
+    ensure_human_references(session, writer_id="fixture", first_sangat_family_sequence=1000)
+
+    assert _references(session, "sangat") == ["SGT-XXX-001500"]
+    assert _next_sequences(session)["sangat"] == 1501
+
+
+@pytest.mark.parametrize("value", [0, -1, 1_000_000, True, 12.5, "1000"])
+def test_first_sangat_and_family_sequence_must_be_a_valid_sequence(
+    session, configure_database_centre, value: Any
+) -> None:
+    centre = _make_centre(session, "XXX")
+    _make_sangat(session, centre.id, "Only")
+    configure_database_centre(session, centre.id)
+
+    with pytest.raises(IdentifierError, match="first sangat and family reference number"):
+        ensure_human_references(session, writer_id="fixture", first_sangat_family_sequence=value)
+
+    assert session.exec(select(ExternalIdentifierAlias)).all() == []
 
 
 def test_explicit_sequence_must_sit_below_the_counter(session) -> None:

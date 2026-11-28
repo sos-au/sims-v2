@@ -914,6 +914,26 @@ def _sevadar_v1_numbers(db: Session) -> dict[str, int]:
     return numbers
 
 
+def _check_first_sequence(value: int) -> None:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not 1 <= value <= MAX_REFERENCE_SEQUENCE
+    ):
+        raise IdentifierError(
+            "Human references cannot be allocated because the first sangat and family "
+            f"reference number {value!r} is not a whole number from 1 to "
+            f"{MAX_REFERENCE_SEQUENCE}."
+        )
+
+
+def _counter_floor(entity_type: str, v1_numbers: dict[str, int], first_sequence: int) -> int:
+    """Return the lowest counter value an entity type needs before references are given."""
+    if entity_type == "sevadar":
+        return max(v1_numbers.values()) + 1 if v1_numbers else 1
+    return first_sequence
+
+
 def _ensure_reference(
     db: Session,
     *,
@@ -972,13 +992,16 @@ def ensure_human_references(
     writer_id: str,
     created_by: str | None = None,
     lease_seconds: int = 30,
+    first_sangat_family_sequence: int = 1,
 ) -> tuple[HumanReferenceEnsureRecord, ...]:
     """Ensure deterministic references in the configured database-centre namespace.
 
     A sevadar with a SIMS v1 number gets that number as its sequence. The sevadar
     counter first rises past the highest v1 number, so references made in v2 follow
-    it. Existing references never change.
+    it. The sangat and family counters first rise to ``first_sangat_family_sequence``.
+    No counter is ever lowered, and existing references never change.
     """
+    _check_first_sequence(first_sangat_family_sequence)
     configured_centre_id = database_centre_id(db)
     configured_centre = db.get(Centre, configured_centre_id)
     if configured_centre is None:
@@ -998,8 +1021,9 @@ def ensure_human_references(
             lease_seconds=lease_seconds,
         )
         try:
-            if entity_type == "sevadar" and v1_numbers:
-                _raise_sequence_floor(db, lease, floor=max(v1_numbers.values()) + 1)
+            floor = _counter_floor(entity_type, v1_numbers, first_sangat_family_sequence)
+            if floor > 1:
+                _raise_sequence_floor(db, lease, floor=floor)
             for row in db.execute(text(query)).all():
                 entity_uuid = str(row[0])
                 v1_number = v1_numbers.get(entity_uuid) if entity_type == "sevadar" else None
