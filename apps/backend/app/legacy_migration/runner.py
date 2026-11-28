@@ -14,7 +14,7 @@ import sys
 import tempfile
 import uuid
 from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -101,6 +101,28 @@ from app.services.identifiers import SIMSV1_STATE_PREFIXES
 
 class TargetError(ValueError):
     """Raised when a destination is not a new run-owned target."""
+
+
+StageProgress = Callable[[StageResult, Mapping[str, int]], None]
+
+
+def _send_progress(
+    progress: StageProgress | None,
+    result: StageResult,
+    ledger: DispositionLedger,
+    before: dict[str, int],
+) -> dict[str, int]:
+    """Give the caller a finished stage with the row outcomes that stage recorded."""
+    if progress is None:
+        return before
+    after = ledger.disposition_counts()
+    recorded = {
+        outcome: count - before.get(outcome, 0)
+        for outcome, count in after.items()
+        if count != before.get(outcome, 0)
+    }
+    progress(result, recorded)
+    return after
 
 
 @dataclass(frozen=True, slots=True)
@@ -1635,6 +1657,7 @@ def run_migration(
     archive_destination: Path | None = None,
     passphrase_file: Path | None = None,
     publish: bool = True,
+    progress: StageProgress | None = None,
 ) -> MigrationResult:
     """Validate immutable inputs, migrate ordered stages and seal a fresh target."""
     if not isinstance(database_centre_code, str):
@@ -1814,12 +1837,14 @@ def run_migration(
                     "requested_code": database_centre_code,
                 }
                 _database_centre_state: str | None = None
+                ledger_outcomes = ledger.disposition_counts() if progress is not None else {}
                 for stage in STAGE_ORDER:
                     if stage == "archive" and archive_destination is None:
                         continue
                     if stage == "reference":
                         result = migrate_reference(context, source, batch_size=config.batch_size)
                         stage_results.append(result)
+                        ledger_outcomes = _send_progress(progress, result, ledger, ledger_outcomes)
                         if result.status is RunStatus.BLOCKED:
                             blocked = True
                             break
@@ -1837,6 +1862,7 @@ def run_migration(
                                 error=str(error),
                             )
                             stage_results.append(stopped)
+                            _send_progress(progress, stopped, ledger, ledger_outcomes)
                             break
                         continue
                     if stage == "sevadars" and _database_centre_state is None:
@@ -1903,6 +1929,7 @@ def run_migration(
                     if stage == "archive" and result.status is RunStatus.SUCCEEDED:
                         archive_staged = True
                     stage_results.append(result)
+                    ledger_outcomes = _send_progress(progress, result, ledger, ledger_outcomes)
                     if result.status is RunStatus.BLOCKED:
                         blocked = True
                     if result.status is RunStatus.FAILED:

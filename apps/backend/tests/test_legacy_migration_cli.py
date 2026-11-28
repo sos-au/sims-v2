@@ -41,6 +41,7 @@ from app.legacy_migration.reports import (
 )
 from app.legacy_migration.schema import current_alembic_head
 from app.legacy_migration.source import SourceManifest
+from tests.helpers.legacy_database import LegacyDatabaseFixture, build_legacy_database
 
 pytestmark = [pytest.mark.unit, pytest.mark.migration]
 
@@ -61,6 +62,44 @@ def _write_valid_mapping_bundle(run: Path) -> None:
     bundle.mkdir()
     for name in CANONICAL_MAPPING_FILES:
         (bundle / name).write_bytes((source / name).read_bytes())
+
+
+def _line_value(output: str, label: str) -> str:
+    """Return the text after "<label>: " on the one line that starts with the label."""
+    values = [
+        line.removeprefix(f"{label}: ")
+        for line in output.splitlines()
+        if line.startswith(f"{label}: ")
+    ]
+    assert len(values) == 1, output
+    return values[0]
+
+
+def _section(lines: list[str], heading: str) -> list[str]:
+    """Return the indented lines under one summary heading."""
+    start = lines.index(heading) + 1
+    end = start
+    while end < len(lines) and lines[end].startswith("  "):
+        end += 1
+    return lines[start:end]
+
+
+def _rehearse_args(fixture: LegacyDatabaseFixture, root: Path) -> list[str]:
+    return [
+        "rehearse",
+        "--source-db",
+        str(fixture.database_path),
+        "--source-media",
+        str(fixture.media_root),
+        "--run-path",
+        str(root / "run"),
+        "--database-centre",
+        "EC",
+        "--destination-db",
+        str(root / "out" / "target.sqlite"),
+        "--application-revision",
+        "rev-invented-1",
+    ]
 
 
 def test_cli_exposes_all_controlled_commands() -> None:
@@ -142,10 +181,16 @@ def test_compare_cli_digest_binds_database_content(
         connection.commit()
         connection.close()
     assert main(["compare", "--source-db", str(source), "--destination-db", str(target)]) == 2
-    summary = json.loads(capsys.readouterr().out)
-    assert summary["source_db_sha256"] != summary["target_db_sha256"]
-    assert summary["source_canonical_sha256"] != summary["target_canonical_sha256"]
-    assert summary["reconciliation_digest"]
+    output = capsys.readouterr().out
+    assert output.splitlines()[0] == "Comparison result: the comparison did not pass (BLOCKED)."
+    assert _line_value(output, "Source database digest") != _line_value(
+        output, "Target database digest"
+    )
+    assert _line_value(output, "Source content digest") != _line_value(
+        output, "Target content digest"
+    )
+    assert len(_line_value(output, "Comparison digest")) == 64
+    assert "{" not in output
 
 
 def test_compare_cli_rejects_oversized_projection(
@@ -178,7 +223,12 @@ def test_compare_cli_rejects_oversized_projection(
         )
         == 1
     )
-    assert json.loads(capsys.readouterr().err)["error"] == "ValueError"
+    error = capsys.readouterr().err
+    assert error.strip() == (
+        f"Compare the databases cannot be completed because the file {projection} is too "
+        "large: the limit is 8 MB. Use a smaller file, then run the command again."
+    )
+    assert "ValueError" not in error
 
 
 def test_cli_json_inputs_reject_symlinks_and_oversized_decisions(tmp_path: Path) -> None:
@@ -967,3 +1017,147 @@ def test_blocked_report_is_not_publishable(tmp_path: Path) -> None:
             destination=tmp_path / "fresh.sqlite",
             receipt=tmp_path / "receipt.json",
         )
+
+
+def test_rehearse_without_application_revision_prints_the_refusal(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("APP_REVISION", raising=False)
+    fixture = build_legacy_database(tmp_path / "source")
+
+    assert main(_rehearse_args(fixture, tmp_path)[:-2]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.err.strip() == (
+        "Rehearse the migration cannot be completed because the option "
+        "--application-revision is missing. Add --application-revision with the app "
+        "revision, or set APP_REVISION, then run the command again."
+    )
+    assert "ValueError" not in captured.err
+    assert captured.out == ""
+    assert not (tmp_path / "run").exists()
+
+
+def test_rehearse_with_an_existing_destination_prints_its_refusal(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    destination = tmp_path / "out" / "target.sqlite"
+    destination.parent.mkdir()
+    destination.write_bytes(b"invented earlier target")
+
+    assert main(_rehearse_args(fixture, tmp_path)) == 1
+
+    assert capsys.readouterr().err.strip() == (
+        "Rehearse the migration cannot be completed because the destination database "
+        f"{destination} already exists. Choose a new --destination-db, or move the old "
+        "file away, then run the command again."
+    )
+
+
+def test_rehearse_prints_the_stage_that_stopped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.legacy_migration.runner as runner_module
+    from app.legacy_migration.types import RunStatus, StageResult
+
+    def stop(_context: object) -> StageResult:
+        return StageResult("references", RunStatus.FAILED, error="invented stop for this test")
+
+    monkeypatch.setattr(runner_module, "migrate_references", stop)
+    fixture = build_legacy_database(tmp_path / "source")
+
+    assert main(_rehearse_args(fixture, tmp_path)) == 2
+
+    captured = capsys.readouterr()
+    report_path = tmp_path / "run" / "final-report.json"
+    errors = captured.err.splitlines()
+    assert errors[0] == (
+        "Rehearse the migration cannot be completed because the references stage stopped. "
+        "Correct the cause in the error below, then run the command again."
+    )
+    assert "Stage: references" in errors
+    assert "Error: invented stop for this test" in errors
+    assert f"Final report: {report_path}" in errors
+    assert report_path.is_file()
+    assert "Migration result: failed (FAILED)" in captured.out.splitlines()
+
+
+def test_blocked_rehearsal_prints_progress_and_the_final_summary(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    run = tmp_path / "run"
+
+    assert main(_rehearse_args(fixture, tmp_path)) == 2
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    lines = captured.out.splitlines()
+    assert lines[0] == (
+        "Stage reference finished (SUCCEEDED): 23 migrated (MIGRATE), "
+        "1 migrated with a recorded change (TRANSFORMED)"
+    )
+    assert "Stage references finished (SUCCEEDED): no v1 rows recorded" in lines
+    assert "Migration result: blocked (BLOCKED)" in lines
+    assert f"Source file: {fixture.database_path}" in lines
+    assert "Database centre: EC" in lines
+    assert f"Migrated database: {run / 'target' / 'target.sqlite'}" in lines
+    assert f"Run folder: {run}" in lines
+    stages = _section(lines, "Stages:")
+    assert stages[0] == "  reference: finished (SUCCEEDED), 26 rows processed"
+    assert "  people: blocked (BLOCKED), 5 rows processed, 1 open question" in stages
+    assert len(stages) == 10
+    tables = _section(lines, "Rows by v1 table:")
+    assert "  sangat_person: 2 migrated (MIGRATE), 1 held for review (QUARANTINED)" in tables
+    assert len(tables) < 40
+    assert _section(lines, "References given:") == [
+        "  sevadars: 2",
+        "  sangat members: 2",
+        "  families: 1",
+    ]
+    questions = _section(lines, "Open questions: 16")
+    assert (
+        "  SEVA_SCOPE_CONFLICT (2): assignment centre, event, sevadar and area scopes conflict"
+        in questions
+    )
+    assert f"  Question list: {run / 'issues.json'}" in questions
+    assert f"  Question details: {run / 'issue-details.jsonl'}" in questions
+    assert lines[-1] == (
+        "Next step: answer the open questions in a decisions file, then run rehearse again "
+        "with --decisions FILE."
+    )
+
+
+def test_report_prints_the_same_summary_as_the_rehearsal(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    assert main(_rehearse_args(fixture, tmp_path)) == 2
+    rehearsal = capsys.readouterr().out
+
+    assert main(["report", "--run-path", str(tmp_path / "run")]) == 2
+
+    report = capsys.readouterr().out
+    assert report.startswith("Migration result: blocked (BLOCKED)\n")
+    assert rehearsal.endswith(report)
+
+
+def test_inspect_and_snapshot_print_plain_results(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = build_legacy_database(tmp_path / "source")
+    source = ["--source-db", str(fixture.database_path), "--source-media", str(fixture.media_root)]
+    tables = len(_manifest_payload(fixture.database_path, fixture.media_root)[0]["tables"])
+    run = tmp_path / "snapshot"
+
+    assert main(["inspect", *source]) == 0
+    inspected = capsys.readouterr().out
+    assert main(["snapshot", *source, "--run-path", str(run)]) == 0
+    snapshot = capsys.readouterr().out
+
+    assert inspected.splitlines()[0] == f"Inspection finished: {tables} v1 tables."
+    assert snapshot.splitlines()[0] == f"Snapshot taken in {run}: {tables} v1 tables."
+    for label in ("Source database digest", "Media digest"):
+        assert _line_value(snapshot, label) == _line_value(inspected, label)
+        assert len(_line_value(inspected, label)) == 64
