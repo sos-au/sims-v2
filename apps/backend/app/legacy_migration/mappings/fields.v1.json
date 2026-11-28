@@ -1666,38 +1666,38 @@
         },
         {
           "source_column": "action_time",
-          "action": "archive",
-          "target_column": null
+          "action": "migrate",
+          "target_column": "created_at"
         },
         {
           "source_column": "object_id",
-          "action": "archive",
-          "target_column": null
+          "action": "migrate",
+          "target_column": "entity_id"
         },
         {
           "source_column": "object_repr",
-          "action": "archive",
-          "target_column": null
+          "action": "migrate",
+          "target_column": "reason"
         },
         {
           "source_column": "change_message",
-          "action": "archive",
-          "target_column": null
+          "action": "migrate",
+          "target_column": "new_value"
         },
         {
           "source_column": "content_type_id",
-          "action": "archive",
-          "target_column": null
+          "action": "migrate",
+          "target_column": "entity_type"
         },
         {
           "source_column": "user_id",
-          "action": "archive",
-          "target_column": null
+          "action": "migrate",
+          "target_column": "created_by"
         },
         {
           "source_column": "action_flag",
-          "action": "archive",
-          "target_column": null
+          "action": "migrate",
+          "target_column": "action"
         }
       ]
     },

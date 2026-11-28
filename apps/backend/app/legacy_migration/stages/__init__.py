@@ -1,3 +1,4 @@
+from .admin_log import migrate_admin_log
 from .archive import archive_decision_issues, migrate_archive, run_archive_stage
 from .attendance import (
     attendance_decision_issues,
@@ -26,11 +27,13 @@ STAGE_ORDER = (
     "evidence",
     "operations",
     "attendance",
+    "admin_log",
     "archive",
 )
 
 
 __all__ = [
+    "migrate_admin_log",
     "archive_decision_issues",
     "run_archive_stage",
     "migrate_archive",

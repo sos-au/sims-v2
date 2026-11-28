@@ -206,6 +206,7 @@ _FIXED_STAGE_DATA = (
         ("sevadar_attendance", "sangat_attendance"),
         ("ledger.jsonl",),
     ),
+    ("admin_log", ("django_admin_log",), ("audit_log",), ("ledger.jsonl",)),
     (
         "archive",
         (
@@ -213,7 +214,6 @@ _FIXED_STAGE_DATA = (
             "sevamgmt_skill",
             "sevamgmt_sevadar_skills",
             "configmgmt_dataimport",
-            "django_admin_log",
             "django_migrations",
             "django_session",
         ),

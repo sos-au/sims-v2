@@ -112,7 +112,7 @@ def test_source_digest_is_unchanged_and_quarantine_propagates(tmp_path: Path) ->
     after = hashlib.sha256(fixture.database_path.read_bytes()).hexdigest()
     assert result.status is RunStatus.BLOCKED
     assert before == after
-    assert result.stages[-1].issue_ids
+    assert next(stage for stage in result.stages if stage.stage == "attendance").issue_ids
     with closing(sqlite3.connect(result.target_db)) as connection:
         assert connection.execute("SELECT COUNT(*) FROM sangat").fetchone()[0] == 2
         assert connection.execute("SELECT COUNT(*) FROM migration_provenance").fetchone()[0] == 0

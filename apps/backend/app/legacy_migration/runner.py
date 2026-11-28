@@ -67,6 +67,7 @@ from app.legacy_migration.stages import (
     attendance_decision_issues,
     evidence_decision_issues,
     identity_decision_issues,
+    migrate_admin_log,
     migrate_archive,
     migrate_attendance,
     migrate_cards,
@@ -1310,6 +1311,7 @@ def _stage_sources(
         "attandancemgmt_sangat_attendance",
         "sevamgmt_seva_area_detail",
         "sevamgmt_seva",
+        "django_admin_log",
     )
     if include_retired:
         tables += (
@@ -1317,7 +1319,6 @@ def _stage_sources(
             "sevamgmt_skill",
             "sevamgmt_sevadar_skills",
             "configmgmt_dataimport",
-            "django_admin_log",
             "django_migrations",
         )
     for table in tables:
@@ -1891,6 +1892,8 @@ def run_migration(
                             validated_decisions,
                             batch_size=config.batch_size,
                         )
+                        if stage == "attendance"
+                        else migrate_admin_log(context, source, batch_size=config.batch_size)
                     )
                     if stage == "archive" and result.status is RunStatus.SUCCEEDED:
                         archive_staged = True
