@@ -1,7 +1,7 @@
 .panel {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "heading heading" "picker actions" "note note";
+  grid-template-columns: minmax(0, 35rem) minmax(9rem, 12rem) 1fr;
+  grid-template-areas: "heading heading heading" "picker role actions" "note note note";
   align-items: end;
   gap: 0.35rem 1rem;
   padding: 0.7rem 1rem;
@@ -9,8 +9,15 @@
   border-block-end: 1px solid var(--field-rule);
   border-inline-start: 3px solid var(--field-teal);
 }
-.heading {
+.title {
   grid-area: heading;
+}
+.scope {
+  margin: 0.2rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+}
+.heading {
   color: var(--field-ink);
   font-size: 0.93rem;
   font-weight: 700;
@@ -33,6 +40,21 @@
 .label {
   display: block;
   margin-bottom: 0.25rem;
+}
+.role {
+  grid-area: role;
+  align-self: start;
+  min-width: 0;
+}
+.role select {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.4rem;
+  background: var(--field-surface);
+  color: var(--field-ink);
+  font: inherit;
 }
 .inputGroup {
   display: flex;
@@ -177,8 +199,8 @@
 }
 @media (max-width: 850px) {
   .panel {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "heading" "picker" "note" "actions";
+    grid-template-columns: minmax(0, 1fr) minmax(8.5rem, auto);
+    grid-template-areas: "heading heading" "picker role" "note note" "actions actions";
     gap: 0.4rem;
   }
   .actions {
@@ -189,6 +211,15 @@
   }
   .input,
   .option {
+    min-height: 2.75rem;
+  }
+}
+@media (max-width: 30rem) {
+  .panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "heading" "picker" "role" "note" "actions";
+  }
+  .role select {
     min-height: 2.75rem;
   }
 }

@@ -186,7 +186,7 @@ def test_language_catalog_exposes_canonical_codes(authz_client, session):
             "languages"
         ]
     }
-    assert len(rows) == 35
+    assert len(rows) == 43
     assert rows == sorted(rows, key=lambda row: row["name"])
     assert {row["code"] for row in rows} == expected_codes
     assert all(set(row) == {"id", "code", "name"} for row in rows)

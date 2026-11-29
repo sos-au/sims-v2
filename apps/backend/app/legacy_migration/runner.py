@@ -14,7 +14,7 @@ import sys
 import tempfile
 import uuid
 from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -67,6 +67,7 @@ from app.legacy_migration.stages import (
     attendance_decision_issues,
     evidence_decision_issues,
     identity_decision_issues,
+    migrate_admin_log,
     migrate_archive,
     migrate_attendance,
     migrate_cards,
@@ -75,6 +76,7 @@ from app.legacy_migration.stages import (
     migrate_operations,
     migrate_people,
     migrate_reference,
+    migrate_references,
     migrate_sevadars,
     operations_decision_issues,
     reconcile_attendance,
@@ -99,6 +101,28 @@ from app.services.identifiers import SIMSV1_STATE_PREFIXES
 
 class TargetError(ValueError):
     """Raised when a destination is not a new run-owned target."""
+
+
+StageProgress = Callable[[StageResult, Mapping[str, int]], None]
+
+
+def _send_progress(
+    progress: StageProgress | None,
+    result: StageResult,
+    ledger: DispositionLedger,
+    before: dict[str, int],
+) -> dict[str, int]:
+    """Give the caller a finished stage with the row outcomes that stage recorded."""
+    if progress is None:
+        return before
+    after = ledger.disposition_counts()
+    recorded = {
+        outcome: count - before.get(outcome, 0)
+        for outcome, count in after.items()
+        if count != before.get(outcome, 0)
+    }
+    progress(result, recorded)
+    return after
 
 
 @dataclass(frozen=True, slots=True)
@@ -874,12 +898,6 @@ def _assignment_projection_digest(
                 if row["end_date"] not in (None, "")
                 else None
             )
-            if (
-                expected_start_date is not None
-                and expected_end_date is not None
-                and expected_end_date < expected_start_date
-            ):
-                expected_end_date = expected_start_date
             expected = {
                 "id": str(source_to_target_id(source_system, "sevamgmt_seva", row["id"])),
                 "sevadar_id": str(
@@ -920,6 +938,7 @@ _ASSIGNMENT_DISPOSITIONS = (
     "MIGRATE",
     "TRANSFORMED",
     "ARCHIVED_EXCEPTION",
+    "SKIP",
     "QUARANTINED",
 )
 
@@ -961,6 +980,8 @@ def _report_counts(
     for result in stages:
         counts[f"stage:{result.stage}:processed"] = result.processed
         counts[f"stage:{result.stage}:issues"] = len(result.issue_ids)
+        for name, value in result.counts:
+            counts[f"stage:{result.stage}:{name}"] = value
     return counts
 
 
@@ -1315,6 +1336,7 @@ def _stage_sources(
         "attandancemgmt_sangat_attendance",
         "sevamgmt_seva_area_detail",
         "sevamgmt_seva",
+        "django_admin_log",
     )
     if include_retired:
         tables += (
@@ -1322,7 +1344,6 @@ def _stage_sources(
             "sevamgmt_skill",
             "sevamgmt_sevadar_skills",
             "configmgmt_dataimport",
-            "django_admin_log",
             "django_migrations",
         )
     for table in tables:
@@ -1636,6 +1657,7 @@ def run_migration(
     archive_destination: Path | None = None,
     passphrase_file: Path | None = None,
     publish: bool = True,
+    progress: StageProgress | None = None,
 ) -> MigrationResult:
     """Validate immutable inputs, migrate ordered stages and seal a fresh target."""
     if not isinstance(database_centre_code, str):
@@ -1815,12 +1837,14 @@ def run_migration(
                     "requested_code": database_centre_code,
                 }
                 _database_centre_state: str | None = None
+                ledger_outcomes = ledger.disposition_counts() if progress is not None else {}
                 for stage in STAGE_ORDER:
                     if stage == "archive" and archive_destination is None:
                         continue
                     if stage == "reference":
                         result = migrate_reference(context, source, batch_size=config.batch_size)
                         stage_results.append(result)
+                        ledger_outcomes = _send_progress(progress, result, ledger, ledger_outcomes)
                         if result.status is RunStatus.BLOCKED:
                             blocked = True
                             break
@@ -1838,6 +1862,7 @@ def run_migration(
                                 error=str(error),
                             )
                             stage_results.append(stopped)
+                            _send_progress(progress, stopped, ledger, ledger_outcomes)
                             break
                         continue
                     if stage == "sevadars" and _database_centre_state is None:
@@ -1874,6 +1899,8 @@ def run_migration(
                             database_centre_state=_database_centre_state,
                         )
                         if stage == "sevadars"
+                        else migrate_references(context)
+                        if stage == "references"
                         else migrate_cards(
                             context,
                             source,
@@ -1896,10 +1923,13 @@ def run_migration(
                             validated_decisions,
                             batch_size=config.batch_size,
                         )
+                        if stage == "attendance"
+                        else migrate_admin_log(context, source, batch_size=config.batch_size)
                     )
                     if stage == "archive" and result.status is RunStatus.SUCCEEDED:
                         archive_staged = True
                     stage_results.append(result)
+                    ledger_outcomes = _send_progress(progress, result, ledger, ledger_outcomes)
                     if result.status is RunStatus.BLOCKED:
                         blocked = True
                     if result.status is RunStatus.FAILED:

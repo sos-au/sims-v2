@@ -42,3 +42,30 @@ docker compose -f docker-compose.yml -f docker-compose.mysql.yml up --build
 
 Use this repository for all new changes. Source repositories supplied immutable
 history only; no ongoing subtree synchronisation is supported.
+
+## v1 migration
+
+`apps/backend/app/legacy_migration` is the only v1 to v2 migration tool. Run it from
+`apps/backend` with `uv run python -m app.legacy_migration <command>`. It reads the v1
+SQLite database and media folder, and never writes to either.
+
+```bash
+uv run python -m app.legacy_migration inspect --source-db V1_DB --source-media V1_MEDIA
+uv run python -m app.legacy_migration snapshot --source-db V1_DB --source-media V1_MEDIA \
+  --run-path RUN_DIR
+uv run python -m app.legacy_migration rehearse --source-db V1_DB --source-media V1_MEDIA \
+  --run-path RUN_DIR --database-centre CODE --application-revision REV \
+  --destination-db NEW_DB [--decisions FILE] [--archive FILE] [--passphrase-file FILE]
+uv run python -m app.legacy_migration report --run-path RUN_DIR
+```
+
+`rehearse` builds a fresh target database and writes the run evidence to `RUN_DIR`.
+Resolve any questions the report raises in a decisions file and run `rehearse` again.
+When the report is clean, `export --run-path RUN_DIR --output BUNDLE` seals the evidence.
+`import --bundle BUNDLE --run-path RUN_DIR` verifies the sealed bundle and unpacks it into a
+new run directory. It does not touch any database.
+`compare` checks a source and a target database against each other. `publish-check` checks
+an approval (`--run`, `--approve`, `--destination-db`, `--receipt`) without promoting.
+
+The migration gives every sevadar, sangat member and family its reference: a v1 sevadar's
+SVD number is its v1 sevadar number, and sangat and family references start at 1000.

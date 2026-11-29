@@ -167,9 +167,9 @@ def test_api_models_reject_retired_skill_fields():
 
 
 def test_skill_import_writers_fail_closed():
-    assert "scripts/migrate_skills_certs.py" in ARCHIVE_IMPORT_DENY_WRITERS
+    assert "app.fixtures.seed_reference_data" in ARCHIVE_IMPORT_DENY_WRITERS
     with pytest.raises(RuntimeError, match="skill import/write is denied"):
-        deny_skill_import(writer="scripts/migrate_skills_certs.py")
+        deny_skill_import(writer="app.fixtures.seed_reference_data")
     with pytest.raises(RuntimeError, match="skill import/write is denied"):
         assert_archive_import_denied(writer="app.fixtures.seed_reference_data")
 
@@ -185,32 +185,9 @@ def test_reference_fixture_contains_no_skills():
     )
 
 
-def test_legacy_configuration_import_filters_retired_skill_codes():
-    importer = _load_root_script("import_legacy_configuration")
-    assert importer._is_retired_code({"field_name": "Skill Type"})
-    assert importer._is_retired_code({"field_name": "skill_type"})
-    assert not importer._is_retired_code({"field_name": "Centre Type"})
-
+def test_fixture_loader_filters_retired_skill_codes():
     assert fixtures._is_retired_skill_code({"field_name": "Skill Type"})
     assert fixtures._is_retired_skill_code({"field_name": "skill_type"})
-
-
-def test_legacy_configuration_import_filters_removed_demo_values():
-    importer = _load_root_script("import_legacy_configuration")
-
-    assert importer._is_removed_demo_certificate({"id": 5, "name": "COVID-19 Digital Certificate"})
-    assert importer._is_removed_demo_certificate({"id": 6, "name": "Third Booster"})
-    assert importer._is_removed_demo_certificate(
-        {"id": 99, "name": "COVID-19 infection control training"}
-    )
-    assert not importer._is_removed_demo_certificate({"id": 5, "name": "First Aid Certificate"})
-    assert not importer._is_removed_demo_certificate({"id": 6, "name": "Automotive Certificate"})
-
-    assert importer._is_removed_demo_code({"field_name": "COVID Vax Status"})
-    assert importer._is_removed_demo_code(
-        {"field_name": "Centre Type", "long_description": "COVID vaccination"}
-    )
-    assert not importer._is_removed_demo_code({"field_name": "Centre Type"})
 
 
 def test_qa_fixture_rejects_retired_skill_tables(tmp_path: Path):
@@ -287,7 +264,6 @@ def test_skill_retirement_source_tree_has_no_operational_references():
             "Skills are no longer part of SIMS operational data. Historical migration",
             "evidence may mention them, but no runtime writer may recreate skill rows.",
             'SKILLS_RETIRED_DETAIL = "Sevadar skills are retired and are not supported by SIMS."',
-            '"scripts/migrate_skills_certs.py",',
             '"POST/PATCH /api/v1/sevadars (skill_ids field)",',
             "def reject_retired_skill_payload(data: Any) -> Any:",
             '"""Fail closed when a request body still carries retired skill fields."""',
@@ -299,23 +275,7 @@ def test_skill_retirement_source_tree_has_no_operational_references():
             '"(retired schema; no skill data is migrated)."',
             "deny_skill_import(writer=writer)",
         ),
-        "apps/backend/scripts/migrate_certificates.py": (
-            "Legacy skills are intentionally excluded. Skills are retired and must not be",
-        ),
-        "apps/backend/scripts/migrate_skills_certs.py": (
-            '"""Retired legacy skill migration entrypoint.',
-            "Skills are retired. Use ``migrate_certificates.py`` for the supported",
-            "from app.services.skill_retirement import deny_skill_import",
-            'deny_skill_import(writer="scripts/migrate_skills_certs.py")',
-        ),
         "scripts/build_qa_fixture.py": ('RETIRED_TABLES = ("skill", "sevadar_skill")',),
-        "scripts/import_legacy_configuration.py": (
-            '"sevamgmt_sevadar_skills",',
-            '"sevamgmt_skill",',
-            'RETIRED_CODE_FIELDS = frozenset({"skill", "skill type", "skill_type"})',
-            "PROVENANCE_EXCLUDED_TABLES = frozenset(",
-            'table for table in FORBIDDEN_TABLES if "skill" not in table.casefold()',
-        ),
     }
     needles = ("skill", "skill_ids", "skill-catalog", "sevadar_skill")
     offenders: list[str] = []

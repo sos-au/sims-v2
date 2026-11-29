@@ -23,6 +23,7 @@ async function chooseParking() {
 
 const mock = vi.hoisted(() => ({
   me: vi.fn(),
+  hosts: vi.fn(),
   board: vi.fn(),
   started: vi.fn(),
   setup: vi.fn(),
@@ -35,6 +36,7 @@ const mock = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mock.push }) }));
 vi.mock("@/lib/hooks/use-current-user", () => ({ useCurrentUser: mock.me }));
 vi.mock("@/lib/tour-allocation-api", () => ({
+  useTourHosts: mock.hosts,
   useStartedTourAllocations: mock.started,
   useTourAllocation: mock.board,
   useTourAllocationSetup: mock.setup,
@@ -53,7 +55,9 @@ const user = {
 };
 function board(host = "melbourne"): TourAllocationWorkspace {
   return {
+    can_publish_event_seva: false,
     events: [{ id: "e", name: "Test master tour", archived: false }],
+    can_review_availability: false,
     event_id: "e",
     configured_sources: [host],
     guest_feed_enabled: false,
@@ -97,6 +101,7 @@ function boardWithApplicants(count: number): TourAllocationWorkspace {
 beforeEach(() => {
   vi.resetAllMocks();
   mock.me.mockReturnValue({ user, can: () => true });
+  mock.hosts.mockReturnValue({ data: ["melbourne", "sydney", "perth"] });
   mock.started.mockReturnValue({ data: [] });
   mock.setup.mockImplementation((host: string) => ({
     data: host ? { events: board(host).events } : undefined,
@@ -120,6 +125,32 @@ function openGuestMatching() {
   expect(mock.guests).toHaveBeenCalledWith("sydney", "unmatched", 0);
 }
 describe("Tour EOI allocation", () => {
+  it("scopes Tour Coordinators to their assigned host and hides contact management", () => {
+    mock.me.mockReturnValue({
+      user: {
+        is_national: false,
+        roles: ["TOUR_COORDINATOR"],
+        permissions_by_centre: { p: ["tour_eoi.read", "tour_eoi.allocate"] },
+        national_permissions: [],
+      },
+      can: () => false,
+    });
+    mock.hosts.mockReturnValue({ data: ["perth"] });
+    const view = render(<TourAllocationPage />);
+    expect(screen.getByLabelText("Host tour")).toHaveValue("perth");
+    expect(screen.queryByRole("option", { name: "Melbourne" })).toBeNull();
+    expect(screen.queryByText(/Match guest records/)).toBeNull();
+    expect(screen.queryByText(/Import applicant contacts/)).toBeNull();
+    view.rerender(boardView("melbourne"));
+    expect(
+      screen.getByRole("heading", { name: "No allocation access" }),
+    ).toBeVisible();
+    expect(mock.board).not.toHaveBeenCalled();
+    view.rerender(boardView("perth"));
+    expect(screen.getByText("WA a")).toBeVisible();
+    expect(screen.queryByText(/Import applicant contacts/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /plan demand/i })).toBeNull();
+  });
   it.each([
     { ...user, is_national: false },
     { ...user, roles: ["CENTRE_ADMIN"] },
@@ -168,7 +199,7 @@ describe("Tour EOI allocation", () => {
     const rows = within(list).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(
-      within(rows[0]).getByText("1 seva area · 0 placements"),
+      within(rows[0]).getByText("1 seva area · 0 allocations"),
     ).toBeVisible();
     expect(
       within(rows[0]).getByRole("link", {
@@ -176,7 +207,7 @@ describe("Tour EOI allocation", () => {
       }),
     ).toHaveAttribute("href", "/tour-eoi/allocation/sydney/sydney-27");
     expect(
-      within(rows[1]).getByText("2 seva areas · 1 placement"),
+      within(rows[1]).getByText("2 seva areas · 1 allocation"),
     ).toBeVisible();
     expect(
       within(rows[1]).getByRole("link", {
@@ -280,35 +311,53 @@ describe("Tour EOI allocation", () => {
     ).toHaveAttribute("href", "/tour-eoi/allocation");
     expect(mock.guests).not.toHaveBeenCalled();
   });
-  it("shows source, availability, history and incomplete feed warnings; changing hosts clears the selection", () => {
+  it("omits the planned places and feed details panels from both event views", () => {
+    render(boardView());
+    for (const name of [/^Roster$/, /^Allocations/]) {
+      const tab = screen.getByRole("tab", { name });
+      fireEvent.click(tab);
+      expect(tab).toHaveAttribute("aria-selected", "true");
+      expect(screen.queryByText(/^Planned places/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^EOI feed details/i)).not.toBeInTheDocument();
+    }
+  });
+  it("offers demand setup in the roster only when the event has no planned places", () => {
+    mock.board.mockReturnValue({ data: { ...board(), targets: [] } });
+    render(boardView());
+    const setupLink = { name: /demand planning/i };
+    expect(
+      within(screen.getByRole("tabpanel", { name: "Roster" })).getByRole(
+        "link",
+        setupLink,
+      ),
+    ).toHaveAttribute("href", "/allocation");
+    fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+    expect(screen.queryByRole("link", setupLink)).not.toBeInTheDocument();
+  });
+  it("shows source, availability and history; changing hosts clears the selection", () => {
     const view = render(boardView());
     expect(
       screen.queryByRole("heading", { name: "Guest EOI reconciliation" }),
     ).toBeNull();
     expect(mock.guests).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText(/EOI feed details/));
-    expect(
-      screen.getByText(
-        /Missing source configuration: adelaide, tasmania, darwin/,
-      ),
-    ).toBeVisible();
-    expect(screen.getByText(/Guest sync is off/)).toBeVisible();
     const row = screen.getByText("Person a").closest("tr")!;
     expect(within(row).getByText("Darwin")).toBeVisible();
     expect(within(row).getByText("Unavailable: Sunday")).toBeVisible();
     expect(within(row).getByRole("cell", { name: /12 days$/ })).toBeVisible();
     fireEvent.click(screen.getByLabelText("Select Person a"));
-    expect(screen.getByText("Assign seva to 1 selected")).toBeVisible();
+    expect(screen.getByText("1 selected")).toBeVisible();
+    expect(screen.queryByRole("combobox", { name: "Seva area" })).toBeNull();
     view.rerender(boardView("perth"));
     expect(screen.getByText("WA a")).toBeVisible();
     expect(screen.queryByText("Person a")).toBeNull();
-    expect(screen.queryByText("Assign seva to 1 selected")).toBeNull();
+    expect(screen.getByText("0 selected")).toBeVisible();
     expect(mock.change).not.toHaveBeenCalled();
   });
   it("sends selected identities to the bulk operation only after choosing a target with enough places", async () => {
     render(boardView());
     fireEvent.click(screen.getByLabelText("Select Person a"));
     fireEvent.click(screen.getByLabelText("Select Person b"));
+    fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
     expect(screen.getByRole("button", { name: "Assign seva" })).toBeDisabled();
     const user = userEvent.setup();
     const area = screen.getByRole("combobox", { name: "Seva area" });
@@ -321,6 +370,14 @@ describe("Tour EOI allocation", () => {
     });
     await user.click(parking);
     expect(area).toHaveAttribute("aria-expanded", "false");
+    const role = screen.getByRole("combobox", { name: "Seva role" });
+    expect(role).toHaveValue("SEVADAR");
+    expect(
+      within(role)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Sevadar", "Head Incharge", "Second Incharge"]);
+    await user.selectOptions(role, "HEAD_SEVADAR");
     expect(mock.change).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
     await waitFor(() =>
@@ -328,7 +385,7 @@ describe("Tour EOI allocation", () => {
         action: "bulk",
         body: {
           target_id: "t",
-
+          role: "HEAD_SEVADAR",
           notes: "",
           submission_ids: ["sa", "sb"],
         },
@@ -345,16 +402,20 @@ describe("Tour EOI allocation", () => {
       target: { value: "darwin" },
     });
     const header = screen.getByRole("checkbox", {
-      name: "Select all matching EOIs",
+      name: "Select this page",
     });
     fireEvent.click(screen.getByLabelText("Select Applicant 2"));
     expect(header).toBePartiallyChecked();
     fireEvent.click(header);
     expect(header).toBeChecked();
-    expect(screen.getByText("Assign seva to 32 selected")).toBeVisible();
+    expect(screen.getByText("25 selected")).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Select all 32 matching" }),
+    );
+    expect(screen.getByText("32 selected")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByLabelText("Select Applicant 33")).toBeChecked();
-    fireEvent.click(header);
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(header).not.toBeChecked();
     expect(header).not.toBePartiallyChecked();
     expect(screen.getByLabelText("Select Applicant 33")).not.toBeChecked();
@@ -362,11 +423,11 @@ describe("Tour EOI allocation", () => {
     expect(screen.getByLabelText("Select Applicant 2")).not.toBeChecked();
     expect(mock.change).not.toHaveBeenCalled();
   });
-  it("clears the whole selection when a filter changes, even for matching rows that remain visible", () => {
+  it("preserves the selection across filters and warns when assigning hidden people", () => {
     mock.board.mockReturnValue({ data: boardWithApplicants(27) });
     render(boardView());
     const header = screen.getByRole("checkbox", {
-      name: "Select all matching EOIs",
+      name: "Select this page",
     });
     fireEvent.click(header);
     fireEvent.change(screen.getByLabelText("Search people"), {
@@ -375,31 +436,40 @@ describe("Tour EOI allocation", () => {
     expect(header).not.toBeChecked();
     expect(header).not.toBePartiallyChecked();
     expect(screen.getByLabelText("Select Applicant 27")).not.toBeChecked();
-    expect(screen.queryByText(/Assign seva to .* selected/)).toBeNull();
+    expect(
+      screen.getByText("25 selected · 25 hidden by current filters"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
+    expect(
+      screen.getByRole("heading", { name: "Assign seva to 25 selected" }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.change(screen.getByLabelText("Search people"), {
       target: { value: "" },
     });
-    expect(screen.getByLabelText("Select Applicant 1")).not.toBeChecked();
+    expect(screen.getByLabelText("Select Applicant 1")).toBeChecked();
     expect(mock.change).not.toHaveBeenCalled();
   });
-  it("blocks an oversized selection and lets the planner replace it with just the current page", async () => {
+  it("caps cross-page selection at 100 and can assign just the current page", async () => {
     mock.board.mockReturnValue({ data: boardWithApplicants(101) });
     render(boardView());
     const header = screen.getByRole("checkbox", {
-      name: "Select all matching EOIs",
+      name: "Select this page",
     });
-    fireEvent.click(header);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add next 100 matching" }),
+    );
     expect(header).toBeChecked();
     expect(
-      screen.getByText("101 selected. Assign up to 100 EOIs at a time."),
+      screen.getByText("100 selected · 100-person limit reached"),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Assign seva" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Select this page instead" }),
-    );
-    expect(header).toBePartiallyChecked();
-    expect(screen.getByText("Assign seva to 25 selected")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    fireEvent.click(header);
+    expect(header).toBeChecked();
+    expect(screen.getByText("25 selected")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
     await chooseParking();
     expect(mock.change).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
@@ -408,7 +478,7 @@ describe("Tour EOI allocation", () => {
         action: "bulk",
         body: {
           target_id: "t",
-
+          role: "SEVADAR",
           notes: "",
           submission_ids: Array.from({ length: 25 }, (_, i) => `eoi-${26 + i}`),
         },
@@ -452,6 +522,7 @@ describe("Tour EOI allocation", () => {
     expect(screen.getByText("Verified EOI · 34")).toBeVisible();
     fireEvent.click(screen.getByLabelText("Select Guest A"));
     expect(screen.getByLabelText("Select B.K.")).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
     await chooseParking();
     fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
     await waitFor(() =>
@@ -459,7 +530,7 @@ describe("Tour EOI allocation", () => {
         action: "create",
         body: {
           target_id: "t",
-
+          role: "SEVADAR",
           notes: "",
           submission_id: "sa",
         },
@@ -470,6 +541,7 @@ describe("Tour EOI allocation", () => {
     );
     fireEvent.click(screen.getByLabelText("Select Guest A"));
     fireEvent.click(screen.getByLabelText("Select B.K."));
+    fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
     await chooseParking();
     fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
     await waitFor(() =>
@@ -477,7 +549,7 @@ describe("Tour EOI allocation", () => {
         action: "bulk",
         body: {
           target_id: "t",
-
+          role: "SEVADAR",
           notes: "",
           submission_ids: ["sa", "sb"],
         },
@@ -503,22 +575,135 @@ describe("Tour EOI allocation", () => {
         target_label: "Parking",
         eligible: true,
         notes: "",
-
+        role: "SEVADAR",
         version: 1,
       },
     ];
     mock.board.mockReturnValue({ data });
     render(boardView());
-    fireEvent.change(screen.getByLabelText("Placement status"), {
+    fireEvent.change(screen.getByLabelText("Allocation status"), {
       target: { value: "unassigned" },
     });
     expect(screen.queryByLabelText("Select Person a")).toBeNull();
     expect(screen.getByLabelText("Select Person b")).toBeVisible();
     fireEvent.click(screen.getByLabelText("Select Person b"));
+    fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
     await chooseParking();
     expect(screen.getByRole("button", { name: "Assign seva" })).toBeEnabled();
   });
-  it("saves an edit using the originally reviewed revision, not the latest list revision", async () => {
+  it("renders saved assignment thumbnails without roster candidates and falls back to initials", () => {
+    const data = board();
+    data.candidates = [];
+    const thumbnail = "/api/v1/files/synthetic-person?variant=thumbnail";
+    const matched = {
+      id: "saved-match",
+      submission_id: "eoi-match",
+      display_name: "Matched Applicant",
+      sevadar_id: "local-match",
+      photo_url: thumbnail,
+      source_centre_name: "Darwin",
+      target_id: "t",
+      target_label: "Parking",
+      eligible: true,
+      notes: "",
+      role: "SEVADAR" as const,
+      version: 1,
+    };
+    data.assignments = [
+      matched,
+      {
+        ...matched,
+        id: "saved-stale",
+        display_name: "Former Applicant",
+        eligible: false,
+      },
+      {
+        ...matched,
+        id: "saved-guest",
+        submission_id: "eoi-guest",
+        display_name: "Unlinked Guest",
+        sevadar_id: null,
+      },
+      {
+        ...matched,
+        id: "saved-missing",
+        submission_id: "eoi-missing",
+        display_name: "Missing Photo",
+        sevadar_id: "local-missing",
+        photo_url: null,
+      },
+      {
+        ...matched,
+        id: "saved-unsafe",
+        submission_id: "eoi-unsafe",
+        display_name: "Unsafe Photo",
+        sevadar_id: "local-unsafe",
+        photo_url: "/api/v1/files/synthetic-person?variant=original",
+      },
+    ];
+    mock.board.mockReturnValue({ data });
+    render(boardView());
+    fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+    const table = within(
+      screen.getByRole("table", { name: "Saved allocations" }),
+    );
+    const matchedRow = within(
+      table.getByRole("row", { name: /Matched Applicant/ }),
+    );
+    const image = matchedRow.getByRole("img", { name: "Matched Applicant" });
+    expect((image as HTMLImageElement).src).toBe(
+      new URL(thumbnail, window.location.href).href,
+    );
+    fireEvent.error(image);
+    expect(matchedRow.queryByRole("img")).toBeNull();
+    expect(matchedRow.getByText("MA")).toBeVisible();
+    for (const [name, initials] of [
+      [/Unlinked Guest/, "UG"],
+      [/Former Applicant/, "FA"],
+      [/Missing Photo/, "MP"],
+      [/Unsafe Photo/, "UP"],
+    ] as const) {
+      const row = within(table.getByRole("row", { name }));
+      expect(row.queryByRole("img")).toBeNull();
+      expect(row.getByText(initials)).toBeVisible();
+    }
+  });
+  it("uses a roster-only thumbnail only for the same saved identity and never overrides a withheld photo", () => {
+    const data = board();
+    const [candidate] = data.candidates;
+    candidate.photo_url = "/api/v1/files/roster-person?variant=thumbnail";
+    const saved = {
+      id: "old-api",
+      submission_id: candidate.submission_id,
+      sevadar_id: candidate.sevadar_id,
+      display_name: candidate.display_name,
+      source_centre_name: candidate.source_centre_name,
+      target_id: "t",
+      target_label: "Parking",
+      eligible: true,
+      notes: "",
+      role: "SEVADAR" as const,
+      version: 1,
+    };
+    data.assignments = [
+      saved,
+      { ...saved, id: "changed", sevadar_id: "someone-else" },
+      { ...saved, id: "withheld", photo_url: null },
+    ];
+    mock.board.mockReturnValue({ data });
+    render(boardView());
+    fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+    const rows = within(
+      screen.getByRole("table", { name: "Saved allocations" }),
+    ).getAllByRole("row");
+    const image = within(rows[1]).getByRole("img") as HTMLImageElement;
+    expect(image.src).toBe(
+      new URL(candidate.photo_url, window.location.href).href,
+    );
+    expect(within(rows[2]).queryByRole("img")).toBeNull();
+    expect(within(rows[3]).queryByRole("img")).toBeNull();
+  });
+  it("keeps edits on a revision conflict and reloads the latest revision only by request", async () => {
     const data = board();
     // The existing placement already consumes the last place in Parking.
     data.targets[0].assigned_count = data.targets[0].required_count;
@@ -533,34 +718,135 @@ describe("Tour EOI allocation", () => {
         target_label: "Parking",
         eligible: true,
         notes: "before",
-
+        role: "HEAD_SEVADAR",
         version: 3,
       },
     ];
     mock.board.mockReturnValue({ data });
     const view = render(boardView());
+    expect(
+      within(screen.getByLabelText("Select Person a").closest("tr")!).getByText(
+        "Role: Head Incharge",
+      ),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+    expect(
+      within(
+        screen.getByRole("table", { name: "Saved allocations" }),
+      ).getByText("Role: Head Incharge"),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     const currentArea = screen.getByRole("combobox", { name: "Seva area" });
     expect(currentArea).toHaveValue("Parking");
     expect(currentArea).toBeEnabled();
+    const role = screen.getByRole("combobox", { name: "Seva role" });
+    expect(role).toHaveValue("HEAD_SEVADAR");
+    fireEvent.change(role, { target: { value: "SECOND_INCHARGE" } });
     expect(screen.getByLabelText("Allocation notes (optional)")).toHaveValue(
       "before",
     );
     mock.board.mockReturnValue({
-      data: { ...data, assignments: [{ ...data.assignments[0], version: 4 }] },
+      data: {
+        ...data,
+        assignments: [
+          {
+            ...data.assignments[0],
+            notes: "Another planner's notes",
+            version: 4,
+          },
+        ],
+      },
     });
     view.rerender(boardView());
     fireEvent.change(screen.getByLabelText("Allocation notes (optional)"), {
       target: { value: "Updated" },
     });
+    mock.change.mockRejectedValueOnce({ response: { status: 409 } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
       expect(mock.change).toHaveBeenCalledWith({
         action: "update",
         id: "assignment",
-        body: { target_id: "t", notes: "Updated", version: 3 },
+        body: {
+          target_id: "t",
+          notes: "Updated",
+          role: "SECOND_INCHARGE",
+          version: 3,
+        },
       }),
     );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /saved allocation has changed/i,
+    );
+    expect(screen.getByLabelText("Allocation notes (optional)")).toHaveValue(
+      "Updated",
+    );
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: /discard my edits and load latest/i }),
+    );
+    expect(screen.getByLabelText("Allocation notes (optional)")).toHaveValue(
+      "Another planner's notes",
+    );
+    expect(
+      screen.getByRole("heading", { name: "Edit allocation for Person a" }),
+    ).toHaveFocus();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mock.change).toHaveBeenCalledTimes(1);
+  });
+  it("edits under the triggering row, preserves input for retry, and restores focus on save or cancel", async () => {
+    const data = board();
+    data.assignments = data.candidates.map((c) => ({
+      id: c.submission_id,
+      submission_id: c.submission_id,
+      sevadar_id: c.sevadar_id,
+      display_name: c.display_name,
+      source_centre_name: c.source_centre_name,
+      target_id: "t",
+      target_label: "Parking",
+      eligible: true,
+      notes: "before",
+      role: "SEVADAR",
+      version: 1,
+    }));
+    mock.board.mockReturnValue({ data });
+    render(boardView());
+    fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+    const table = screen.getByRole("table", { name: "Saved allocations" });
+    const row = within(table).getByText("Person b").closest("tr")!;
+    const edit = within(row).getByRole("button", { name: "Edit" });
+    fireEvent.click(edit);
+    const heading = screen.getByRole("heading", {
+      name: "Edit allocation for Person b",
+    });
+    expect(heading).toHaveFocus();
+    expect(heading.closest("tr")?.previousElementSibling).toBe(row);
+    fireEvent.change(screen.getByLabelText("Allocation notes (optional)"), {
+      target: { value: "Keep this draft" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Seva role" }), {
+      target: { value: "HEAD_SEVADAR" },
+    });
+    mock.change.mockRejectedValueOnce({ response: { status: 503 } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Allocation not saved",
+    );
+    expect(screen.getByLabelText("Allocation notes (optional)")).toHaveValue(
+      "Keep this draft",
+    );
+    expect(screen.getByRole("combobox", { name: "Seva role" })).toHaveValue(
+      "HEAD_SEVADAR",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(edit).toHaveFocus());
+    expect(mock.change).toHaveBeenCalledTimes(2);
+    expect(mock.change.mock.calls[1]).toEqual(mock.change.mock.calls[0]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(edit);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(edit).toHaveFocus());
+    expect(mock.change).toHaveBeenCalledTimes(2);
   });
   it("removes only the confirmed placement from an applicant row, keeping the EOI and its other placement", async () => {
     const data = board();
@@ -574,6 +860,7 @@ describe("Tour EOI allocation", () => {
       target_label: "Parking",
       eligible: true,
       notes: "",
+      role: "SEVADAR" as const,
       version: 2,
     };
     const hall = {
@@ -615,7 +902,7 @@ describe("Tour EOI allocation", () => {
     expect(dialog).toHaveTextContent(/EOI/);
     expect(mock.change).not.toHaveBeenCalled();
     await user.click(
-      within(dialog).getByRole("button", { name: "Remove placement" }),
+      within(dialog).getByRole("button", { name: "Remove allocation" }),
     );
     await waitFor(() =>
       expect(mock.change).toHaveBeenCalledWith({
@@ -641,6 +928,7 @@ describe("Tour EOI allocation", () => {
       }),
     ).toBeNull();
     expect(screen.getByLabelText("Select Person b")).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
     expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(1);
   });
   it("shows archived placements without offering edits or removal", () => {
@@ -657,14 +945,14 @@ describe("Tour EOI allocation", () => {
         target_label: "Parking",
         eligible: false,
         notes: "",
-
+        role: "SEVADAR",
         version: 1,
       },
     ];
     mock.board.mockReturnValue({ data });
     render(boardView());
     expect(
-      screen.getByText("Archived event: placements are read-only."),
+      screen.getByText("Archived event: allocations are read-only."),
     ).toBeVisible();
     expect(screen.getByText("Person a")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();

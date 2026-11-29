@@ -28,3 +28,21 @@ def verified_reference_v1(
     ):
         return identity_digest_v1(location, str(int(reference)))
     return None
+
+
+def is_card_reference(reference: str) -> bool:
+    """Printed card lookup is exact: leading zeros are part of the identifier."""
+    return reference.isascii() and reference.isdigit() and 1 <= len(reference) <= 32
+
+
+def verified_reference_hash(
+    location: str | None, mode: str | None, reference: str | None
+) -> str | None:
+    """Keep stored v1 keys for legacy aliases; longer cards use their exact source-local key."""
+    if location and mode == "verified" and reference and len(reference) > 9:
+        return (
+            identity_digest_v1("card", location, reference)
+            if is_card_reference(reference)
+            else None
+        )
+    return verified_reference_v1(location, mode, reference)

@@ -283,6 +283,7 @@ export default function UserManagementPage() {
         centreSearch={provisioningCentreSearch}
         onCentreSearch={setProvisioningCentreSearch}
         assignableRoles={assignableRoles}
+        tourHostCentreIds={allRoleCatalogue.data?.tour_host_centre_ids}
       />
       {selectedUser && (
         <UserAccountDialog

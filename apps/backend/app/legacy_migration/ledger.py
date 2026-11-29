@@ -308,6 +308,17 @@ class DispositionLedger:
             is not None
         )
 
+    def disposition_counts(self) -> dict[str, int]:
+        """Count the recorded source rows per disposition."""
+        connection = self._expected_connection
+        if connection is None:
+            raise ValueError("ledger storage is unavailable")
+        rows = connection.execute(
+            "SELECT json_extract(record_json, '$.disposition'), count(*) "
+            "FROM ledger_entries GROUP BY 1"
+        )
+        return {str(disposition): int(count) for disposition, count in rows}
+
     def iter_records(
         self,
         *,

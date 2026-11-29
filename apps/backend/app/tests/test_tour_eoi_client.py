@@ -335,14 +335,14 @@ def test_short_invalid_key_does_not_mangle_messages(monkeypatch):
     assert _error(transport_for(fixture_payload())) == "tour-eoi integration is not configured"
 
 
-def test_key_with_trailing_space_is_used_stripped_and_scrubbed(monkeypatch):
+def test_key_with_trailing_space_is_used_stripped_and_untrusted_detail_is_dropped(monkeypatch):
     configure(monkeypatch, key=KEY + " ")
     assert settings.tour_eoi_api_key == KEY
     seen: list[Seen] = []
     message = _error(transport_for({"detail": f"bad {KEY}"}, 401, seen=seen))
     assert seen[0].headers["Authorization"] == f"Bearer {KEY}"
     assert KEY not in message
-    assert message == "tour-eoi returned HTTP 401: bad [redacted]"
+    assert message == "tour-eoi returned HTTP 401"
 
 
 # ---------------------------------------------------------------------------

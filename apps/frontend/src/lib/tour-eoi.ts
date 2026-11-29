@@ -6,6 +6,7 @@
 import type { BadgeKind } from "@/components/primitives";
 import { formatDisplayDate, formatDisplayDateTime } from "@/lib/utils";
 import type {
+  CurrentUser,
   TourEoiAreaCoverage,
   TourEoiExistingSeva,
   TourEoiLastTourSeva,
@@ -23,6 +24,13 @@ import type {
   TourEoiEoiFilter,
   TourEoiSort,
 } from "@/lib/tour-eoi-api";
+
+/** Configuring the national feed is separate from reading submissions or running a sync. */
+export function mayManageTourEoiFeed(
+  user?: Pick<CurrentUser, "roles" | "is_national"> | null,
+) {
+  return !!(user?.is_national && user.roles.includes("NATIONAL_ADMIN"));
+}
 
 export interface TourEoiOption {
   value: string;
@@ -56,7 +64,7 @@ export const MATCH_META: Record<
   AMBIGUOUS: {
     label: "Ambiguous",
     kind: "warn",
-    hint: "More than one SIMS sevadar has this ID",
+    hint: "The identifiers conflict or do not identify one SIMS sevadar. Review before allocating.",
   },
   INVALID_REFERENCE: {
     label: "Invalid ID",
@@ -104,15 +112,16 @@ export const GENDER_OPTS: TourEoiOption[] = [
 ];
 // From the recorded birth year. Bands don't overlap: each starts the year after
 // the previous one ends (40 is in 18–40, 41 in 41–50), so a person is in one band.
-export const AGE_BAND_OPTS: TourEoiOption[] = [
-  { value: "under_18", label: "Under 18" },
-  { value: "18_40", label: "18–40" },
-  { value: "40_50", label: "41–50" },
-  { value: "50_60", label: "51–60" },
-  { value: "60_70", label: "61–70" },
-  { value: "over_70", label: "Over 70" },
-  { value: "custom", label: "Custom" },
-];
+export const AGE_BAND_OPTS: (TourEoiOption & { min?: number; max?: number })[] =
+  [
+    { value: "under_18", label: "Under 18", max: 17 },
+    { value: "18_40", label: "18–40", min: 18, max: 40 },
+    { value: "40_50", label: "41–50", min: 41, max: 50 },
+    { value: "50_60", label: "51–60", min: 51, max: 60 },
+    { value: "60_70", label: "61–70", min: 61, max: 70 },
+    { value: "over_70", label: "Over 70", min: 71 },
+    { value: "custom", label: "Custom" },
+  ];
 /** Highest age the backend accepts as a custom bound. */
 export const AGE_MAX = 120;
 

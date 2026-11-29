@@ -25,8 +25,13 @@ parallel error files. No Excel as source of truth.
   Melbourne, Sydney and Perth: optional guest reconciliation, available local
   and visiting candidates, individual and bulk placements, and capacity from the host
   Master Tour event's demand. See the [operator workflow](../../deploy/README.md#enable-national-tour-allocation).
-- This draft board uses current availability and SIMS evidence. It does not
-  declare final eligibility, publish operational seva or notify participants.
+- Saving a draft does not assign operational seva. A separate **Allocate seva to
+  event** action lets a host's Tour Coordinator or a national tour planner
+  preview and confirm dated event assignments. Each allocation carries a role
+  (Sevadar, Head Incharge or Second Incharge) for that person and area. Guests remain on
+  the event roster; eligible local profiles also get date-bounded operational
+  seva. This additive action does not declare final eligibility, replace an
+  existing roster or notify participants.
 - The signed-bundle/frozen-cycle path, formal attendance eligibility run and
   versioned allocation publication are distinct from this live-mirror workflow.
 - Specified, not implemented: Prashad allocation/distribution against published tour

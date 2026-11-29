@@ -1,7 +1,7 @@
 """Add sevadar_attendance table (attendance linked to the sevadar, not a seva).
 
 Legacy attendance (attandancemgmt_attendance, 122k rows) hung off seva_id; this
-relinks each record to the sevadar. Migrated by scripts/migrate_attendance.py.
+relinks each record to the sevadar.
 
 Revision ID: 0011_sevadar_attendance
 Revises: 0010_emergency_contact

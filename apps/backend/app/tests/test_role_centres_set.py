@@ -103,6 +103,27 @@ def _ids(items: list[dict]) -> list[str]:
     return sorted(item["id"] for item in items)
 
 
+def test_tour_coordinator_requires_explicit_host_grant(authz_client, session, monkeypatch):
+    from app.core.config import settings
+
+    mel = _centre(session, "MEL")
+    other = _centre(session, "ADL")
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "melbourne:MEL,adelaide:ADL")
+    target = _user(session, "tour-target")
+    role = _role(session, Role.TOUR_COORDINATOR)
+    authz_client.set_user(_national_admin(session))
+    catalogue = authz_client.get(f"{API}/roles/catalogue")
+    assert catalogue.status_code == 200, catalogue.text
+    hosts = catalogue.json()["tour_host_centre_ids"]
+    assert mel.id in hosts and other.id not in hosts
+    assert _set(authz_client, target, role, all_centres=True).status_code == 422
+    assert _set(authz_client, target, role, centre_ids=[mel.id, other.id]).status_code == 422
+    assert not _held(session, target, role)
+    response = _set(authz_client, target, role, centre_ids=[mel.id])
+    assert response.status_code == 200, response.text
+    assert [item.centre_id for item in _held(session, target, role)] == [mel.id]
+
+
 def test_set_adds_new_centres_only(authz_client, session: Session):
     mel = _centre(session, "MEL")
     syd = _centre(session, "SYD")

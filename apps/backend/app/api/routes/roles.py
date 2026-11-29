@@ -34,6 +34,7 @@ from app.services.role_management import (
     validate_permission_ceiling,
     validate_role_scope,
 )
+from app.services.tour_allocation_candidates import host_centre_codes
 
 router = APIRouter(prefix="/roles", tags=["roles"])
 
@@ -73,6 +74,7 @@ class RoleCatalogueResponse(SQLModel):
     roles: list[RoleCatalogueItem]
     permissions: list[PermissionCatalogueItem]
     centres: list[RoleCentreRef]
+    tour_host_centre_ids: list[str]
     can_assign: bool
     can_manage: bool
     total: int
@@ -482,6 +484,7 @@ def get_catalogue(
         ).all()
         scheduled_count_map = {role_id: int(count) for role_id, count in scheduled_rows}
 
+    host_codes = host_centre_codes(db)
     return RoleCatalogueResponse(
         roles=[
             _role_view(
@@ -505,6 +508,7 @@ def get_catalogue(
             if permission.code in visible_permission_codes
         ],
         centres=centres,
+        tour_host_centre_ids=[c.id for c in centre_rows if c.code in host_codes],
         can_assign="role.assign" in access.all_permissions,
         can_manage="role.manage" in access.all_permissions,
         total=int(total_roles),

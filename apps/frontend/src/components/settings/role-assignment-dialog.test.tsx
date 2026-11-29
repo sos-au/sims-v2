@@ -74,6 +74,7 @@ function renderDialog(ids = allIds, roleList: unknown[] = roles) {
       assignableRoles={roleList as never}
       centres={centres as never}
       assignableCentreIds={ids}
+      tourHostCentreIds={["c0", "c3"]}
     />,
   );
 }
@@ -100,6 +101,31 @@ afterEach(() => {
 });
 
 describe("RoleAssignmentDialog centres", () => {
+  it("requires explicit tour hosts and never offers unrelated centres or all-centres grants", async () => {
+    renderDialog(allIds, [
+      role({ name: "TOUR_COORDINATOR", label: "Tour Coordinator" }),
+    ]);
+    const user = await pick("Tour Coordinator");
+    expect(screen.queryByLabelText(ALL_BOX)).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Geelong" })).toBeNull();
+    expect(
+      screen.getByRole("checkbox", { name: "Melbourne" }),
+    ).not.toBeChecked();
+    const perth = screen.getByRole("checkbox", { name: "Perth" });
+    expect(perth).not.toBeChecked();
+    await user.click(perth);
+    await user.type(
+      screen.getByLabelText("Reason for access change"),
+      "Coordinate Perth tour",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Give role at 1 centre" }),
+    );
+    expect(grantMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ all_centres: false, centre_ids: ["c3"] }),
+      expect.anything(),
+    );
+  });
   it("ticks all centres and disables the list for a built-in role", async () => {
     renderDialog();
     await pick("Viewer");

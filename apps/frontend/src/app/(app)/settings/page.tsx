@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { mayManageTourEoiFeed } from "@/lib/tour-eoi";
 
 interface SettingsCard {
   href: string;
@@ -18,6 +19,7 @@ interface SettingsCard {
   centreScoped?: boolean;
   /** Needs a national role holding this permission. */
   nationalPerm?: string;
+  nationalAdminOnly?: boolean;
 }
 
 const CARDS: SettingsCard[] = [
@@ -56,6 +58,14 @@ const CARDS: SettingsCard[] = [
     desc: "Set how old, or how many, manual attendance records need an approver.",
     perm: null,
     nationalPerm: "role.manage",
+  },
+  {
+    href: "/settings/tour-eoi",
+    icon: "refresh",
+    title: "Tour EOI feed",
+    desc: "Connect the external feed, map tour locations to SIMS centres and schedule syncs.",
+    perm: null,
+    nationalAdminOnly: true,
   },
   {
     href: "/settings/activity-log",
@@ -117,6 +127,7 @@ export default function SettingsPage() {
   if (isLoading) return null;
 
   const visible = CARDS.filter((card) => {
+    if (card.nationalAdminOnly) return mayManageTourEoiFeed(user);
     if (card.nationalPerm) {
       return (
         isNational &&

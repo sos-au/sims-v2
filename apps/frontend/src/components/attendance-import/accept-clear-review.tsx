@@ -19,6 +19,7 @@ import {
   reasonsText,
 } from "./import-copy";
 import { CellLabel } from "./person-check-ins";
+import { MissingContact, ReasonWords } from "./reason-words";
 import { SevadarCentre, SevadarName } from "./sevadar-name";
 
 type Props = {
@@ -36,8 +37,13 @@ const HEADS = {
   count: "Check-ins",
 } as const;
 
-function typedText(item: AcceptClearItem): string {
-  return `${personNameText(item)} · ${item.mobile || NOT_SUPPLIED}`;
+function TypedText({ item }: { item: AcceptClearItem }) {
+  return (
+    <span>
+      {personNameText(item)} ·{" "}
+      {item.mobile || <MissingContact text={NOT_SUPPLIED} />}
+    </span>
+  );
 }
 
 function ReviewRow({
@@ -62,7 +68,7 @@ function ReviewRow({
       </td>
       <td className="import-review__typed">
         <CellLabel text={HEADS.typed} />
-        <span>{typedText(item)}</span>
+        <TypedText item={item} />
       </td>
       <td className="import-review__suggestion">
         <CellLabel text={HEADS.suggestion} />
@@ -70,9 +76,7 @@ function ReviewRow({
           <SevadarName name={item.display_name} reference={item.human_ref} />
         </span>
         <SevadarCentre name={item.centre_name} />
-        {reasons.length > 0 && (
-          <span className="import-choice__reasons">{reasons.join(" · ")}</span>
-        )}
+        <ReasonWords reasons={reasons} />
       </td>
       <td className="import-review__count">
         <CellLabel text={HEADS.count} />

@@ -45,6 +45,7 @@ interface RoleAssignmentDialogProps {
   assignableRoles: RoleCatalogueItem[];
   centres: RoleCentreRef[];
   assignableCentreIds: string[];
+  tourHostCentreIds?: string[];
   isCurrentUser?: boolean;
 }
 
@@ -84,6 +85,7 @@ export function RoleAssignmentDialog({
   assignableRoles,
   centres,
   assignableCentreIds,
+  tourHostCentreIds,
   isCurrentUser = false,
 }: RoleAssignmentDialogProps) {
   const {
@@ -124,12 +126,14 @@ export function RoleAssignmentDialog({
     assignableRoles,
     centres,
     assignableCentreIds,
+    tourHostCentreIds,
     now,
   });
   const { selectedRole, centreIds, allCentresChosen, noChange } = editor;
   const canSubmit =
     !!selectedRole &&
     editor.centreOk &&
+    !editor.missingHeldHost &&
     reason.trim().length >= 5 &&
     !isCurrentUser &&
     !isLoading &&
@@ -352,6 +356,12 @@ export function RoleAssignmentDialog({
           {editor.needsCentre && (
             <EditorCentreSection editor={editor} centres={centres} />
           )}
+          {editor.missingHeldHost && (
+            <p role="alert" className="text-sm text-destructive">
+              An existing tour host is not in this list. Clear the centre search
+              or ask an administrator who can see all assigned hosts.
+            </p>
+          )}
           <div className="space-y-2">
             <Label htmlFor="assignment-start">Start date (optional)</Label>
             <Input
@@ -415,7 +425,8 @@ export function RoleAssignmentDialog({
                 isLoading ||
                 isError ||
                 noChange ||
-                !editor.centreOk
+                !editor.centreOk ||
+                editor.missingHeldHost
               }
             >
               {assign.isPending ? "Assigning…" : editor.buttonLabel}

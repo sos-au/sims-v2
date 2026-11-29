@@ -21,7 +21,15 @@ import { Can } from "@/components/can";
 import { Pagination } from "@/components/pagination";
 import { FilterSelect } from "@/components/filter-select";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { mayAllocateTour } from "@/lib/tour-allocation";
+import {
+  hasCoordinatorTourAccess,
+  isNationalTourPlanner,
+  mayAllocateTour,
+  tourAccessKey,
+  tourHosts,
+  type TourHost,
+} from "@/lib/tour-allocation";
+import { TourHostAccess } from "@/components/tour-host-access";
 import type {
   TourEoiAreaCoverage,
   TourEoiCoverage,
@@ -77,6 +85,7 @@ import {
   lastTourSevaView,
   legacyIdLabel,
   matchMeta,
+  mayManageTourEoiFeed,
   runSummary,
   runTriggerLabel,
   segmentCount,
@@ -88,7 +97,6 @@ import {
 } from "@/lib/tour-eoi";
 
 const PAGE_SIZE = 50;
-const COLUMNS = 7;
 // The backend rejects longer searches with a 422 (`Query(max_length=100)`).
 const SEARCH_MAX_LENGTH = 100;
 const DANGER_INK = "oklch(0.46 0.14 25)";
@@ -150,7 +158,7 @@ function AreaBreakdown({
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
-  onViewArea: (area: string, eoi: TourEoiEoiFilter) => void;
+  onViewArea?: (area: string, eoi: TourEoiEoiFilter) => void;
 }) {
   let content: React.ReactNode;
   if (isLoading) {
@@ -205,7 +213,7 @@ function AreaBreakdown({
               <th>Satsang area</th>
               <th>EOIs received</th>
               <th>Not submitted</th>
-              <th aria-label="Open the list for this area" />
+              {onViewArea && <th aria-label="Open the list for this area" />}
             </tr>
           </thead>
           <tbody>
@@ -239,24 +247,29 @@ function AreaBreakdown({
                     {row.missing.toLocaleString()}
                   </Badge>
                 </td>
-                <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => onViewArea(row.area, "all")}
-                  >
-                    View all
-                  </button>{" "}
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    disabled={row.missing === 0}
-                    onClick={() => onViewArea(row.area, "not_submitted")}
-                  >
-                    View missing
-                    <Icon name="chevRight" style={{ width: 14, height: 14 }} />
-                  </button>
-                </td>
+                {onViewArea && (
+                  <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => onViewArea(row.area, "all")}
+                    >
+                      View all
+                    </button>{" "}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={row.missing === 0}
+                      onClick={() => onViewArea(row.area, "not_submitted")}
+                    >
+                      View missing
+                      <Icon
+                        name="chevRight"
+                        style={{ width: 14, height: 14 }}
+                      />
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -283,8 +296,10 @@ function AreaBreakdown({
             Satsang EOI breakdown
           </h2>
           <p className="faint" style={{ marginTop: 3, fontSize: 12.5 }}>
-            Active sevadars by Satsang area. Open an area to see its sevadars in
-            the list.
+            Active sevadars by Satsang area.
+            {onViewArea
+              ? " Open an area to see its sevadars in the list."
+              : " Counts include sevadars who have not submitted an EOI."}
           </p>
         </div>
         <span
@@ -626,10 +641,12 @@ function NumberBox({
 }
 
 function EmptyRow({
+  columns,
   title,
   body,
   action,
 }: {
+  columns: number;
   title: string;
   body: string;
   action?: React.ReactNode;
@@ -637,7 +654,7 @@ function EmptyRow({
   return (
     <tr style={{ cursor: "default" }}>
       <td
-        colSpan={COLUMNS}
+        colSpan={columns}
         style={{ textAlign: "center", padding: "40px 20px" }}
       >
         <div style={{ fontWeight: 700, color: "var(--ink)", fontSize: 14 }}>
@@ -653,7 +670,97 @@ function EmptyRow({
 }
 
 export default function TourEoiPage() {
-  const { user, can, isLoading: meLoading } = useCurrentUser();
+  const { user, isTourOnly } = useCurrentUser();
+  const accessKey = user ? tourAccessKey(user) : "";
+  if (user && hasCoordinatorTourAccess(user) && !isNationalTourPlanner(user)) {
+    return (
+      <TourHostAccess
+        accessKey={accessKey}
+        defaultReport={
+          isTourOnly ? undefined : (
+            <TourEoiReport key={accessKey} accessKey={accessKey} />
+          )
+        }
+      >
+        {(hosts) => (
+          <CoordinatorReport
+            key={accessKey}
+            hosts={hosts}
+            accessKey={accessKey}
+            allowDefault={!isTourOnly}
+          />
+        )}
+      </TourHostAccess>
+    );
+  }
+  return <TourEoiReport key={accessKey} accessKey={accessKey} />;
+}
+
+function CoordinatorReport({
+  hosts,
+  accessKey,
+  allowDefault,
+}: {
+  hosts: TourHost[];
+  accessKey: string;
+  allowDefault: boolean;
+}) {
+  const [selected, setSelected] = React.useState<TourHost | "default">(
+    allowDefault ? "default" : hosts[0],
+  );
+  const host =
+    selected === "default" && allowDefault
+      ? undefined
+      : selected !== "default" && hosts.includes(selected)
+        ? selected
+        : hosts[0];
+  return (
+    <TourEoiReport
+      key={host ?? "default"}
+      host={host}
+      accessKey={accessKey}
+      hostPicker={
+        (allowDefault || hosts.length > 1) && (
+          <label>
+            Tour host{" "}
+            <select
+              value={host ?? "default"}
+              onChange={(event) =>
+                setSelected(event.target.value as TourHost | "default")
+              }
+            >
+              {allowDefault && (
+                <option value="default">Default EOI feed</option>
+              )}
+              {hosts.map((slug) => (
+                <option key={slug} value={slug}>
+                  {tourHosts[slug].name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )
+      }
+    />
+  );
+}
+
+function TourEoiReport({
+  host,
+  accessKey,
+  hostPicker,
+}: {
+  host?: TourHost;
+  accessKey: string;
+  hostPicker?: React.ReactNode;
+}) {
+  const {
+    user,
+    can,
+    canInCentre,
+    isTourOnly,
+    isLoading: meLoading,
+  } = useCurrentUser();
   const allowed = can("tour_eoi.read");
   const [view, setView] = React.useState<"list" | "areas">("list");
   const [q, setQ] = React.useState("");
@@ -730,6 +837,8 @@ export default function TourEoiPage() {
   }
 
   const list = useTourEoiSevadars({
+    host,
+    accessKey,
     search,
     eoi,
     matchStatus: matchStatus || undefined,
@@ -749,7 +858,7 @@ export default function TourEoiPage() {
     limit: PAGE_SIZE,
     enabled: allowed,
   });
-  const coverage = useTourEoiCoverage({ enabled: allowed });
+  const coverage = useTourEoiCoverage({ enabled: allowed, host, accessKey });
   const refresh = useRefreshTourEoi();
 
   // placeholderData only covers a pending request: once a filter/page request
@@ -777,7 +886,13 @@ export default function TourEoiPage() {
   const neverSynced = !!status && !status.last_success_at;
   // The backend fixes the EOI centre; show its own name.
   const eoiCentre = shown?.centre ?? coverage.data?.centre;
-  const centreName = eoiCentre?.name ?? DEFAULT_CENTRE_NAME;
+  const centreName =
+    eoiCentre?.name ?? (host ? tourHosts[host].name : DEFAULT_CENTRE_NAME);
+  const canViewProfile =
+    !!eoiCentre && canInCentre("sevadar.read", eoiCentre.id);
+  const applicantsOnly = isTourOnly || (!!host && !canViewProfile);
+  const columns = applicantsOnly ? 4 : 7;
+  const peopleLabel = applicantsOnly ? "applicants" : "sevadars";
 
   const areaOptions = React.useMemo(
     () =>
@@ -934,30 +1049,38 @@ export default function TourEoiPage() {
           )}
         </div>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          {hostPicker}
+          {mayManageTourEoiFeed(user) && (
+            <Link className="btn btn-ghost" href="/settings/tour-eoi">
+              Feed settings
+            </Link>
+          )}
           {mayAllocateTour(user) && (
             <Link className="btn btn-ghost" href="/tour-eoi/allocation">
               Allocate tour seva
             </Link>
           )}
-          <Can permission="tour_eoi.sync" centreId={eoiCentre?.id ?? null}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => refresh.mutate()}
-              disabled={refresh.isPending || !status?.configured}
-              title={
-                status && !status.configured
-                  ? "Tour EOI sync is not configured"
-                  : undefined
-              }
-            >
-              <Icon
-                name="refresh"
-                className={refresh.isPending ? "animate-spin" : undefined}
-              />
-              {refresh.isPending ? "Refreshing…" : "Refresh now"}
-            </button>
-          </Can>
+          {!host && (
+            <Can permission="tour_eoi.sync" centreId={eoiCentre?.id ?? null}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => refresh.mutate()}
+                disabled={refresh.isPending || !status?.configured}
+                title={
+                  status && !status.configured
+                    ? "Tour EOI sync is not configured"
+                    : undefined
+                }
+              >
+                <Icon
+                  name="refresh"
+                  className={refresh.isPending ? "animate-spin" : undefined}
+                />
+                {refresh.isPending ? "Refreshing…" : "Refresh now"}
+              </button>
+            </Can>
+          )}
         </div>
       </div>
 
@@ -1024,7 +1147,7 @@ export default function TourEoiPage() {
               className={`tab${view === "list" ? " on" : ""}`}
               onClick={() => setView("list")}
             >
-              Sevadars
+              {applicantsOnly ? "EOI applicants" : "Sevadars"}
             </button>
             <button
               type="button"
@@ -1044,7 +1167,7 @@ export default function TourEoiPage() {
               isLoading={coverage.isLoading}
               isError={coverage.isError}
               onRetry={() => void coverage.refetch()}
-              onViewArea={viewArea}
+              onViewArea={applicantsOnly ? undefined : viewArea}
             />
           ) : (
             <>
@@ -1069,33 +1192,39 @@ export default function TourEoiPage() {
                       onChange={(e) => setQ(e.target.value)}
                     />
                   </div>
-                  <div className="seg" role="group" aria-label="EOI status">
-                    {EOI_SEGMENTS.map((s) => (
-                      <button
-                        key={s.value}
-                        type="button"
-                        className={eoi === s.value ? "on" : ""}
-                        aria-pressed={eoi === s.value}
-                        onClick={() => setEoi(s.value)}
-                      >
-                        {s.label}
-                        {counts && (
-                          <span
-                            className="tnum"
-                            style={{ marginLeft: 6, opacity: 0.7 }}
-                          >
-                            {segmentCount(counts, s.value).toLocaleString()}
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
+                  {!applicantsOnly && (
+                    <div className="seg" role="group" aria-label="EOI status">
+                      {EOI_SEGMENTS.map((s) => (
+                        <button
+                          key={s.value}
+                          type="button"
+                          className={eoi === s.value ? "on" : ""}
+                          aria-pressed={eoi === s.value}
+                          onClick={() => setEoi(s.value)}
+                        >
+                          {s.label}
+                          {counts && (
+                            <span
+                              className="tnum"
+                              style={{ marginLeft: 6, opacity: 0.7 }}
+                            >
+                              {segmentCount(counts, s.value).toLocaleString()}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div style={{ marginLeft: "auto" }}>
                     <FilterSelect
                       label="Sort"
                       value={sort === "name" ? "" : sort}
                       onChange={(v) => setSort((v || "name") as TourEoiSort)}
-                      options={SORT_OPTS.filter((o) => o.value !== "name")}
+                      options={SORT_OPTS.filter(
+                        (o) =>
+                          o.value !== "name" &&
+                          (!applicantsOnly || o.value !== "attendance"),
+                      )}
                       allLabel="Name"
                     />
                   </div>
@@ -1105,43 +1234,47 @@ export default function TourEoiPage() {
                   className="row"
                   style={{ gap: 10, flexWrap: "wrap", alignItems: "center" }}
                 >
-                  <FilterSelect
-                    label="Seva"
-                    value={sevaCategory}
-                    onChange={selectSevaCategory}
-                    options={SEVA_CATEGORY_OPTS}
-                    allLabel="All seva"
-                  />
-                  <FilterSelect
-                    label="Area"
-                    value={sevaArea}
-                    onChange={selectSevaArea}
-                    options={areaOptions}
-                    allLabel={
-                      sevaCategory
-                        ? `All ${sevaCategory} areas`
-                        : "Choose seva first"
-                    }
-                    disabled={!sevaCategory || coverage.isLoading}
-                  />
-                  <FilterSelect
-                    label="Sub area"
-                    value={sevaSubArea}
-                    onChange={setSevaSubArea}
-                    options={subAreaOptions}
-                    allLabel={
-                      sevaArea
-                        ? `All ${sevaArea} sub areas`
-                        : "Choose area first"
-                    }
-                    disabled={!sevaArea || coverage.isLoading}
-                  />
-                  <FilterSelect
-                    label="Last tour seva"
-                    value={lastTour}
-                    onChange={setLastTour}
-                    options={lastTourOptions}
-                  />
+                  {!applicantsOnly && (
+                    <>
+                      <FilterSelect
+                        label="Seva"
+                        value={sevaCategory}
+                        onChange={selectSevaCategory}
+                        options={SEVA_CATEGORY_OPTS}
+                        allLabel="All seva"
+                      />
+                      <FilterSelect
+                        label="Area"
+                        value={sevaArea}
+                        onChange={selectSevaArea}
+                        options={areaOptions}
+                        allLabel={
+                          sevaCategory
+                            ? `All ${sevaCategory} areas`
+                            : "Choose seva first"
+                        }
+                        disabled={!sevaCategory || coverage.isLoading}
+                      />
+                      <FilterSelect
+                        label="Sub area"
+                        value={sevaSubArea}
+                        onChange={setSevaSubArea}
+                        options={subAreaOptions}
+                        allLabel={
+                          sevaArea
+                            ? `All ${sevaArea} sub areas`
+                            : "Choose area first"
+                        }
+                        disabled={!sevaArea || coverage.isLoading}
+                      />
+                      <FilterSelect
+                        label="Last tour seva"
+                        value={lastTour}
+                        onChange={setLastTour}
+                        options={lastTourOptions}
+                      />
+                    </>
+                  )}
                   <FilterSelect
                     label="Availability"
                     value={availability}
@@ -1154,103 +1287,112 @@ export default function TourEoiPage() {
                     onChange={setMatchStatus}
                     options={MATCH_OPTS}
                   />
-                  <FilterSelect
-                    label="Gender"
-                    value={gender}
-                    onChange={setGender}
-                    options={GENDER_OPTS}
-                  />
+                  {!applicantsOnly && (
+                    <FilterSelect
+                      label="Gender"
+                      value={gender}
+                      onChange={setGender}
+                      options={GENDER_OPTS}
+                    />
+                  )}
                 </div>
 
                 <div
                   className="row"
                   style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}
                 >
-                  <FilterSelect
-                    label="Age"
-                    value={ageBand}
-                    onChange={setAgeBand}
-                    options={AGE_BAND_OPTS}
-                  />
-                  {ageBand === "custom" && (
+                  {!applicantsOnly && (
                     <>
-                      <NumberBox
-                        value={ageFrom}
-                        onChange={setAgeFrom}
-                        label="Age from"
-                        max={AGE_MAX}
+                      <FilterSelect
+                        label="Age"
+                        value={ageBand}
+                        onChange={setAgeBand}
+                        options={AGE_BAND_OPTS}
                       />
-                      <span className="muted" style={{ fontSize: 12.5 }}>
-                        to
-                      </span>
-                      <NumberBox
-                        value={ageTo}
-                        onChange={setAgeTo}
-                        label="Age to"
-                        max={AGE_MAX}
-                      />
-                    </>
-                  )}
-                  <FilterSelect
-                    label="Attendance"
-                    value={attendancePeriod}
-                    onChange={setAttendancePeriod}
-                    options={ATTENDANCE_PERIOD_OPTS}
-                    allLabel="Last 12 months"
-                  />
-                  {attendancePeriod === "custom" && (
-                    <>
-                      <DateBox
-                        value={attendanceFrom}
-                        onChange={setAttendanceFrom}
-                        label="Attendance from date"
-                      />
-                      <span className="muted" style={{ fontSize: 12.5 }}>
-                        to
-                      </span>
-                      <DateBox
-                        value={attendanceTo}
-                        onChange={setAttendanceTo}
-                        label="Attendance to date"
-                      />
-                    </>
-                  )}
-                  <FilterSelect
-                    label="Days"
-                    value={attendanceDay}
-                    onChange={setAttendanceDay}
-                    options={ATTENDANCE_DAY_OPTS}
-                    allLabel="All days"
-                  />
-                  <FilterSelect
-                    label=""
-                    value={attendanceOp}
-                    onChange={(v) => setAttendanceOp(v as AttendanceOp)}
-                    options={ATTENDANCE_OP_OPTS}
-                    allLabel="Any count"
-                  />
-                  {attendanceOp && (
-                    <>
-                      <NumberBox
-                        value={attendanceA}
-                        onChange={setAttendanceA}
-                        label="Attendance count"
-                      />
-                      {attendanceOp === "between" && (
+                      {ageBand === "custom" && (
                         <>
+                          <NumberBox
+                            value={ageFrom}
+                            onChange={setAgeFrom}
+                            label="Age from"
+                            max={AGE_MAX}
+                          />
                           <span className="muted" style={{ fontSize: 12.5 }}>
-                            and
+                            to
                           </span>
                           <NumberBox
-                            value={attendanceB}
-                            onChange={setAttendanceB}
-                            label="Attendance upper count"
+                            value={ageTo}
+                            onChange={setAgeTo}
+                            label="Age to"
+                            max={AGE_MAX}
                           />
                         </>
                       )}
-                      <span className="muted" style={{ fontSize: 12.5 }}>
-                        {attendanceUnit(attendanceDay)}
-                      </span>
+                      <FilterSelect
+                        label="Attendance"
+                        value={attendancePeriod}
+                        onChange={setAttendancePeriod}
+                        options={ATTENDANCE_PERIOD_OPTS}
+                        allLabel="Last 12 months"
+                      />
+                      {attendancePeriod === "custom" && (
+                        <>
+                          <DateBox
+                            value={attendanceFrom}
+                            onChange={setAttendanceFrom}
+                            label="Attendance from date"
+                          />
+                          <span className="muted" style={{ fontSize: 12.5 }}>
+                            to
+                          </span>
+                          <DateBox
+                            value={attendanceTo}
+                            onChange={setAttendanceTo}
+                            label="Attendance to date"
+                          />
+                        </>
+                      )}
+                      <FilterSelect
+                        label="Days"
+                        value={attendanceDay}
+                        onChange={setAttendanceDay}
+                        options={ATTENDANCE_DAY_OPTS}
+                        allLabel="All days"
+                      />
+                      <FilterSelect
+                        label=""
+                        value={attendanceOp}
+                        onChange={(v) => setAttendanceOp(v as AttendanceOp)}
+                        options={ATTENDANCE_OP_OPTS}
+                        allLabel="Any count"
+                      />
+                      {attendanceOp && (
+                        <>
+                          <NumberBox
+                            value={attendanceA}
+                            onChange={setAttendanceA}
+                            label="Attendance count"
+                          />
+                          {attendanceOp === "between" && (
+                            <>
+                              <span
+                                className="muted"
+                                style={{ fontSize: 12.5 }}
+                              >
+                                and
+                              </span>
+                              <NumberBox
+                                value={attendanceB}
+                                onChange={setAttendanceB}
+                                label="Attendance upper count"
+                              />
+                            </>
+                          )}
+                          <span className="muted" style={{ fontSize: 12.5 }}>
+                            {attendanceUnit(attendanceDay)}
+                          </span>
+                        </>
+                      )}
                     </>
                   )}
                   <button
@@ -1323,8 +1465,9 @@ export default function TourEoiPage() {
                   role="status"
                   style={{ fontSize: 13, marginBottom: 12 }}
                 >
-                  No successful sync yet — until one runs, every sevadar shows
-                  as not submitted.
+                  {applicantsOnly
+                    ? "No successful sync yet — submitted EOIs will appear after the first sync."
+                    : "No successful sync yet — until one runs, every sevadar shows as not submitted."}
                 </div>
               )}
 
@@ -1348,9 +1491,15 @@ export default function TourEoiPage() {
                       <b className="tnum" style={{ fontSize: 16 }}>
                         {total.toLocaleString()}
                       </b>{" "}
-                      {total === 1 ? "sevadar" : "sevadars"}
+                      {applicantsOnly
+                        ? total === 1
+                          ? "applicant"
+                          : "applicants"
+                        : total === 1
+                          ? "sevadar"
+                          : "sevadars"}
                       {filtersActive ? " match these filters" : ""}
-                      {counts && eoi === "all" && (
+                      {!applicantsOnly && counts && eoi === "all" && (
                         <span className="muted" style={{ fontSize: 13 }}>
                           {" "}
                           · {counts.submitted.toLocaleString()} submitted ·{" "}
@@ -1377,17 +1526,21 @@ export default function TourEoiPage() {
                       <th>Name</th>
                       <th>EOI</th>
                       <th>Availability</th>
-                      <th>
-                        Attendance (
-                        {attendancePeriodText(
-                          shown?.attendance_period,
-                          shown?.attendance_from,
-                          shown?.attendance_to,
-                        )}
-                        )
-                      </th>
-                      <th>Current seva</th>
-                      <th>Last tour seva</th>
+                      {!applicantsOnly && (
+                        <>
+                          <th>
+                            Attendance (
+                            {attendancePeriodText(
+                              shown?.attendance_period,
+                              shown?.attendance_from,
+                              shown?.attendance_to,
+                            )}
+                            )
+                          </th>
+                          <th>Current seva</th>
+                          <th>Last tour seva</th>
+                        </>
+                      )}
                       <th aria-label="Show answers" />
                     </tr>
                   </thead>
@@ -1395,16 +1548,17 @@ export default function TourEoiPage() {
                     {isLoading && (
                       <tr style={{ cursor: "default" }}>
                         <td
-                          colSpan={COLUMNS}
+                          colSpan={columns}
                           style={{ textAlign: "center", padding: 32 }}
                         >
-                          <span className="faint">Loading sevadars…</span>
+                          <span className="faint">Loading {peopleLabel}…</span>
                         </td>
                       </tr>
                     )}
                     {!isLoading && loadFailed && (
                       <EmptyRow
-                        title="Could not load sevadars"
+                        columns={columns}
+                        title={`Could not load ${peopleLabel}`}
                         body="Something went wrong loading the list. Try again shortly."
                         action={
                           <div
@@ -1438,7 +1592,8 @@ export default function TourEoiPage() {
                       rows.length === 0 &&
                       (filtersActive ? (
                         <EmptyRow
-                          title="No matching sevadars"
+                          columns={columns}
+                          title={`No matching ${peopleLabel}`}
                           body="No one matches these filters."
                           action={
                             <button
@@ -1452,8 +1607,13 @@ export default function TourEoiPage() {
                         />
                       ) : (
                         <EmptyRow
-                          title="No sevadars"
-                          body={`There are no active ${centreName} sevadars or EOIs to show.`}
+                          columns={columns}
+                          title={`No ${peopleLabel}`}
+                          body={
+                            applicantsOnly
+                              ? `There are no ${centreName} EOIs to show.`
+                              : `There are no active ${centreName} sevadars or EOIs to show.`
+                          }
                         />
                       ))}
                     {rows.map((row) => {
@@ -1477,7 +1637,9 @@ export default function TourEoiPage() {
                                 className="row"
                                 style={{ gap: 8, flexWrap: "wrap" }}
                               >
-                                {row.sevadar_id && row.display_name ? (
+                                {canViewProfile &&
+                                row.sevadar_id &&
+                                row.display_name ? (
                                   <Link
                                     href={`/sevadars/${row.sevadar_id}`}
                                     onClick={(e) => e.stopPropagation()}
@@ -1537,7 +1699,7 @@ export default function TourEoiPage() {
                               >
                                 {legacyIdLabel(row)}
                               </div>
-                              {!row.eligible && (
+                              {!applicantsOnly && !row.eligible && (
                                 <div
                                   className="faint"
                                   style={{ fontSize: 11.5, marginTop: 2 }}
@@ -1556,21 +1718,27 @@ export default function TourEoiPage() {
                                 <span className="faint">—</span>
                               )}
                             </td>
-                            <td>
-                              <Attendance12Months
-                                count={row.attendance_12m}
-                                day={shown?.attendance_day ?? "all"}
-                              />
-                            </td>
-                            <td style={{ minWidth: 160, maxWidth: 240 }}>
-                              <ExistingSeva assignments={row.existing_seva} />
-                            </td>
-                            <td style={{ minWidth: 150, maxWidth: 220 }}>
-                              <LastTourSeva
-                                seva={row.last_tour_seva}
-                                hidden={hidden}
-                              />
-                            </td>
+                            {!applicantsOnly && (
+                              <>
+                                <td>
+                                  <Attendance12Months
+                                    count={row.attendance_12m}
+                                    day={shown?.attendance_day ?? "all"}
+                                  />
+                                </td>
+                                <td style={{ minWidth: 160, maxWidth: 240 }}>
+                                  <ExistingSeva
+                                    assignments={row.existing_seva}
+                                  />
+                                </td>
+                                <td style={{ minWidth: 150, maxWidth: 220 }}>
+                                  <LastTourSeva
+                                    seva={row.last_tour_seva}
+                                    hidden={hidden}
+                                  />
+                                </td>
+                              </>
+                            )}
                             <td style={{ width: 36, textAlign: "right" }}>
                               <button
                                 type="button"
@@ -1606,7 +1774,7 @@ export default function TourEoiPage() {
                               }}
                             >
                               <td
-                                colSpan={COLUMNS}
+                                colSpan={columns}
                                 style={{ padding: "14px 18px 18px" }}
                               >
                                 <div
@@ -1634,25 +1802,27 @@ export default function TourEoiPage() {
                                       </span>
                                     )}
                                   </b>
-                                  {row.sevadar_id && row.display_name && (
-                                    <Link
-                                      href={`/sevadars/${row.sevadar_id}`}
-                                      className="row"
-                                      style={{
-                                        gap: 2,
-                                        fontSize: 12.5,
-                                        fontWeight: 600,
-                                        color: "var(--indigo-700)",
-                                        whiteSpace: "nowrap",
-                                      }}
-                                    >
-                                      View sevadar
-                                      <Icon
-                                        name="chevRight"
-                                        style={{ width: 14, height: 14 }}
-                                      />
-                                    </Link>
-                                  )}
+                                  {canViewProfile &&
+                                    row.sevadar_id &&
+                                    row.display_name && (
+                                      <Link
+                                        href={`/sevadars/${row.sevadar_id}`}
+                                        className="row"
+                                        style={{
+                                          gap: 2,
+                                          fontSize: 12.5,
+                                          fontWeight: 600,
+                                          color: "var(--indigo-700)",
+                                          whiteSpace: "nowrap",
+                                        }}
+                                      >
+                                        View sevadar
+                                        <Icon
+                                          name="chevRight"
+                                          style={{ width: 14, height: 14 }}
+                                        />
+                                      </Link>
+                                    )}
                                 </div>
                                 <AnswersPanel row={row} questions={questions} />
                               </td>

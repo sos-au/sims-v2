@@ -843,13 +843,14 @@ printf '%s|' "$SIMS_TOUR_EOI_API_URL" "$SIMS_TOUR_EOI_SYNC_ENABLED" \
         self.assertEqual(result.stdout, "|false|180|melbourne|MEL|")
 
     @staticmethod
-    def _firewall_calls(tour_eoi_url: str) -> list[str]:
+    def _firewall_calls(tour_eoi_url: str, egress_policy: str = "") -> list[str]:
         with tempfile.TemporaryDirectory() as directory:
             call_log = Path(directory) / "calls.log"
             environment = os.environ | {
                 "SIMSCTL_TEST_SCRIPT": str(HOST_SETUP_SCRIPT),
                 "SIMSCTL_CALL_LOG": str(call_log),
                 "TOUR_EOI_URL": tour_eoi_url,
+                "SIMS_ALLOW_TOUR_EOI_EGRESS": egress_policy,
             }
             result = subprocess.run(
                 [
@@ -902,6 +903,8 @@ firewall_install
         unconfigured = self._firewall_calls("")
         self.assertIn(drop, unconfigured)
         self.assertFalse(any("172.30.0.3" in call for call in unconfigured))
+        self.assertIn(egress, self._firewall_calls("", "true"))
+        self.assertNotIn(egress, self._firewall_calls("https://tour-eoi.example.test", "false"))
 
 
 class SimsctlLanAddressTests(unittest.TestCase):

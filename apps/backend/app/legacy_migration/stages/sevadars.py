@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlmodel import Session, select
 
+from app.fixtures import FIXTURE_ROOT, _read_fixture
 from app.legacy_migration.context import MigrationContext
 from app.legacy_migration.ledger import LedgerEntry, MediaLedgerEntry
 from app.legacy_migration.manifest import hash_media_file
@@ -36,7 +37,6 @@ from app.legacy_migration.types import (
     issue_id_for,
 )
 from app.models.file import File
-from app.models.identifier_alias import ExternalIdentifierAlias, IdentifierType
 from app.models.qr_credential import QrCredential, QrCredentialKind, QrCredentialStatus
 from app.models.sangat import Sangat
 from app.models.sevadar import (
@@ -50,7 +50,7 @@ from app.services.identifiers import format_simsv1_card_id
 
 _SEVADAR_TABLE = "sevamgmt_sevadar"
 _LANGUAGE_TABLE = "sevamgmt_sevadar_languages"
-_ALIAS_NAMESPACE = "simsv1"
+_LANGUAGE_LIST = FIXTURE_ROOT / "reference" / "languages.json"
 _PROFILE_PHOTO_ARCHIVE_RATIONALE = (
     "approved omission of unavailable or content-mismatched legacy sevadar "
     "profile photo; sevadar metadata retained without a file reference"
@@ -141,21 +141,6 @@ def _card_identifier(database_centre_state: str, source_id: Any) -> str:
     if identifier is None:
         raise MappingError("database centre state is required for sevadar card IDs")
     return identifier
-
-
-def _alias_active_key(
-    source_system: str,
-    namespace: str,
-    entity_type: str,
-    external_id: str,
-    site_scope: str,
-) -> str:
-    payload = json.dumps(
-        [source_system, namespace, entity_type, external_id, site_scope],
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode()
-    return hashlib.sha256(payload).hexdigest()
 
 
 def _source_datetime(value: Any) -> datetime:
@@ -674,23 +659,6 @@ def _preflight(
                 sangat = session.get(Sangat, str(context.target_id("sangat_person", person_id)))
                 if sangat is None:
                     mark(source_id, "source person is not present in the target person map")
-                else:
-                    active_key = _alias_active_key(
-                        context.source_system,
-                        _ALIAS_NAMESPACE,
-                        "sevadar",
-                        str(source_id),
-                        sangat.centre_id,
-                    )
-                    if (
-                        session.exec(
-                            select(ExternalIdentifierAlias).where(
-                                ExternalIdentifierAlias.active_key == active_key
-                            )
-                        ).first()
-                        is not None
-                    ):
-                        mark(source_id, "legacy identifier alias already exists")
         except (MappingError, TypeError, ValueError) as error:
             mark(source_id, str(error))
 
@@ -799,35 +767,63 @@ def _profile_photo_issue(
     return None
 
 
-def _language_name(source: sqlite3.Connection, source_value: str, language_code: str) -> str:
-    row = source.execute(
-        'SELECT "short_description", "long_description" '
-        'FROM "configmgmt_codes" WHERE "field_value" = ?',
-        (source_value,),
-    ).fetchone()
-    return str((row[1] or row[0]) if row else language_code).strip()
+def _reference_languages(path: Path) -> tuple[tuple[str, str], ...]:
+    """Return the validated (code, name) pairs of the shared language list."""
+    try:
+        payload = _read_fixture(path)
+    except FileNotFoundError as error:
+        raise MappingError(f"language reference list is missing: {path}") from error
+    except (OSError, ValueError) as error:
+        raise MappingError(f"language reference list cannot be read: {path}") from error
+    rows = payload.get("languages") if isinstance(payload, dict) else None
+    if not isinstance(rows, list) or not rows:
+        raise MappingError(f"language reference list has no languages: {path}")
+    languages: dict[str, str] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise MappingError("language reference list has a row that is not an object")
+        # Same clean-up as the app seed, so both write the same row for one list entry.
+        code = str(row.get("code") or "").strip().lower()
+        name = str(row.get("name") or "").strip()
+        if not code:
+            raise MappingError("language reference list has a row with no code")
+        if not name:
+            raise MappingError(f"language reference list has no name for code {code!r}")
+        if code in languages:
+            raise MappingError(f"language reference list repeats code {code!r}")
+        languages[code] = name
+    return tuple(languages.items())
+
+
+def _load_reference_languages(
+    context: MigrationContext,
+    session: Session,
+    languages: tuple[tuple[str, str], ...],
+) -> None:
+    for code, name in languages:
+        session.add(
+            Language(
+                id=str(context.target_id("language", code)),
+                code=code,
+                name=name,
+                is_active=True,
+            )
+        )
+    session.flush()
 
 
 def _add_language_link(
     context: MigrationContext,
-    source: sqlite3.Connection,
     session: Session,
     sevadar_id: str,
     source_id: Any,
-    source_value: str,
     language_code: str,
     *,
     source_ref: SourceRef | None = None,
 ) -> None:
     language_id = str(context.target_id("language", language_code))
     if session.get(Language, language_id) is None:
-        session.add(
-            Language(
-                id=language_id,
-                code=language_code,
-                name=_language_name(source, source_value, language_code),
-            )
-        )
+        raise MappingError(f"language code {language_code!r} is not in the language reference list")
     existing = session.exec(
         select(SevadarLanguage).where(
             SevadarLanguage.sevadar_id == sevadar_id,
@@ -933,6 +929,7 @@ def migrate_sevadars(
     imported: set[Any] = set()
     try:
         bundle = context.mapping_bundle or MappingBundle.load(source_connection=source)
+        languages = _reference_languages(_LANGUAGE_LIST)
         preflight, refs = _preflight(context, source, session, database_centre_state)
         session.rollback()
         if preflight:
@@ -966,6 +963,7 @@ def migrate_sevadars(
                     )
 
         with session.begin():
+            _load_reference_languages(context, session, languages)
             for row in _rows(source, _SEVADAR_TABLE, '"id"'):
                 values = dict(row)
                 source_id = values["id"]
@@ -1026,34 +1024,6 @@ def migrate_sevadars(
                         raise
                     for contact in contacts:
                         session.add(contact)
-                    alias_external_id = str(source_id)
-                    alias = ExternalIdentifierAlias(
-                        id=str(context.target_id("external_identifier_alias", source_id)),
-                        source_system=context.source_system,
-                        namespace=_ALIAS_NAMESPACE,
-                        identifier_type=IdentifierType.LEGACY,
-                        entity_type="sevadar",
-                        external_id=alias_external_id,
-                        site_scope=sangat.centre_id,
-                        entity_uuid=target_id,
-                        valid_from=created_at,
-                        source_row=source_ref.source_row_hash,
-                        confidence="exact",
-                        provenance={
-                            "source_table": _SEVADAR_TABLE,
-                            "source_row_hash": source_ref.source_row_hash,
-                        },
-                        active_key=_alias_active_key(
-                            context.source_system,
-                            _ALIAS_NAMESPACE,
-                            "sevadar",
-                            alias_external_id,
-                            sangat.centre_id,
-                        ),
-                        created_by=values.get("created_by"),
-                        updated_by=values.get("updated_by"),
-                    )
-                    session.add(alias)
                     token = _token(values)
                     if token is not None:
                         session.add(
@@ -1118,11 +1088,9 @@ def migrate_sevadars(
                             continue
                         _add_language_link(
                             context,
-                            source,
                             session,
                             target_id,
                             f"{source_id}:other_language:{language_code}",
-                            language.upper(),
                             language_code,
                         )
                         mapped_languages.add(language_code)
@@ -1185,11 +1153,9 @@ def migrate_sevadars(
                     language_code = bundle.code("Language", code, "language", "code")
                     _add_language_link(
                         context,
-                        source,
                         session,
                         target_sevadar_id,
                         values["id"],
-                        code,
                         language_code,
                         source_ref=source_ref,
                     )

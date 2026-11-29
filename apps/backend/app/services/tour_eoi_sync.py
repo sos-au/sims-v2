@@ -3,7 +3,7 @@
 One run = fetch the complete remote snapshot (no DB writes until it has been
 fully validated), upsert it into ``tour_eoi_submission`` by ``remote_id``
 (answers included) and the form's questions into ``tour_eoi_question``,
-match each row to a SIMS sevadar by SIMS v1 sevadar id + initials, hard-delete
+match each verified row by its legacy ID and/or exact card ID plus initials, hard-delete
 rows that vanished upstream (behind a guard against suspiciously small
 snapshots), and record a ``tour_eoi_sync_run`` row. Everything lands in a
 single commit; on any failure the work is rolled back and a FAILED run is
@@ -29,18 +29,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, update
 from sqlalchemy import select as sa_select
 from sqlalchemy.engine import make_url
 from sqlmodel import Session, col, select
 
 from app.core import file_lock
-from app.core.config import REMOVAL_GUARD_FRACTION, RUN_DEADLINE_SECONDS, settings
+from app.core.config import REMOVAL_GUARD_FRACTION, RUN_DEADLINE_SECONDS, Settings, settings
 from app.core.sqlite import is_sqlite_url
 from app.core.time import utc_now
+from app.core.tour_eoi_identity import is_card_reference
 from app.models.centre import Centre
 from app.models.sangat import Sangat
 from app.models.sevadar import Sevadar
+from app.models.tour_allocation import TourAllocationContact
 from app.models.tour_eoi import (
     TourEoiMatchStatus,
     TourEoiQuestion,
@@ -50,8 +52,9 @@ from app.models.tour_eoi import (
     TourEoiSyncTrigger,
 )
 from app.services import audit_service
-from app.services.tour_allocation import seal_new_matches
+from app.services.tour_allocation import seal_new_matches, seal_removed_contacts
 from app.services.tour_allocation_candidates import matching_home_centre_ids, source_uses_host
+from app.services.tour_allocation_identity import identity_signature
 from app.services.tour_eoi_client import (
     TIMEOUT_ERROR,
     Fetch,
@@ -61,6 +64,7 @@ from app.services.tour_eoi_client import (
     fetch_snapshot,
     scrub,
 )
+from app.services.tour_eoi_settings import effective_settings
 
 logger = logging.getLogger(__name__)
 
@@ -127,28 +131,34 @@ def legacy_id_for(reference: str) -> int | None:
 
 
 class SevadarCandidate(NamedTuple):
-    """A sevadar carrying a given SIMS v1 id, with just the name parts needed to
-    compare initials."""
+    """Minimal projection for matching. Card and legacy ID are separate namespaces."""
 
     sevadar_id: str
-    legacy_sevadar_id: int
+    legacy_sevadar_id: int | None
+    card_id: str | None
     first_name: str | None
     middle_name: str | None
     last_name: str | None
 
 
 def match_submission(
-    item: RemoteSubmission, candidates: list[SevadarCandidate]
+    item: RemoteSubmission,
+    candidates: list[SevadarCandidate],
+    card_owner: SevadarCandidate | None,
+    confirmed: str | None,
 ) -> tuple[str, str | None]:
-    """(match_status, sevadar_id) for one remote row given the sevadars that
-    carry its SIMS v1 id."""
-    if legacy_id_for(item.external_reference_id) is None:
-        return TourEoiMatchStatus.INVALID_REFERENCE.value, None
-    if not candidates:
+    """A verified feed reference can identify one person by card, legacy ID, or both."""
+    possible = {p.sevadar_id: p for p in candidates}
+    if card_owner is not None:
+        possible[card_owner.sevadar_id] = card_owner
+    if not possible:
+        if not is_card_reference(item.external_reference_id):
+            return TourEoiMatchStatus.INVALID_REFERENCE.value, None
         return TourEoiMatchStatus.NOT_FOUND.value, None
-    if len(candidates) > 1:
+    # Never break an identifier collision by initials, or silently reassign a reviewed link.
+    if len(possible) != 1 or (confirmed is not None and confirmed not in possible):
         return TourEoiMatchStatus.AMBIGUOUS.value, None
-    (only,) = candidates
+    only = next(iter(possible.values()))
     remote = _normalise_initials(item.initials)
     known = _name_initials(only.first_name, only.middle_name, only.last_name)
     if remote and remote in known:
@@ -212,19 +222,22 @@ class EoiLocationCentre:
     centre: Centre
 
 
-def eoi_location_centres(session: Session) -> list[EoiLocationCentre]:
+def eoi_location_centres(session: Session, config: Settings) -> list[EoiLocationCentre]:
     """Configured tour-eoi locations resolved to their SIMS centres.
 
     The configured order is retained for a stable default selection. A missing
     centre makes the complete configuration invalid so a national sync cannot
     silently omit one location.
     """
-    pairs = settings.tour_eoi_location_centres
+    pairs = config.tour_eoi_location_centres
     if not pairs:
         return []
     codes = [code for _location, code in pairs]
     centres = {
-        centre.code: centre for centre in session.exec(select(Centre).where(Centre.code.in_(codes)))
+        centre.code: centre
+        for centre in session.exec(
+            select(Centre).where(Centre.code.in_(codes), col(Centre.is_active).is_(True))
+        )
     }
     missing = [code for code in codes if code not in centres]
     if missing:
@@ -232,53 +245,101 @@ def eoi_location_centres(session: Session) -> list[EoiLocationCentre]:
     return [EoiLocationCentre(location=location, centre=centres[code]) for location, code in pairs]
 
 
-def eoi_centre(session: Session, location: str | None = None) -> Centre | None:
+def eoi_centre(session: Session, config: Settings, location: str | None = None) -> Centre | None:
     """The SIMS centre for *location*, or the first configured location."""
-    pairs = settings.tour_eoi_location_centres
+    pairs = config.tour_eoi_location_centres
     code = next((code for slug, code in pairs if location is None or slug == location), None)
-    return session.exec(select(Centre).where(Centre.code == code)).first() if code else None
+    return (
+        session.exec(
+            select(Centre).where(Centre.code == code, col(Centre.is_active).is_(True))
+        ).first()
+        if code
+        else None
+    )
 
 
-def mirror_source(model: type[TourEoiQuestion] | type[TourEoiSubmission], location: str):
+def mirror_source(
+    model: type[TourEoiQuestion] | type[TourEoiSubmission], location: str, config: Settings
+):
     """Only the original single-site feed can adopt untagged pre-migration rows."""
     exact = col(model.location_slug) == location
-    if location != settings.tour_eoi_location:
+    if location != config.tour_eoi_location:
         return exact
-    original = sa_select(col(Centre.id)).where(Centre.code == settings.tour_eoi_centre_code)
+    original = sa_select(col(Centre.id)).where(Centre.code == config.tour_eoi_centre_code)
     return or_(exact, col(model.location_slug).is_(None) & col(model.centre_id).in_(original))
 
 
-def centre_not_found_message(codes: Iterable[str] | None = None) -> str:
-    missing = list(codes or [settings.tour_eoi_centre_code or "(unset)"])
+def centre_not_found_message(codes: Iterable[str]) -> str:
+    missing = list(codes)
     label = ", ".join(missing)
     return f"Tour EOI centre{'s' if len(missing) != 1 else ''} {label} not found"
 
 
-def _sevadars_by_legacy_id(
-    session: Session, legacy_ids: Iterable[int], centre_ids: set[str] | None
-) -> dict[int, list[SevadarCandidate]]:
-    ids = sorted(set(legacy_ids))
-    found: dict[int, list[SevadarCandidate]] = {}
-    if not ids:
-        return found
-    # Plain columns, not ORM entities: only the name parts are needed.
-    query = (
-        sa_select(
-            col(Sevadar.id),
-            col(Sevadar.simsv1_sevadar_id),
-            col(Sangat.first_name),
-            col(Sangat.middle_name),
-            col(Sangat.last_name),
-        )
-        .join(Sangat, Sangat.id == Sevadar.sangat_id)
-        .where(Sevadar.simsv1_sevadar_id.in_(ids))
+def _matching_directory(
+    session: Session,
+    legacy_ids: set[int],
+    card_ids: set[str],
+    homes: set[str],
+    scope_legacy: bool,
+) -> tuple[dict[int, list[SevadarCandidate]], dict[str, SevadarCandidate]]:
+    by_legacy: dict[int, list[SevadarCandidate]] = {}
+    by_card: dict[str, SevadarCandidate] = {}
+    query = sa_select(
+        col(Sevadar.id),
+        col(Sevadar.simsv1_sevadar_id),
+        col(Sevadar.card_id),
+        col(Sangat.first_name),
+        col(Sangat.middle_name),
+        col(Sangat.last_name),
+    ).join(Sangat, Sangat.id == Sevadar.sangat_id)
+    at_home = query.where(col(Sangat.centre_id).in_(homes))
+    # Old single-site installations intentionally look up v1 IDs across centres.
+    # Do not extend that exception to the new card lookup.
+    legacy_query = at_home if scope_legacy else query
+    legacy, cards = sorted(legacy_ids), sorted(card_ids)
+    for i in range(0, len(legacy), 500):
+        for row in session.execute(
+            legacy_query.where(col(Sevadar.simsv1_sevadar_id).in_(legacy[i : i + 500]))
+        ):
+            p = SevadarCandidate(*row)
+            if p.legacy_sevadar_id is not None:
+                by_legacy.setdefault(p.legacy_sevadar_id, []).append(p)
+    for i in range(0, len(cards), 500):
+        for row in session.execute(at_home.where(col(Sevadar.card_id).in_(cards[i : i + 500]))):
+            p = SevadarCandidate(*row)
+            if p.card_id is not None:
+                by_card[p.card_id] = p
+    return by_legacy, by_card
+
+
+def _same_verified_identity(item: RemoteSubmission, row: TourEoiSubmission) -> bool:
+    return (
+        row.identity_mode == "verified"
+        and row.snapshot_present
+        and row.access_active
+        and row.form_id == item.form_id
+        and row.external_reference_id == item.external_reference_id
+        and row.initials == item.initials
     )
-    if centre_ids is not None:
-        query = query.where(Sangat.centre_id.in_(centre_ids))
-    rows = session.execute(query).all()
-    for row in rows:
-        candidate = SevadarCandidate(*row)
-        found.setdefault(candidate.legacy_sevadar_id, []).append(candidate)
+
+
+def _reviewed_profiles(session: Session, rows: list[TourEoiSubmission]) -> dict[str, str]:
+    """Load still-valid planner confirmations in batches, without querying per EOI."""
+    found = {}
+    for i in range(0, len(rows), 500):
+        batch = {r.id: r for r in rows[i : i + 500]}
+        for sid, signature, pid in session.execute(
+            sa_select(
+                col(TourAllocationContact.submission_id),
+                col(TourAllocationContact.identity_hash),
+                col(TourAllocationContact.confirmed_sevadar_id),
+            ).where(
+                col(TourAllocationContact.submission_id).in_(batch),
+                col(TourAllocationContact.confirmed_sevadar_id).is_not(None),
+            )
+        ):
+            if signature == identity_signature(batch[sid]):
+                found[sid] = pid
     return found
 
 
@@ -320,10 +381,11 @@ def _apply_questions(
     location: str,
     questions: list[RemoteQuestion],
     actor_id: str | None,
+    config: Settings,
 ) -> None:
     """Mirror the form's questions: upsert by remote id, drop ones no longer sent."""
     latest = {question.id: question for question in questions}
-    scope = mirror_source(TourEoiQuestion, location)
+    scope = mirror_source(TourEoiQuestion, location, config)
     existing = {
         row.remote_id: row
         for row in session.exec(
@@ -368,10 +430,11 @@ def _apply_snapshot(
     snapshot: list[RemoteSubmission],
     deadline: float,
     actor_id: str | None,
+    config: Settings,
 ) -> tuple[int, int, int, str | None]:
     """Upsert + mirror-delete. Returns (created, updated, removed, warning)."""
     remote_ids = [item.id for item in snapshot]
-    scope = mirror_source(TourEoiSubmission, location)
+    scope = mirror_source(TourEoiSubmission, location, config)
     existing = {
         row.remote_id: row
         for row in session.exec(
@@ -382,19 +445,36 @@ def _apply_snapshot(
     }
     existing_in_centre = sum(1 for row in existing.values() if row.centre_id == centre_id)
 
-    legacy_ids = [
-        lid for lid in (legacy_id_for(i.external_reference_id) for i in snapshot) if lid is not None
-    ]
-    # A host-only installation can store an interstate mirror at the host,
-    # but its local IDs are not identities from the visiting centre.
-    homes = matching_home_centre_ids(session, location, centre_id)
-    sevadars = _sevadars_by_legacy_id(
+    verified = [item for item in snapshot if item.identity_mode == "verified"]
+    legacy_ids = {
+        lid for i in verified if (lid := legacy_id_for(i.external_reference_id)) is not None
+    }
+    card_ids = {
+        i.external_reference_id
+        for i in verified
+        if i.access_active and is_card_reference(i.external_reference_id)
+    }
+    reviewed = _reviewed_profiles(
+        session,
+        [
+            row
+            for item in verified
+            if item.access_active
+            and (row := existing.get(item.id))
+            and _same_verified_identity(item, row)
+        ],
+    )
+    homes = matching_home_centre_ids(session, location, centre_id, config)
+    sevadars, card_owners = _matching_directory(
         session,
         legacy_ids,
-        homes if settings.TOUR_EOI_LOCATION_CENTRES.strip() or source_uses_host(location) else None,
+        card_ids,
+        homes,
+        config.tour_eoi_scope_legacy or source_uses_host(location, config),
     )
 
     created = updated = 0
+    revoked: set[str] = set()
     acquired: dict[str, TourEoiSubmission] = {}
     for n, item in enumerate(snapshot, start=1):
         if n % _DEADLINE_CHECK_EVERY == 0:
@@ -418,7 +498,10 @@ def _apply_snapshot(
                 guest_version += 1
         else:
             match_status, sevadar_id = match_submission(
-                item, sevadars.get(legacy_id, []) if legacy_id is not None else []
+                item,
+                sevadars.get(legacy_id, []) if legacy_id is not None else [],
+                card_owners.get(item.external_reference_id) if item.access_active else None,
+                reviewed.get(row.id) if row else None,
             )
         # Mirrored columns (copied or derived); a change in any counts as "updated".
         values = {
@@ -457,8 +540,11 @@ def _apply_snapshot(
             if _norm(getattr(row, field)) != _norm(value)
         }
         if changed:
+            previous_identity = identity_signature(row)
             for field, value in changed.items():
                 setattr(row, field, value)
+            if not row.access_active or identity_signature(row) != previous_identity:
+                revoked.add(row.id)
             row.updated_at = utc_now()
             row.updated_by = actor_id
             session.add(row)
@@ -486,6 +572,7 @@ def _apply_snapshot(
             or len(stale) <= REMOVAL_GUARD_FRACTION * existing_in_centre
         )
         if snapshot and within_guard:
+            seal_removed_contacts(session, [row.id for row in stale])
             for row in stale:
                 session.delete(row)
             removed = len(stale)
@@ -493,10 +580,21 @@ def _apply_snapshot(
             warning = f"Skipped removing {len(stale)} rows: snapshot looked incomplete"
             for row in stale:
                 row.snapshot_present = False
+                revoked.add(row.id)
                 if row.identity_mode == "guest" and row.sevadar_id is not None:
                     row.guest_match_version += 1
                     row.sevadar_id = None
                     row.match_status = "NOT_FOUND"
+    # Invalidate even when identity A -> B -> A between planner visits. Retain only
+    # the historical guard for already-created EOI-only placements. A fresh upload
+    # must supply contact evidence again; an ordinary snapshot does not touch it.
+    ordered = sorted(revoked)
+    for i in range(0, len(ordered), 500):
+        session.execute(
+            update(TourAllocationContact)
+            .where(col(TourAllocationContact.submission_id).in_(ordered[i : i + 500]))
+            .values(confirmed_host=None, confirmed_sevadar_id=None, identity_hash="")
+        )
     return created, updated, removed, warning
 
 
@@ -528,6 +626,7 @@ def _run_locked(
     trigger: str,
     actor_id: str | None,
     fetch: Fetch | None,
+    config: Settings | None,
 ) -> TourEoiSyncRun:
     # End the caller's read-only transaction (status / cooldown checks) so the
     # upsert sees rows committed by a run that finished just before we got the
@@ -538,7 +637,8 @@ def _run_locked(
     manual = trigger == TourEoiSyncTrigger.MANUAL.value
     audit_centre_id: str | None = None
     try:
-        targets = eoi_location_centres(session)
+        config = config or effective_settings(session)
+        targets = eoi_location_centres(session, config)
         if not targets:
             raise TourEoiError("tour-eoi integration is not configured")
         audit_centre_id = targets[0].centre.id if len(targets) == 1 else None
@@ -550,6 +650,7 @@ def _run_locked(
                 target,
                 fetch_snapshot(
                     location=target.location,
+                    config=config,
                     fetch=fetch,
                     deadline=deadline,
                 ),
@@ -562,11 +663,17 @@ def _run_locked(
         warnings: list[str] = []
         for target, snapshot in snapshots:
             location_created, location_updated, location_removed, warning = _apply_snapshot(
-                session, target.centre.id, target.location, snapshot.items, deadline, actor_id
+                session,
+                target.centre.id,
+                target.location,
+                snapshot.items,
+                deadline,
+                actor_id,
+                config,
             )
             if snapshot.questions is not None:
                 _apply_questions(
-                    session, target.centre.id, target.location, snapshot.questions, actor_id
+                    session, target.centre.id, target.location, snapshot.questions, actor_id, config
                 )
             fetched += len(snapshot.items)
             created += location_created
@@ -609,7 +716,7 @@ def _run_locked(
             message = exc.message
         else:
             message = f"internal error ({type(exc).__name__})"
-        message = scrub(message)[:_ERROR_MAX]
+        message = (scrub(message, config) if config is not None else message)[:_ERROR_MAX]
         logger.warning("tour-eoi sync (%s) failed: %s", trigger, message)
         run = TourEoiSyncRun(
             trigger=trigger,
@@ -654,6 +761,7 @@ def run_sync(
     trigger: str,
     actor_id: str | None = None,
     fetch: Fetch | None = None,
+    config: Settings | None = None,
 ) -> TourEoiSyncRun | None:
     """Run one sync and return its run row, or ``None`` if one is already running
     in this or another process.
@@ -668,7 +776,9 @@ def run_sync(
         if handle is None:
             return None
         try:
-            return _run_locked(session, trigger=trigger, actor_id=actor_id, fetch=fetch)
+            return _run_locked(
+                session, trigger=trigger, actor_id=actor_id, fetch=fetch, config=config
+            )
         finally:
             file_lock.release(handle)
     finally:

@@ -5,17 +5,34 @@ import api from "@/lib/api";
 import type {
   TourAllocationCreate,
   TourAllocationBulkCreate,
+  TourAllocationBulkRemove,
   TourAllocationUpdate,
   TourAllocationSetup,
   TourAllocationStarted,
   TourAllocationWorkspace,
+  TourContactImportResult,
+  TourContactMatchConfirm,
+  TourContactMatchPreview,
+  TourContactMatchResult,
 } from "@/lib/api-types";
 import type { TourHost } from "@/lib/tour-allocation";
 import { queryKeys } from "@/lib/query-keys";
 
-export function useStartedTourAllocations() {
+export function useTourHosts(accessKey: string) {
   return useQuery({
-    queryKey: queryKeys.tourEoi.startedAllocations,
+    queryKey: [...queryKeys.tourEoi.all, "allocation-hosts", accessKey],
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<TourHost[]>("/api/v1/tour-eoi/allocation/hosts", {
+          signal,
+        })
+      ).data,
+  });
+}
+
+export function useStartedTourAllocations(accessKey = "") {
+  return useQuery({
+    queryKey: [...queryKeys.tourEoi.startedAllocations, accessKey],
     queryFn: async ({ signal }) =>
       (
         await api.get<TourAllocationStarted[]>(
@@ -40,9 +57,19 @@ export function useTourAllocationSetup(host: TourHost | "") {
   });
 }
 
-export function useTourAllocation(host: TourHost, eventId: string) {
+export function useTourAllocation(
+  host: TourHost,
+  eventId: string,
+  accessKey = "",
+) {
   return useQuery({
-    queryKey: [...queryKeys.tourEoi.all, "allocation", host, eventId],
+    queryKey: [
+      ...queryKeys.tourEoi.all,
+      "allocation",
+      host,
+      eventId,
+      accessKey,
+    ],
     // Do not retain a previous host's candidates while loading a new host.
     queryFn: async ({ signal }) =>
       (
@@ -54,9 +81,85 @@ export function useTourAllocation(host: TourHost, eventId: string) {
   });
 }
 
+export function useUploadTourContacts(host: TourHost) {
+  const qc = useQueryClient();
+  return useMutation({
+    gcTime: 0,
+    mutationFn: async ({
+      location,
+      file,
+    }: {
+      location: string;
+      file: File;
+    }) => {
+      const body = new FormData();
+      body.append("location", location);
+      body.append("file", file);
+      const { data } = await api.post<TourContactImportResult>(
+        `/api/v1/tour-eoi/allocation/${host}/contacts/upload`,
+        body,
+        {
+          headers: { "Content-Type": "multipart/form-data" },
+          timeout: 120_000,
+        },
+      );
+      return data;
+    },
+    onSuccess: () =>
+      qc.invalidateQueries({
+        queryKey: [...queryKeys.tourEoi.all, "allocation", host],
+      }),
+  });
+}
+
+export function useTourContactMatches(host: TourHost, location: string) {
+  return useQuery({
+    queryKey: [
+      ...queryKeys.tourEoi.all,
+      "allocation",
+      host,
+      "contact-matches",
+      location,
+    ],
+    // Contact review is opt-in. Do not retain names, phone numbers or review
+    // tokens once the planner leaves this review.
+    gcTime: 0,
+    staleTime: 0,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<TourContactMatchPreview>(
+          `/api/v1/tour-eoi/allocation/${host}/contacts/matches`,
+          { params: { location }, signal },
+        )
+      ).data,
+  });
+}
+
+export function useConfirmTourContactMatches(host: TourHost) {
+  const qc = useQueryClient();
+  return useMutation({
+    gcTime: 0,
+    retry: false,
+    mutationFn: async (body: TourContactMatchConfirm) =>
+      (
+        await api.post<TourContactMatchResult>(
+          `/api/v1/tour-eoi/allocation/${host}/contacts/matches/confirm`,
+          body,
+        )
+      ).data,
+    // Re-read every affected event roster and this preview, including after a
+    // conflict or an unknown outcome. Never optimistically link a person.
+    onSettled: () =>
+      qc.invalidateQueries({
+        queryKey: [...queryKeys.tourEoi.all, "allocation", host],
+      }),
+  });
+}
+
 export type AllocationChange =
   | { action: "create"; body: TourAllocationCreate }
   | { action: "bulk"; body: TourAllocationBulkCreate }
+  | { action: "bulk-delete"; body: TourAllocationBulkRemove }
   | { action: "update"; id: string; body: TourAllocationUpdate }
   | { action: "delete"; id: string; version: number };
 
@@ -71,6 +174,9 @@ export function useChangeTourAllocation(host: TourHost, eventId: string) {
           break;
         case "bulk":
           await api.post(base + "/bulk", change.body);
+          break;
+        case "bulk-delete":
+          await api.post(base + "/bulk-remove", change.body);
           break;
         case "update":
           await api.put(

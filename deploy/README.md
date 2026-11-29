@@ -403,42 +403,51 @@ authenticated with an API key. It makes no other Internet call. A failed or
 partial fetch changes nothing: the last national mirror stays in place and the
 page shows the failed run.
 
-Configure it in `/opt/sims/deploy/.env`:
+**Configure from SIMS:** sign in as a national admin and open **Settings → Tour EOI feed**.
+Enter the feed origin (normally `https://tour-eoi.azurewebsites.net`), its API key,
+and the source location → SIMS centre mappings. Choose whether to include guest
+EOIs and whether to schedule refreshes, set the interval, then save.
+To fetch immediately, use **Tour EOIs → Refresh now** with tour sync access.
+Saving settings does not itself start a fetch or grant access to EOI records.
 
-```text
-SIMS_TOUR_EOI_API_URL=https://<tour EOI host>
-SIMS_TOUR_EOI_API_KEY=<teoi_ key from the tour EOI operator>
-SIMS_TOUR_EOI_SYNC_ENABLED=true
-SIMS_TOUR_EOI_INTERVAL_MINUTES=180
-SIMS_TOUR_EOI_LOCATION_CENTRES=melbourne:MEL,adelaide:ADL,tasmania:HBA,darwin:DRW,sydney:SYD,sydney-regional:SYD,canberra:CAN,brisbane:BNE,perth:PER
-SIMS_TOUR_EOI_INCLUDE_GUESTS=true
-SIMS_TOUR_EOI_LOCATION=melbourne
-SIMS_TOUR_EOI_CENTRE_CODE=MEL
-```
-
-- The URL must use `https`. A URL that is not HTTPS, a key that is not a
-  well-formed `teoi_` key, or a location that is not a lowercase slug reads as
-  not configured: no call is made and the page says so. With the URL or key
-  empty the integration is off.
-- The tour EOI operator issues the key with access to every configured location.
-  Receive it through
-  the approved secret channel, keep `.env` at mode `0600`, and never commit it
-  or paste it into a ticket, shell transcript or chat. `simsctl logs` redacts
-  API-key fields, but review output before sharing it.
-- `SIMS_TOUR_EOI_LOCATION_CENTRES` maps every upstream location slug to the
-  SIMS centre that owns its Tour EOI view. The complete set is fetched and
-  committed atomically. When this setting is empty, the legacy single
-  `SIMS_TOUR_EOI_LOCATION` / `SIMS_TOUR_EOI_CENTRE_CODE` pair is used.
-- `SIMS_TOUR_EOI_SYNC_ENABLED` turns the scheduled sync on. A scheduled sync
-  is due once `SIMS_TOUR_EOI_INTERVAL_MINUTES` (held between 15 and 1,440) have
-  passed since the last successful sync. After a failure it is retried after
-  30 minutes, then 60, 120 and so on, never waiting longer than the interval.
+- SIMS accepts the official feed or the installation's operator-approved URL.
+  Changing the destination requires a new key or explicit removal of the old
+  one, so a key is never silently forwarded to a different service.
+- Obtain a `teoi_` key authorised for every selected source from the EOI
+  operator. Guest access must also be granted upstream. Never paste the key
+  into a ticket, shell transcript or chat. SIMS does not display a stored key.
+  Leave the replacement field blank to keep it. Removing it disconnects the
+  feed without deleting previously synced EOIs.
+- Existing installations keep their deployment defaults until the first save.
+  After that, the saved configuration is authoritative for manual and scheduled
+  fetches, including when a key is removed. No per-change restart, image build
+  or deployment edit is needed.
+- Map each upstream location slug to the local SIMS centre that owns its Tour
+  EOI view. The complete set is fetched and committed atomically.
+- The schedule interval is 15 to 1,440 minutes. A scheduled sync is due once
+  that many minutes have passed since the last successful sync. After a failure
+  it is retried after 30 minutes, then 60, 120 and so on, up to the interval.
   While the URL and key are set, users with `tour_eoi.sync` can still use
   **Refresh now** with scheduling off.
-- Submissions are matched only to sevadars in their mapped SIMS centre. If any
-  mapped centre is missing, the whole sync fails and the page reports it.
-- The backend reads these settings when its container is created. Run
-  `simsctl update` after any change.
+- Saving an unchanged mapping preserves the installation's existing identity
+  matching rules. If any mapped centre is missing or inactive, the whole
+  sync stops before contacting the feed.
+- SIMS uses the **existing** verified EOI `external_reference_id` for both
+  lookups: the numeric legacy sevadar ID and the exact SIMS card ID (including
+  leading zeros). If the two lookups identify different people, the EOI is
+  **Ambiguous**: neither person is linked or credited in the coverage report.
+  A single candidate must have matching initials to appear as matched.
+  Guest EOIs and the planner's separate name/phone review are unchanged.
+- After updating SIMS, select **Tour EOIs → Refresh now** to recheck existing
+  submissions. No Tour EOI release, new feed field, upload or applicant action
+  is needed. If the source returned a legacy ID instead of the printed number,
+  SIMS can use the legacy ID but does not reconstruct the number someone typed.
+- The saved key is encrypted. Preserve the installation's existing
+  `SIMS_SECRET_KEY` securely for recovery. For standalone SQLite installations
+  without a deployment secret, preserve the private `.tour-eoi-wrapping-key`
+  file beside the database separately from shared database copies. If the
+  wrapping key is lost or rotated, a national admin can enter a replacement
+  feed credential. Do not export or distribute the wrapping key with reports.
 
 ### Enable national tour allocation
 
@@ -446,7 +455,7 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
    verified-only endpoint and its location grants alone. Give a dedicated SIMS
    planning key access to the new allocation endpoint: its digest must be in
    both `INTEGRATION_API_KEY_SHA256S` and `INTEGRATION_GUEST_KEY_SHA256S`.
-   Allow the source slugs above in `INTEGRATION_ALLOCATION_LOCATIONS`. Do not
+   Allow the chosen source slugs in `INTEGRATION_ALLOCATION_LOCATIONS`. Do not
    reuse a legacy consumer's credential for national guest access.
 2. Back up the SIMS database, apply the release's migrations through Alembic head,
    and configure the mapping and guest toggle shown above. Keep the original
@@ -456,7 +465,7 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
    endpoint, whose key must have access to the locations requested.
 
    For a **Melbourne-only SIMS database** without interstate centre records,
-   use `SIMS_TOUR_EOI_LOCATION_CENTRES=melbourne:MEL,adelaide:MEL,tasmania:MEL,darwin:MEL`.
+   map `melbourne`, `adelaide`, `tasmania` and `darwin` to `MEL` in the form.
    The code after the colon selects local mirror storage. The source form
    still determines the visitor's origin; its numeric IDs are never matched
    against unrelated Melbourne people. Only the configured sources are synced.
@@ -471,8 +480,9 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
    select **Next**. You can bookmark
    the table or use **Change tour or event** to switch. Set the required
    headcount on the event's allocatable areas before assigning.
-   Only a national administrator holding both national `tour_eoi.read` and
-   `tour.manage` can use this screen or its API.
+   A national tour planner can plan and confirm assignments across hosts. A
+   Tour Coordinator can plan, confirm and read the event roster only for their
+   assigned host tours. A contributing centre is not itself a host grant.
 5. The allocation table shows each applicant’s current and previous tour
    seva beside their placement. Use **Placement status** to see who is assigned
    or unassigned. The **Attendance (last 12 months)** column counts distinct
@@ -486,8 +496,10 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
    Use **Assign area** in the table to open an editor beneath that person, or
    select checkboxes to assign several people together.
    Open **Seva area** to browse, or type part of an area or parent name.
-   Each option shows its remaining places. Choose one, use **Add note** if
-   needed, then **Assign seva** to save.
+   Each option shows its remaining places. Choose an area and a **Seva role**:
+   **Sevadar** (the default), **Head Incharge**, or **Second Incharge**. A
+   bulk assignment applies the same area and role to everyone selected.
+   Use **Assign seva** to save. To change a draft role later, open **Allocations → Edit**.
    Full areas and duplicate placements cannot be selected. A person may serve
    in multiple distinct areas for the same event; each area counts once per
    person. The selected area must have a place for everyone in a bulk assignment.
@@ -497,6 +509,73 @@ SIMS_TOUR_EOI_CENTRE_CODE=MEL
    Selecting people does not save a placement. Linked SIMS records can show
    a profile photo, attendance and seva history; an unavailable photo shows
    initials instead. Missing local history does not disqualify a visitor.
+6. To add contact details from a source centre's roster, open **Import applicant
+   contacts or review SIMS matches**, choose the **Contact source location**
+   (e.g. Adelaide for the Melbourne tour), and upload one Excel (`.xlsx`,
+   single sheet) or CSV file per location.
+   Use the columns `first_name,last_name,phone_number,location,id` and format
+   phone numbers and IDs as text. Use the exact EOI reference ID, or the
+   submission ID shown in the roster for a guest. Review the skipped rows after
+   import. Blank fields leave existing contact details untouched; a row with
+   no contact details is skipped. Uploading does not create sevadars or alter
+   placements. Imported contacts are visible to authorised tour planners.
+7. Choose **Review SIMS matches** to compare that location's imported contacts
+   with active SIMS profiles. A link is offered only when the first name, last
+   name and complete phone number (primary or alternate) identify one active
+   sevadar. A sevadar's home centre can differ from both the EOI source and
+   the host tour. Filter for exact matches, select the ones you have reviewed,
+   then confirm. Use **Needs review** to see the remaining imported contacts.
+   A shared number alone, an ambiguous result, or a Sangat-only record cannot
+   be confirmed here. An EOI without imported contact details stays on the
+   roster if otherwise eligible; it won't appear in the contact review.
+   The saved link lets authorised planners view the existing SIMS profile and
+   its history. It does not move the person between centres, allocate seva,
+   or change a saved placement. Recheck corrected contacts before confirming.
+   Upgrade the API database to Alembic head (including
+   `0155_tour_contact_links`) before releasing the matching UI.
+8. When the plan is ready, the host's Tour Coordinator or a national tour
+   planner opens **Allocations →
+   Allocate seva to event**. Choose days inside the event’s start and end
+   dates. Review each applicant, area, role and day before confirming. The action
+   covers the event's saved allocations, not just the current table filters.
+   Unavailable or unconfirmed partial days are skipped; the preview explains
+   why. Applying the same plan twice does not create duplicate assignments.
+
+   The saved event roster includes visitors and guests even without a local profile.
+   For an eligible SIMS sevadar with a home or active placement at the host,
+   an operational seva with the same role is reused, or a new one is created
+   for that day and sub-area. An existing assignment in a different role is
+   flagged for review instead of being overwritten or counted twice.
+   No SIMS profile or centre membership is created. A subsequent draft change
+   does not cancel an already confirmed event assignment, and applying the plan
+   does not contact applicants. Back up the database and upgrade through
+   `0159_tour_allocation_roles` before using role-aware event allocations.
+
+**Review an area's allocations:** On **Allocation**, select its count in **Alloc.**
+to open the list for that event and area. For an editable planned allocation,
+choose **Remove** next to the person, then confirm. This frees one planned
+place; it does not remove their other areas or cancel published event seva.
+Live seva counts are read-only here.
+
+**Review availability in Excel:** On the tour’s **Allocations** tab, download
+and unzip the availability pack. **Master.xlsx** covers every reviewable saved
+allocation for the event. Each area also has its own workbook; give an area
+lead only their own file. A person allocated in two areas has one row in each.
+SIMS uses a hidden allocation ID and version to match each returned row.
+
+Set **Available for tour seva** to Yes or No to reconfirm that allocation.
+A blank means the area lead has not yet answered; it does not mean No. The
+separate editable date columns are based on the applicant’s EOI; a locked blank
+means their form didn’t ask that date. Select **Upload changes**, choose a single
+edited area workbook or the master, and preview the differences before confirming.
+The editable **Comments** column after the dates holds up to 500 characters per
+allocation. Add, edit, or clear a comment without changing availability. Confirmed
+comments appear on the next download; internal planner notes stay out of the workbook.
+Setting the overall answer or every date to No does not remove the allocation,
+change its headcount, rewrite the EOI, or cancel event seva. Download a fresh
+copy if SIMS reports that the workbook is stale. These files contain contact information:
+keep them private. Download and upload require the host planning grant and
+allocation export permission; the deployment's export step-up policy applies.
 
 When upgrading from ranked tour placements, release the frontend and API
 together and refresh any open planner tabs. Migration
@@ -522,14 +601,15 @@ A SIMS link is optional for a guest. To review possible links, choose the host
 on the tour setup screen and open **Match guest records (optional)**. This
 tool is not part of the event allocation roster. If there is a known record in the
 guest's home area, verify independent evidence before linking it. Without
-a link, SIMS attendance and seva history are unknown, not zero. SIMS does
-not import guest phone numbers, emails or free-text answers. Switching off
+a link, SIMS attendance and seva history are unknown, not zero. The EOI feed
+does not import guest phone numbers, emails or free-text answers. The planner's
+contact upload above is separate from that feed. Switching off
 the guest feed removes guests from the candidate list.
 
-Assignments are **SIMS planning drafts**, not live seva assignments. Refreshing
-EOIs cannot overwrite them. Review flagged drafts when someone withdraws or
-loses eligibility. Nothing is published, sent to a sevadar, or written back
-to the EOI service by this workspace.
+Saving an allocation creates a **planning draft**. Refreshing EOIs cannot
+overwrite it. Review flagged drafts when someone withdraws or loses eligibility.
+Only **Allocate seva to event** creates dated event assignments. Neither saving
+nor confirming sends a message to a sevadar or writes back to the EOI service.
 
 For national tour planners with allocation-report access, **Allocation** and
 the **Allocation report** count saved tour placements against each Master Tour
@@ -540,12 +620,14 @@ area. Report readers without tour-planning access see operational seva counts,
 not the private tour planning figures.
 
 The host needs outbound HTTPS (TCP 443) to the tour EOI host only, plus name
-resolution for it. With `SIMS_TOUR_EOI_API_URL` set, rerun
-`deploy/setup-host.sh firewall install`; it then permits the backend container
-to open TCP 443 connections. The host firewall cannot pin that rule to a host
-name, so restrict the destination to the tour EOI host at the centre's
-upstream firewall, for example with a PfSense host alias. With the URL empty,
-the firewall adds no backend egress rule.
+resolution for it. On firewalled Linux installations this is a one-time
+infrastructure prerequisite: restrict the destination to the approved Tour EOI
+host at the upstream firewall, then set `SIMS_ALLOW_TOUR_EOI_EGRESS=true` and
+run `deploy/setup-host.sh firewall install`. The host-level rule permits TCP
+443 from the backend IP; it cannot itself pin a hostname. Leave egress closed
+on installations that do not use this integration. With no explicit host
+policy the legacy rule (based on whether a deployment URL exists) is preserved.
+Changing a SIMS setting never changes firewall rules.
 
 Run a sync from the host:
 
@@ -588,10 +670,10 @@ runs only when the timer starts it. The backup units in `deploy/systemd/`
 install the same way, but keep the backup timer disabled as described in
 section 9.
 
-To stop scheduled syncs, run `systemctl disable --now sims-tour-eoi-sync.timer`
-or set `SIMS_TOUR_EOI_SYNC_ENABLED=false` and run `simsctl update`. To remove
-the integration, also clear the URL and key, run `simsctl update` and rerun
-`deploy/setup-host.sh firewall install`. The mirror keeps its last snapshot.
+To pause scheduled syncs, turn off scheduled refreshes in **Settings → Tour EOI feed**.
+To disconnect, remove the saved key as well. The mirror keeps its last snapshot.
+To decommission host access, also disable the timer, set the host egress policy
+to false and reinstall the firewall rules.
 
 ## 11. Upgrade and rollback
 
@@ -653,7 +735,7 @@ restore health failure.
      privilege replacement, update `.env` with mode `0600` and run the host-only
      ingress checks.
    - Tour EOI API key: ask the tour EOI operator to revoke it and issue a
-     replacement, update `.env` with mode `0600` and run `simsctl update`.
+     replacement; a national admin saves the replacement in **Settings → Tour EOI feed**.
 6. Keep publication and service access closed until containment completes. Record
    the credential type, audit event, owner, UTC time and resulting revocation or
    rotation without recording the token value.

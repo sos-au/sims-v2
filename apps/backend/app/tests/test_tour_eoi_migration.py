@@ -77,11 +77,14 @@ def test_migration_creates_tables_seeds_permissions_and_round_trips(
 
     expected_links = {
         (Role.NATIONAL_ADMIN.value, "tour_eoi.read"),
+        (Role.NATIONAL_ADMIN.value, "tour_eoi.allocate"),
         (Role.NATIONAL_ADMIN.value, "tour_eoi.sync"),
         (Role.NATIONAL_VIEWER.value, "tour_eoi.read"),
         (Role.CENTRE_ADMIN.value, "tour_eoi.read"),
         (Role.CENTRE_ADMIN.value, "tour_eoi.sync"),
         (Role.COORDINATOR.value, "tour_eoi.read"),
+        (Role.TOUR_COORDINATOR.value, "tour_eoi.read"),
+        (Role.TOUR_COORDINATOR.value, "tour_eoi.allocate"),
         (Role.VIEWER.value, "tour_eoi.read"),
     }
     assert _shape(db_url) == (TABLES, expected_links)

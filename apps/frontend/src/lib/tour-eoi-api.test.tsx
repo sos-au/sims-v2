@@ -4,6 +4,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import api from "@/lib/api";
 import { feedback } from "@/lib/feedback";
+import type { TourHost } from "@/lib/tour-allocation";
 import {
   SYNC_REQUEST_TIMEOUT_MS,
   useRefreshTourEoi,
@@ -62,6 +63,29 @@ const run = {
 };
 
 describe("useTourEoiSevadars", () => {
+  it("requests the selected host and never uses another host's rows as a loading placeholder", async () => {
+    get
+      .mockResolvedValueOnce({ data: { items: [{ key: "sydney-only" }] } })
+      .mockReturnValueOnce(new Promise(() => {}));
+    const { result, rerender } = renderHook(
+      ({ host }: { host: TourHost }) => useTourEoiSevadars({ host }),
+      {
+        wrapper: wrapperFor(newClient()),
+        initialProps: { host: "sydney" } as { host: TourHost },
+      },
+    );
+    await waitFor(() =>
+      expect(result.current.data?.items[0]?.key).toBe("sydney-only"),
+    );
+    rerender({ host: "perth" });
+    expect(result.current.data).toBeUndefined();
+    expect(get).toHaveBeenLastCalledWith(
+      "/api/v1/tour-eoi/sevadars",
+      expect.objectContaining({
+        params: expect.objectContaining({ host: "perth" }),
+      }),
+    );
+  });
   it("sends every filter, repeating answer= without brackets", async () => {
     get.mockResolvedValue({ data: { items: [] } });
     const { result } = renderHook(
@@ -155,13 +179,25 @@ describe("useTourEoiSevadars", () => {
 });
 
 describe("useTourEoiCoverage", () => {
+  it("reads coverage for the same explicit host as the applicant list", async () => {
+    get.mockResolvedValueOnce({ data: { satsang_areas: [] } });
+    const { result } = renderHook(() => useTourEoiCoverage({ host: "perth" }), {
+      wrapper: wrapperFor(newClient()),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(get).toHaveBeenCalledWith("/api/v1/tour-eoi/coverage", {
+      params: { host: "perth" },
+    });
+  });
   it("reads the coverage report", async () => {
     get.mockResolvedValue({ data: { satsang_areas: [] } });
     const { result } = renderHook(() => useTourEoiCoverage(), {
       wrapper: wrapperFor(newClient()),
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(get).toHaveBeenCalledWith("/api/v1/tour-eoi/coverage");
+    expect(get).toHaveBeenCalledWith("/api/v1/tour-eoi/coverage", {
+      params: undefined,
+    });
   });
 });
 

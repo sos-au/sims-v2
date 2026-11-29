@@ -129,9 +129,9 @@ describe("AcceptClearReview", () => {
     expect(screen.getByText("Raj Kumar · 0412 345 679")).toBeInTheDocument();
     expect(screen.getByText("SVD-MEL-000001 ·")).toBeInTheDocument();
     expect(screen.getByText("Rajesh Kumar")).toBeInTheDocument();
-    expect(
-      screen.getAllByText("Same mobile · Same first name")[0],
-    ).toBeInTheDocument();
+    expect(document.querySelector(".import-choice__reasons")).toHaveTextContent(
+      /^Same first name · Same mobile$/,
+    );
     expect(screen.getByText("40 check-ins")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Match 3 people (43 check-ins)" }),
@@ -152,7 +152,7 @@ describe("AcceptClearReview", () => {
       /^What they typed Raj Kumar · 0412 345 679$/,
     );
     expect(cell("suggestion")).toHaveTextContent(
-      /^Suggestion SVD-MEL-000001 · Rajesh Kumar Centre: Melbourne\s?Same mobile · Same first name$/,
+      /^Suggestion SVD-MEL-000001 · Rajesh Kumar Centre: Melbourne\s?Same first name · Same mobile$/,
     );
     expect(cell("count")).toHaveTextContent(/^Check-ins 40 check-ins$/);
     for (const [name, label] of [

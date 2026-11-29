@@ -263,18 +263,27 @@ describe("PeopleTable rows", () => {
     ];
     total = 3;
     render(<Harness />);
-    expect(
-      screen.getByText("Asha Singh · Not supplied · 1 check-in, 05 Mar 2022"),
-    ).toBeInTheDocument();
+    const lines = [...document.querySelectorAll(".import-row__line")];
+    expect(lines.map((line) => line.textContent)).toContain(
+      "Asha Singh · Not supplied · 1 check-in, 05 Mar 2022",
+    );
+    expect(lines[0].querySelector(".import-missing")).toHaveTextContent(
+      "Not supplied",
+    );
     expect(screen.getByText("1 to review")).toBeInTheDocument();
     expect(
       screen.getByText(
         "1 matched to Ravi Bedi · 1 likely contractor · 1 already in SIMS",
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("Not supplied · Not supplied · 1 check-in, 05 Mar 2022"),
-    ).toBeInTheDocument();
+    // Only the missing mobile is marked; a missing name stays plain.
+    const unnamed = lines.find((line) =>
+      line.textContent?.startsWith("Not supplied · Not supplied"),
+    )!;
+    expect(unnamed.textContent).toBe(
+      "Not supplied · Not supplied · 1 check-in, 05 Mar 2022",
+    );
+    expect(unnamed.querySelectorAll(".import-missing")).toHaveLength(1);
     expect(screen.getByText("1 deleted")).toBeInTheDocument();
   });
 

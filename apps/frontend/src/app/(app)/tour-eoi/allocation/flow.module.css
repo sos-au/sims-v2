@@ -106,3 +106,39 @@
 .details p {
   margin-top: 0.6rem;
 }
+.importForm {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 0.8rem;
+}
+.importForm > p {
+  margin: 0;
+}
+.importForm small {
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.importForm button {
+  justify-self: start;
+}
+.importFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.8rem;
+}
+.importFields input {
+  min-width: 0;
+  width: 100%;
+}
+.importIssues {
+  max-height: 14rem;
+  overflow-y: auto;
+  padding-inline-start: 1.75rem;
+}
+.importForm h3 {
+  margin: 0;
+}
+.importForm form {
+  border-top: 1px solid var(--line-strong);
+  padding-top: 1rem;
+}

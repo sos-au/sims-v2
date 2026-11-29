@@ -451,11 +451,44 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Link or unlink a guest Tour EOI after explicit identity review",
         ),
         _action(
+            "tour_eoi.settings_update",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Update national Tour EOI feed configuration",
+        ),
+        _action(
             "tour.eoi_key_rotate",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Rotate tour EOI source key id",
+        ),
+        _action(
+            "tour_allocation.contact_confirm",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Confirm an explicitly reviewed EOI contact to SIMS profile link",
+        ),
+        _action(
+            "tour_allocation.contacts_import",
+            event_class=AuditEventClass.SYSTEM_IMPORT,
+            description="Import contact details for submitted EOIs in one source location",
+        ),
+        _action(
+            "tour_allocation.apply",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Apply approved tour allocations to dated event seva",
+        ),
+        _action(
+            "tour_allocation.availability_export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Download the protected allocation availability workbook",
+        ),
+        _action(
+            "tour_allocation.availability_review",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Confirm a spreadsheet review of availability without changing seva",
         ),
         _action(
             "tour_allocation.create",
@@ -1527,9 +1560,34 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("tour.eoi_key_rotate",),
     ),
     CoverageEntry(
+        site="app.services.tour_contact_matches:confirm",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.contact_confirm",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation_contacts:import_contacts",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.contacts_import",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_event_seva:confirm",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.apply", "seva.create"),
+    ),
+    CoverageEntry(
         site="app.services.tour_allocation:add",
         status=CoverageStatus.COVERED,
         action_codes=("tour_allocation.create",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_availability:download",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.availability_export",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_availability:confirm",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.availability_review",),
     ),
     CoverageEntry(
         site="app.services.tour_allocation:revise",
@@ -1540,6 +1598,11 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         site="app.services.tour_allocation:remove",
         status=CoverageStatus.COVERED,
         action_codes=("tour_allocation.remove",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_eoi_settings:save_settings",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_eoi.settings_update",),
     ),
     CoverageEntry(
         site="app.services.tour_eoi_sync:run_sync",

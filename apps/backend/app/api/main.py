@@ -43,7 +43,9 @@ from app.api.routes import (
     tour,
     tour_allocation,
     tour_allocation_guests,
+    tour_contact_matches,
     tour_eoi,
+    tour_eoi_settings,
     users,
     waitlist,
 )
@@ -93,6 +95,8 @@ api_router.include_router(certificate_types.router)
 api_router.include_router(check_in_policy.router)
 api_router.include_router(tour.router)
 api_router.include_router(tour_eoi.router)
+api_router.include_router(tour_eoi_settings.router)
 api_router.include_router(tour_allocation.router)
 api_router.include_router(tour_allocation_guests.router)
+api_router.include_router(tour_contact_matches.router)
 api_router.include_router(person_deletion.router)

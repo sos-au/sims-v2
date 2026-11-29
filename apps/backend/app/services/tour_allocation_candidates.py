@@ -5,20 +5,25 @@ centre or the parent of a satellite (Darwin's parent need not be Melbourne).
 Legacy IDs are never allocation identities; matching belongs to the sync.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy import and_, case, false, func, literal, or_
 from sqlalchemy import select as sa_select
+from sqlalchemy.orm import aliased, defer
 from sqlalchemy.sql.elements import ColumnElement
 from sqlmodel import Session, col, select
 
-from app.core.config import settings
+from app.core.config import Settings
+from app.core.tour_eoi_identity import is_card_reference
 from app.models.centre import AustralianState, Centre
 from app.models.sangat import Sangat, SangatStatus
 from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.tour_allocation import TourAllocationContact
 from app.models.tour_allocation import TourHost as Destination
 from app.models.tour_eoi import TourEoiMatchStatus, TourEoiSubmission
 from app.services.centre_codes import APPROVED_CENTRE_CODES
+from app.services.tour_allocation_identity import effective_person
+from app.services.tour_eoi_settings import effective_settings, location_mapping_settings
 
 _MELBOURNE_SOURCES = frozenset({"melbourne", "adelaide", "tasmania", "darwin"})
 
@@ -40,9 +45,9 @@ def destination_filter(slug: ColumnElement, destination: Destination) -> ColumnE
     return and_(slug != "", slug.not_in(_MELBOURNE_SOURCES | {"perth"}))
 
 
-def current_source_filter() -> ColumnElement[bool]:
+def current_source_filter(config: Settings) -> ColumnElement[bool]:
     """A retained/removed/remapped source is not authoritative for allocations."""
-    pairs = dict(settings.tour_eoi_location_centres)
+    pairs = dict(config.tour_eoi_location_centres)
     if not pairs:
         return false()
     sub = TourEoiSubmission
@@ -56,24 +61,46 @@ def current_source_filter() -> ColumnElement[bool]:
     current = and_(col(sub.snapshot_present).is_(True), actual_code == configured_code)
     return (
         current
-        if settings.TOUR_EOI_INCLUDE_GUESTS
+        if config.TOUR_EOI_INCLUDE_GUESTS
         else and_(current, col(sub.identity_mode) == "verified")
     )
 
 
-def host_centre(db: Session, destination: Destination) -> Centre | None:
-    """Resolve the actual event host, not another member of its candidate pool."""
-    code = dict(settings.tour_eoi_location_centres).get(
+def _host_code(destination: Destination, config: Settings) -> str:
+    return dict(config.tour_eoi_location_centres).get(
         destination, APPROVED_CENTRE_CODES[destination.title()]
     )
+
+
+HOST_TOURS: tuple[Destination, ...] = ("melbourne", "sydney", "perth")
+
+
+def unique_host_centre_code(destination: Destination, config: Settings) -> str | None:
+    """A centre-scoped grant must never silently authorize two separate tours."""
+    code = _host_code(destination, config)
+    return (
+        code if all(h == destination or _host_code(h, config) != code for h in HOST_TOURS) else None
+    )
+
+
+def host_centre_codes(db: Session) -> set[str]:
+    config = location_mapping_settings(db)
+    return {code for host in HOST_TOURS if (code := unique_host_centre_code(host, config))}
+
+
+def host_centre(
+    db: Session, destination: Destination, config: Settings | None = None
+) -> Centre | None:
+    """Resolve the actual event host, not another member of its candidate pool."""
+    code = _host_code(destination, config or location_mapping_settings(db))
     return db.exec(
         select(Centre).where(Centre.code == code, col(Centre.is_active).is_(True))
     ).one_or_none()
 
 
-def _hosted_sources() -> set[str]:
+def _hosted_sources(config: Settings) -> set[str]:
     """Some installations store an interstate form at its tour host, not at its home."""
-    pairs = dict(settings.tour_eoi_location_centres)
+    pairs = dict(config.tour_eoi_location_centres)
     result = set()
     for source, code in pairs.items():
         dest = source_destination(source)
@@ -88,22 +115,23 @@ def _hosted_sources() -> set[str]:
     return result
 
 
-def source_uses_host(location_slug: str) -> bool:
-    return location_slug in _hosted_sources()
+def source_uses_host(location_slug: str, config: Settings) -> bool:
+    return location_slug in _hosted_sources(config)
 
 
-def source_label(location_slug: str | None, centre_name: str) -> str:
-    """Show the source of the EOI instead of the centre merely storing its mirror."""
-    if location_slug and (
-        location_slug in {"tasmania", "sydney-regional"} or source_uses_host(location_slug)
-    ):
-        return location_slug.replace("-", " ").title()
-    return centre_name
+def source_labels(config: Settings) -> dict[str, str]:
+    """Overrides for rows whose mirror centre is not their displayed form source."""
+    return {
+        slug: slug.replace("-", " ").title()
+        for slug in _hosted_sources(config) | {"tasmania", "sydney-regional"}
+    }
 
 
-def _home_scope(location: ColumnElement, mapped: ColumnElement) -> ColumnElement[bool]:
+def _home_scope(
+    location: ColumnElement, mapped: ColumnElement, config: Settings
+) -> ColumnElement[bool]:
     """Shared by sync matching, manual guest search, and allocation eligibility."""
-    hosted = _hosted_sources()
+    hosted = _hosted_sources(config)
     at_mapped_centre = col(Centre.id) == mapped
     normal = or_(
         at_mapped_centre,
@@ -133,24 +161,32 @@ def _home_scope(location: ColumnElement, mapped: ColumnElement) -> ColumnElement
     )
 
 
-def matching_home_centre_ids(db: Session, location_slug: str, mapped_centre_id: str) -> set[str]:
+def matching_home_centre_ids(
+    db: Session, location_slug: str, mapped_centre_id: str, config: Settings | None = None
+) -> set[str]:
     """Tasmania and regional Sydney each draw from several SIMS home centres."""
-    if location_slug not in {"tasmania", "sydney-regional"} and not source_uses_host(location_slug):
+    config = config or effective_settings(db)
+    if location_slug not in {"tasmania", "sydney-regional"} and not source_uses_host(
+        location_slug, config
+    ):
         return {mapped_centre_id}
     return set(
         db.exec(
-            select(Centre.id).where(_home_scope(literal(location_slug), literal(mapped_centre_id)))
+            select(Centre.id).where(
+                _home_scope(literal(location_slug), literal(mapped_centre_id), config)
+            )
         ).all()
     )
 
 
-def active_submission_home_ids():
+def active_submission_home_ids(config: Settings):
     """Home-centre IDs of a given mirror row; correlate only the outer submission."""
     sub = TourEoiSubmission
     return (
         sa_select(col(Centre.id))
         .where(
-            col(Centre.is_active).is_(True), _home_scope(col(sub.location_slug), col(sub.centre_id))
+            col(Centre.is_active).is_(True),
+            _home_scope(col(sub.location_slug), col(sub.centre_id), config),
         )
         .correlate(sub)
     )
@@ -171,7 +207,12 @@ class AllocationCandidate:
 
 
 def _unlinked_candidates(
-    db: Session, destination: Destination, submission_id: str | None
+    db: Session,
+    destination: Destination,
+    submission_id: str | None,
+    sevadar_id: str | None,
+    config: Settings,
+    labels: dict[str, str],
 ) -> list[AllocationCandidate]:
     """The form, not a fabricated or numerically matched SIMS identity, is the evidence.
 
@@ -201,6 +242,9 @@ def _unlinked_candidates(
                     col(sub.location_slug),
                     col(sub.identity_mode),
                     col(sub.legacy_sevadar_id),
+                    # Long cards have no legacy integer. Use their exact text;
+                    # keep short, zero-padded v1 aliases in the same partition.
+                    case((col(sub.legacy_sevadar_id).is_(None), col(sub.external_reference_id))),
                     case((col(sub.identity_mode) == "guest", col(sub.id))),
                 ),
                 order_by=(
@@ -212,7 +256,9 @@ def _unlinked_candidates(
             )
             .label("position"),
         )
-        .where(current_source_filter(), destination_filter(col(sub.location_slug), destination))
+        .where(
+            current_source_filter(config), destination_filter(col(sub.location_slug), destination)
+        )
         .subquery()
     )
     r = ranked.c
@@ -224,8 +270,11 @@ def _unlinked_candidates(
         .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
         .join(Centre, col(Centre.id) == col(Sangat.centre_id))
         .where(
-            col(Sevadar.simsv1_sevadar_id) == r.legacy_sevadar_id,
-            _home_scope(r.location_slug, r.centre_id),
+            or_(
+                col(Sevadar.simsv1_sevadar_id) == r.legacy_sevadar_id,
+                col(Sevadar.card_id) == r.external_reference_id,
+            ),
+            _home_scope(r.location_slug, r.centre_id, config),
         )
         .correlate(ranked)
         .exists()
@@ -244,7 +293,6 @@ def _unlinked_candidates(
                 and_(
                     r.identity_mode == "verified",
                     r.location_slug != destination,
-                    r.legacy_sevadar_id.is_not(None),
                     func.trim(r.initials) != "",
                     ~same_source_person,
                 ),
@@ -253,14 +301,20 @@ def _unlinked_candidates(
     )
     if submission_id is not None:
         query = query.where(r.id == submission_id)
+    if sevadar_id is not None:
+        query = query.where(
+            r.id.in_(
+                sa_select(col(TourAllocationContact.submission_id)).where(
+                    col(TourAllocationContact.confirmed_sevadar_id) == sevadar_id
+                )
+            )
+        )
     result = []
     for row in db.execute(query).mappings():
         reference = row["external_reference_id"]
         if row["identity_mode"] == "verified" and not (
-            reference.isascii()
-            and reference.isdigit()
-            and 1 <= len(reference) <= 9
-            and int(reference) == row["legacy_sevadar_id"]
+            is_card_reference(reference)
+            and (int(reference) if len(reference) <= 9 else None) == row["legacy_sevadar_id"]
             and any(c.isalpha() for c in row["initials"])
         ):
             continue
@@ -270,7 +324,7 @@ def _unlinked_candidates(
                 submission_id=row["id"],
                 display_name=(row["guest_name"] or row["initials"]).strip(),
                 source_centre_id=row["centre_id"],
-                source_centre_name=source_label(row["location_slug"], row["source_centre_name"]),
+                source_centre_name=labels.get(row["location_slug"], row["source_centre_name"]),
                 source_location_slug=row["location_slug"],
                 availability=row["availability"],
                 unavailable_dates=row["unavailable_dates"],
@@ -287,6 +341,7 @@ def candidates(
     *,
     sevadar_id: str | None = None,
     submission_id: str | None = None,
+    config: Settings | None = None,
 ) -> list[AllocationCandidate]:
     """The same selection is used to populate the board and validate a write.
 
@@ -294,6 +349,7 @@ def candidates(
     a newer No or revoked EOI must never resurrect an older Yes. Rank by
     original submission time, matching the EOI page, with deterministic ties.
     """
+    config = config or effective_settings(db)
     sub = TourEoiSubmission
     latest = (
         sa_select(
@@ -328,11 +384,11 @@ def candidates(
         .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
         .join(Centre, col(Centre.id) == col(Sangat.centre_id))
         .where(
-            current_source_filter(),
+            current_source_filter(config),
             col(Sevadar.status) == SevadarStatus.ACTIVE,
             col(Sangat.status) == SangatStatus.ACTIVE,
             col(Centre.is_active).is_(True),
-            _home_scope(col(sub.location_slug), col(sub.centre_id)),
+            _home_scope(col(sub.location_slug), col(sub.centre_id), config),
         )
     )
     if sevadar_id is not None:
@@ -347,6 +403,7 @@ def candidates(
     )
     if submission_id is not None:
         query = query.where(ranked.c.submission_id == submission_id)
+    labels = source_labels(config)
     pool = [
         AllocationCandidate(
             sevadar_id=row["sevadar_id"],
@@ -354,7 +411,7 @@ def candidates(
             display_name=" ".join(filter(None, (row["first_name"], row["last_name"])))
             or row["initials"],
             source_centre_id=row["source_centre_id"],
-            source_centre_name=source_label(row["location_slug"], row["source_centre_name"]),
+            source_centre_name=labels.get(row["location_slug"], row["source_centre_name"]),
             source_location_slug=row["location_slug"],
             availability=row["availability"],
             unavailable_dates=row["unavailable_dates"],
@@ -363,6 +420,82 @@ def candidates(
         )
         for row in db.execute(query).mappings()
     ]
-    if sevadar_id is None:
-        pool.extend(_unlinked_candidates(db, destination, submission_id))
+    pool.extend(_unlinked_candidates(db, destination, submission_id, sevadar_id, config, labels))
+    pool = _resolve_reviewed(db, pool, destination, config)
+    if sevadar_id is not None:
+        pool = [p for p in pool if p.sevadar_id == sevadar_id]
     return sorted(pool, key=lambda p: (p.display_name.casefold(), p.submission_id))
+
+
+def _resolve_reviewed(
+    db: Session, pool: list[AllocationCandidate], destination: Destination, config: Settings
+) -> list[AllocationCandidate]:
+    """Only eligible EOIs can acquire an allocation-only profile; never expand the source pool.
+
+    Native home/ID matching and source-local latest-response ranking happen first. Fail
+    closed if a later sync produces a competing native identity, a disabled profile, or
+    an additional native response for this person in the same tour (even a newer No).
+    """
+    sub, contact = TourEoiSubmission, TourAllocationContact
+    home = aliased(Centre)
+    resolved: dict[str, str | None] = {}
+    ids = [p.submission_id for p in pool]
+    for i in range(0, len(ids), 500):
+        native = {p.submission_id: p.sevadar_id for p in pool[i : i + 500] if p.sevadar_id}
+        if native:
+            reserved = dict(
+                db.exec(
+                    select(contact.confirmed_sevadar_id, contact.submission_id)
+                    .join(sub, col(sub.id) == col(contact.submission_id))
+                    .where(
+                        col(contact.confirmed_sevadar_id).in_(set(native.values())),
+                        contact.confirmed_host == destination,
+                        current_source_filter(config),
+                        col(sub.access_active).is_(True),
+                    )
+                ).all()
+            )
+            for sid, pid in native.items():
+                if pid in reserved and reserved[pid] != sid:
+                    resolved[sid] = None
+        reviewed = db.execute(
+            sa_select(sub, contact, col(Sevadar.status), col(Sangat.status), col(home.is_active))
+            .options(defer(col(sub.answers)), defer(col(sub.unavailable_dates)))
+            .join(contact, col(contact.submission_id) == col(sub.id))
+            .join(Sevadar, col(Sevadar.id) == col(contact.confirmed_sevadar_id))
+            .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+            .join(home, home.id == col(Sangat.centre_id))
+            .where(col(sub.id).in_(ids[i : i + 500]), col(contact.confirmed_host) == destination)
+        ).all()
+        if not reviewed:
+            continue
+        claimants: dict[str, set[str]] = {}
+        for sid, pid in db.exec(
+            select(sub.id, sub.sevadar_id).where(
+                col(sub.sevadar_id).in_({c.confirmed_sevadar_id for _, c, *_ in reviewed}),
+                sub.match_status == "MATCHED",
+                col(sub.access_active).is_(True),
+                current_source_filter(config),
+                destination_filter(col(sub.location_slug), destination),
+            )
+        ):
+            if pid:
+                claimants.setdefault(pid, set()).add(sid)
+        for row, overlay, role_status, person_status, active_home in reviewed:
+            pid = effective_person(row, overlay)
+            resolved[row.id] = (
+                pid
+                if pid
+                and role_status == SevadarStatus.ACTIVE
+                and person_status == SangatStatus.ACTIVE
+                and active_home
+                and not (claimants.get(pid, set()) - {row.id})
+                else None
+            )
+    return [
+        replace(person, sevadar_id=resolved[person.submission_id])
+        if person.submission_id in resolved
+        else person
+        for person in pool
+        if person.submission_id not in resolved or resolved[person.submission_id] is not None
+    ]

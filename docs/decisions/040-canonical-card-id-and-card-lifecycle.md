@@ -51,6 +51,14 @@ means the previous Django system.
    a fixed chain.
 6. The UUID is the record ID. The `SVD-…`, `SGT-…` and `FAM-…` numbers stay as
    human-readable aliases. Sevadar numbers are not consolidated.
+   - A v1 sevadar's `SVD` number is the v1 sevadar number, padded to six digits
+     (v1 number `1020` gives `SVD-<CODE>-001020`).
+   - Before any sevadar reference is made, the sevadar counter is set to at least the
+     highest v1 number. References made in v2 come after it.
+   - An existing reference never changes.
+   - A v1 number that is not a whole number from 1 to 999999, or whose reference
+     another record already holds, stops the run with an error that names the v1
+     number.
 
 ### QR codes
 
@@ -363,3 +371,4 @@ without them, because it falls back to calculating the card ID.
 | 2026-11-09 | Owner added card comments for one card or many (the one `id_card.comments` column, a COMMENT event for each, audit action `id_card.comment`) and removed the ID card CSV export (EXP-06, the `id_cards.export` permission and its audit actions; migration 0143 deletes the permission). | Owner decisions on 2026-11-09. |
 | 2026-11-10 | Records the finished card screens: the profile ID section is the single card place and the card page is gone (ruling 28); comments on cards (ruling 29); one row per Active sevadar on the ID Cards list (ruling 31); the print and status actions in two groups; plain labels in the activity log and in every CSV export (ruling 33). Date and time display stays with Decision 013 (ruling 21d). | Owner rulings 60-75 on 2026-11-09 and 2026-11-10. |
 | 2026-11-10 | The migration is renumbered to `0143_canonical_card_id` and follows `0142_restore_seva_triggers`. develop merged `0141_seva_secondary_roles` (PR #337) and `0142_restore_seva_triggers` (PR #338) before this change was pushed. No behaviour change. | Owner, 2026-11-10 |
+| 2026-11-28 | Ruling 6: a v1 sevadar's `SVD` number is the v1 sevadar number. The sevadar counter is first set to at least the highest v1 number, so references made in v2 come after it. Existing references never change. Decision 005's format stays. | Owner ruling. |

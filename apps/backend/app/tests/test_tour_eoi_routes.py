@@ -12,7 +12,8 @@ from app.core.config import settings
 from app.core.time import utc_now
 from app.models.audit_log import AuditLog
 from app.models.role_enum import ROLE_PERMISSIONS, Role, permission_id, role_id
-from app.models.tour_eoi import TourEoiSyncRun
+from app.models.sevadar import SevadarStatus
+from app.models.tour_eoi import TourEoiSubmission, TourEoiSyncRun
 from app.models.user import RolePermission
 from app.services import tour_eoi_sync
 from app.services.auth import get_effective_access
@@ -76,10 +77,11 @@ def _ends_with_z(value):
 def test_role_matrix_tour_eoi_permissions(session, centres):
     mel, _ = centres
     expected = {
-        Role.NATIONAL_ADMIN: {"tour_eoi.read", "tour_eoi.sync"},
+        Role.NATIONAL_ADMIN: {"tour_eoi.read", "tour_eoi.sync", "tour_eoi.allocate"},
         Role.NATIONAL_VIEWER: {"tour_eoi.read"},
         Role.CENTRE_ADMIN: {"tour_eoi.read", "tour_eoi.sync"},
         Role.COORDINATOR: {"tour_eoi.read"},
+        Role.TOUR_COORDINATOR: {"tour_eoi.read", "tour_eoi.allocate"},
         Role.VIEWER: {"tour_eoi.read"},
     }
     for role, perms in expected.items():
@@ -164,6 +166,52 @@ def test_missing_eoi_centre_is_404(authz_client, session):
         resp = getattr(authz_client, method)(url)
         assert resp.status_code == 404, url
         assert resp.json()["detail"] == "Tour EOI centre MEL not found"
+
+
+@pytest.mark.authorisation_unit
+def test_tour_coordinator_report_uses_assigned_host_not_first_feed(
+    authz_client, session, centres, monkeypatch
+):
+    mel, syd = centres
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "melbourne:MEL,sydney:SYD")
+    for slug, centre in (("melbourne", mel), ("sydney", syd)):
+        applicant = make_sevadar(
+            session, centre, 100, slug.title(), "Applicant", status=SevadarStatus.ACTIVE
+        )
+        make_sevadar(session, centre, 101, "Not", "Submitted", status=SevadarStatus.ACTIVE)
+        session.add(
+            TourEoiSubmission(
+                remote_id=f"{slug}-response",
+                form_id=slug,
+                centre_id=centre.id,
+                location_slug=slug,
+                sevadar_id=applicant.id,
+                external_reference_id="100",
+                initials="A.",
+                match_status="MATCHED",
+                remote_submitted_at=utc_now(),
+                remote_updated_at=utc_now(),
+            )
+        )
+        session.commit()
+    authz_client.set_user(user_with(session, "tour@sims.org.au", (Role.TOUR_COORDINATOR, syd.id)))
+    for params in ({}, {"host": "sydney"}):
+        result = authz_client.get(LIST, params=params)
+        assert result.status_code == 200, result.text
+        body = result.json()
+        assert body["centre"]["id"] == syd.id
+        assert [row["display_name"] for row in body["items"]] == ["Sydney Applicant"]
+        assert body["items"][0]["sevadar_id"] is None
+        assert body["items"][0]["attendance_12m"] is None
+        assert authz_client.get(COVERAGE, params=params).json()["centre"]["id"] == syd.id
+        assert authz_client.get(STATUS, params=params).status_code == 200
+    for url in (LIST, COVERAGE, STATUS):
+        assert authz_client.get(url, params={"host": "melbourne"}).status_code == 403
+    assert authz_client.post(SYNC).status_code == 403
+    assert authz_client.get(f"{API}/tour-eoi/settings").status_code == 403
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "melbourne:SYD,sydney:SYD")
+    for params in ({}, {"host": "melbourne"}, {"host": "sydney"}):
+        assert authz_client.get(LIST, params=params).status_code == 403
 
 
 def test_national_refresh_requires_sync_access_to_each_source(

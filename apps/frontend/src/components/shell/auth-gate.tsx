@@ -12,7 +12,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { setCsrfToken } from "@/lib/api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useImportCan } from "@/lib/hooks/use-import-can";
-import { landingPath } from "@/lib/landing-path";
+import { isTourWorkspacePath, landingPath } from "@/lib/landing-path";
 
 function CenteredCard({ children }: { children: React.ReactNode }) {
   return (
@@ -25,16 +25,27 @@ function CenteredCard({ children }: { children: React.ReactNode }) {
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { isLoading, isError, hasNoAccess, fullName, can, isQrOnly } =
-    useCurrentUser();
+  const {
+    isLoading,
+    isError,
+    hasNoAccess,
+    fullName,
+    can,
+    isQrOnly,
+    isTourOnly,
+  } = useCurrentUser();
   const canImport = useImportCan();
-  const defaultPath = landingPath(can, isQrOnly, canImport);
+  const defaultPath = isTourOnly
+    ? "/tour-eoi"
+    : landingPath(can, isQrOnly, canImport);
   const settled = !isLoading && !isError && !hasNoAccess;
   const needsLandingRedirect =
     settled &&
     (isQrOnly
       ? pathname !== "/check-in"
-      : pathname === "/sangat" && defaultPath !== "/sangat");
+      : isTourOnly
+        ? !isTourWorkspacePath(pathname)
+        : pathname === "/sangat" && defaultPath !== "/sangat");
 
   React.useEffect(() => {
     if (!isError) return;

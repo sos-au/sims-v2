@@ -1,8 +1,12 @@
 import type { ReactNode } from "react";
+import { downloadAllocationSpreadsheet } from "./allocation-spreadsheet-api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor, cleanup } from "@testing-library/react";
 import { vi, expect, it, afterEach } from "vitest";
-import { useAllocationReport } from "./allocation-api";
+import {
+  useAllocationDemandPeople,
+  useAllocationReport,
+} from "./allocation-api";
 import {
   useStartedTourAllocations,
   useTourAllocation,
@@ -55,6 +59,66 @@ function provider() {
     );
   };
 }
+it("saves the selected event's availability bundle as a ZIP, never as a workbook", async () => {
+  const bundle = new Blob(["synthetic archive"], { type: "application/zip" });
+  http.get.mockResolvedValueOnce({ data: bundle });
+  const createObjectURL = vi.fn().mockReturnValue("blob:synthetic-bundle");
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static createObjectURL = createObjectURL;
+      static revokeObjectURL = revokeObjectURL;
+    },
+  );
+  let downloadName: string | undefined;
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(function (this: HTMLAnchorElement) {
+      downloadName = this.download;
+    });
+  vi.useFakeTimers();
+  try {
+    const signal = new AbortController().signal;
+    await downloadAllocationSpreadsheet("melbourne", "example-event", signal);
+    expect(http.get).toHaveBeenCalledExactlyOnceWith(
+      "/api/v1/tour-eoi/allocation/melbourne/example-event/spreadsheet",
+      expect.objectContaining({ responseType: "blob", signal }),
+    );
+    expect(createObjectURL).toHaveBeenCalledWith(bundle);
+    expect(downloadName).toBe("melbourne-allocations.zip");
+    vi.runAllTimers();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:synthetic-bundle");
+  } finally {
+    click.mockRestore();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+it("requests the exact demand's list and does not reuse names after permissions change", async () => {
+  const list = {
+    allocation_source: "operational_seva",
+    people: [{ display_name: "Example Person", role: null, centre_name: null }],
+    restricted_count: 0,
+  };
+  reader.national_permissions = ["reports.allocation.read", "sevadar.read"];
+  http.get
+    .mockResolvedValueOnce({ data: list })
+    .mockReturnValueOnce(new Promise(() => {}));
+  const { result, rerender } = renderHook(
+    () => useAllocationDemandPeople("demand-2", "operational_seva"),
+    { wrapper: provider() },
+  );
+  await waitFor(() => expect(result.current.data).toEqual(list));
+  expect(http.get).toHaveBeenCalledExactlyOnceWith(
+    "/api/v1/reports/allocation/demands/demand-2/people",
+    expect.objectContaining({ signal: expect.anything() }),
+  );
+  reader.national_permissions = ["reports.allocation.read"];
+  rerender();
+  expect(result.current.data).toBeUndefined();
+  await waitFor(() => expect(http.get).toHaveBeenCalledTimes(2));
+});
 it("loads just the saved event summaries and refreshes them after a placement changes", async () => {
   const event = {
     host: "perth",
@@ -81,7 +145,12 @@ it("loads just the saved event summaries and refreshes them after a placement ch
   );
   await result.current.change.mutateAsync({
     action: "create",
-    body: { submission_id: "person", target_id: "area", notes: "" },
+    body: {
+      submission_id: "person",
+      target_id: "area",
+      notes: "",
+      role: "SEVADAR",
+    },
   });
   await waitFor(() =>
     expect(result.current.list.data?.[0].placement_count).toBe(1),
@@ -150,11 +219,21 @@ it("refreshes both the demand totals and the filtered report for every placement
   const operations = [
     {
       action: "create",
-      body: { target_id: "a", submission_id: "first", notes: "" },
+      body: {
+        target_id: "a",
+        submission_id: "first",
+        notes: "",
+        role: "SEVADAR",
+      },
     },
     {
       action: "bulk",
-      body: { target_id: "a", submission_ids: ["second", "third"], notes: "" },
+      body: {
+        target_id: "a",
+        submission_ids: ["second", "third"],
+        notes: "",
+        role: "SEVADAR",
+      },
     },
     {
       action: "update",
@@ -189,7 +268,7 @@ it("sends all placement operations to the selected host/event and preserves revi
   const { result } = renderHook(() => useChangeTourAllocation("sydney", "ev"), {
     wrapper: provider(),
   });
-  const fields = { target_id: "t", notes: "" };
+  const fields = { target_id: "t", notes: "", role: "HEAD_SEVADAR" } as const;
   await result.current.mutateAsync({
     action: "create",
     body: { ...fields, submission_id: "sa" },

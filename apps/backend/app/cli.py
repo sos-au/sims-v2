@@ -15,7 +15,7 @@ from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import make_url
 from sqlmodel import Session, create_engine, select
 
-from app.core.config import Settings, settings
+from app.core.config import Settings
 from app.core.sqlite import (
     configure_sqlite_connection,
     engine_connect_args,
@@ -46,6 +46,7 @@ from app.services.identifiers import (
     parse_human_reference,
 )
 from app.services.tour_eoi_schedule import next_due_at
+from app.services.tour_eoi_settings import effective_settings
 
 UNSAFE_DB_NAMES = {"db.sqlite3", "legacy_db.sqlite3", "sims.db"}
 DEVELOPMENT_DB_NAMES = {"sims-dev.db"}
@@ -316,20 +317,6 @@ def _record_backfill_audit(db: Session, record, centre_id: str) -> None:
     )
 
 
-def _seed_sevadar_sequence(db: Session) -> None:
-    maximum = db.execute(text("SELECT MAX(simsv1_sevadar_id) FROM sevadar")).scalar_one()
-    if maximum is None:
-        return
-    namespace = db.exec(
-        select(IdentifierNamespace).where(IdentifierNamespace.entity_type == "sevadar")
-    ).one()
-    expected = int(maximum) + 1
-    if namespace.next_sequence < expected:
-        namespace.next_sequence = expected
-        db.add(namespace)
-        db.flush()
-
-
 def _backfill_report(db: Session, records, *, mode: str, centre: Centre) -> dict[str, Any]:
     sevadar_ids = {
         str(row[0]): row[1]
@@ -352,10 +339,10 @@ def _backfill_report(db: Session, records, *, mode: str, centre: Centre) -> dict
         counts = totals.setdefault(record.entity_type, {"total": 0, "created": 0, "existing": 0})
         counts["total"] += 1
         counts["created" if record.created else "existing"] += 1
-    namespaces = {
-        namespace.entity_type: namespace.next_sequence
-        for namespace in db.exec(select(IdentifierNamespace)).all()
-    }
+    # A column select, because the allocator's raw UPDATEs leave loaded namespace rows stale.
+    namespaces = dict(
+        db.exec(select(IdentifierNamespace.entity_type, IdentifierNamespace.next_sequence)).all()
+    )
     return {
         "mode": mode,
         "database_centre": {
@@ -384,7 +371,6 @@ def _run_identifier_backfill(db: Session, *, requested_code: str, apply: bool) -
         for record in records:
             if record.created:
                 _record_backfill_audit(db, record, centre.id)
-        _seed_sevadar_sequence(db)
         report = _backfill_report(db, records, mode="apply" if apply else "preview", centre=centre)
         if apply:
             db.commit()
@@ -448,10 +434,11 @@ def _run_tour_eoi_sync(db: Session, *, force: bool) -> str:
     Returns the one-line outcome. A FAILED run is recorded like any other run
     and is not a command failure (Decision 038: the timer just tries again).
     """
-    if not settings.tour_eoi_configured:
+    config = effective_settings(db)
+    if not config.tour_eoi_configured:
         return "tour-eoi sync: skipped (integration is not configured)"
     if not force:
-        if not settings.tour_eoi_sync_enabled:
+        if not config.tour_eoi_sync_enabled:
             return "tour-eoi sync: skipped (scheduled sync is disabled)"
         now = utc_now()
         history = tour_eoi_sync.sync_history(db)
@@ -460,13 +447,13 @@ def _run_tour_eoi_sync(db: Session, *, force: bool) -> str:
             history.last_success_at,
             history.last_attempt_at,
             history.consecutive_failures,
-            settings.tour_eoi_interval_minutes,
+            config.tour_eoi_interval_minutes,
         )
         if now < due_at:
             due = due_at.astimezone(UTC).replace(microsecond=0, tzinfo=None).isoformat()
             return f"tour-eoi sync: skipped (not due until {due}Z)"
     # No signed-in user to audit: a forced run is recorded as SCHEDULED too.
-    run = tour_eoi_sync.run_sync(db, trigger=TourEoiSyncTrigger.SCHEDULED.value)
+    run = tour_eoi_sync.run_sync(db, trigger=TourEoiSyncTrigger.SCHEDULED.value, config=config)
     if run is None:
         return "tour-eoi sync: skipped (a sync is already running)"
     if run.status == TourEoiSyncStatus.SUCCEEDED.value:

@@ -120,7 +120,7 @@ export function GuestReconciliation({ host }: { host: TourHost }) {
           open
           destructive
           title="Undo this guest match?"
-          description={`Unlink the EOI for ${review.guest_name || "this guest"} from ${review.display_name}. Their EOI and draft placements will be kept, without the linked SIMS history.`}
+          description={`Unlink the EOI for ${review.guest_name || "this guest"} from ${review.display_name}. Their EOI and draft allocations will be kept, without the linked SIMS history.`}
           confirmLabel="Undo guest match"
           onOpenChange={(open) => {
             if (!open) setReview(null);

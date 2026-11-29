@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import SettingsPage from "./page";
 
 let user = { isNational: true, perms: ["role.manage"] };
+let roles: string[] = [];
 
 vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({ centreId: "centre-1" }),
@@ -13,12 +14,42 @@ vi.mock("@/lib/hooks/use-current-user", () => ({
     can: () => false,
     canInCentre: () => false,
     isNational: user.isNational,
-    user: { national_permissions: user.perms },
+    user: {
+      national_permissions: user.perms,
+      is_national: user.isNational,
+      roles,
+    },
     isLoading: false,
   }),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  roles = [];
+  cleanup();
+});
+
+describe("settings hub: Tour EOI feed card", () => {
+  it("is available to national admins even without special tour permissions", () => {
+    user = { isNational: true, perms: [] };
+    roles = ["NATIONAL_ADMIN"];
+    render(<SettingsPage />);
+    expect(screen.getByRole("link", { name: /Tour EOI feed/ })).toHaveAttribute(
+      "href",
+      "/settings/tour-eoi",
+    );
+  });
+  it("is not available to national viewers with tour and management permissions", () => {
+    user = {
+      isNational: true,
+      perms: ["tour_eoi.read", "role.manage", "tour_eoi.sync"],
+    };
+    roles = ["NATIONAL_VIEWER"];
+    render(<SettingsPage />);
+    expect(
+      screen.queryByRole("link", { name: /Tour EOI feed/ }),
+    ).not.toBeInTheDocument();
+  });
+});
 
 describe("settings hub heading", () => {
   it("has no kicker above the title", () => {

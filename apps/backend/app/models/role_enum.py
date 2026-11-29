@@ -11,11 +11,13 @@ Scope semantics (enforced in :mod:`app.services.auth`):
 * A role flagged ``is_national`` grants its permissions across *every* centre.
 * A non-national role assigned to a specific ``centre_id`` grants its
   permissions only within that centre.
-* A non-national role assigned with ``centre_id = NULL`` grants *nothing*.
+* An explicit ``all_centres`` grant applies at eligible active centres, except
+  for TOUR_COORDINATOR, which requires an explicit host centre placement.
+* A non-national role with neither a centre nor ``all_centres`` grants nothing.
 
-The six built-in roles are NATIONAL_ADMIN, NATIONAL_VIEWER, CENTRE_ADMIN,
-COORDINATOR, VIEWER and QR_CHECKIN. No role is a default: a new user has no
-role and sees nothing until an admin gives one.
+The built-in roles are NATIONAL_ADMIN, NATIONAL_VIEWER, CENTRE_ADMIN,
+COORDINATOR, TOUR_COORDINATOR, VIEWER and QR_CHECKIN. No role is a default: a
+new user has no role and sees nothing until an admin gives one.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ class Role(str, Enum):
     NATIONAL_VIEWER = "NATIONAL_VIEWER"
     CENTRE_ADMIN = "CENTRE_ADMIN"
     COORDINATOR = "COORDINATOR"
+    TOUR_COORDINATOR = "TOUR_COORDINATOR"
     VIEWER = "VIEWER"
     QR_CHECKIN = "QR_CHECKIN"
 
@@ -130,6 +133,7 @@ PERMISSIONS: dict[str, str] = {
     "tour.read": "View Master Tour cycles and source status",
     "tour.manage": "Manage Master Tour cycles and freeze requests",
     "tour_eoi.read": "View EOIs mirrored from the tour EOI system",
+    "tour_eoi.allocate": "Plan tour EOI allocations for a host centre",
     "tour_eoi.sync": "Refresh tour EOIs from the tour EOI system now",
     "comms.read": "View Comms Management audiences, runs and previews",
     "comms.write": (
@@ -281,6 +285,7 @@ ROLE_PERMISSIONS: dict[Role, frozenset[str]] = {
     Role.NATIONAL_VIEWER: READ_PERMISSIONS,
     Role.CENTRE_ADMIN: _CENTRE_ADMIN_PERMS,
     Role.COORDINATOR: _COORDINATOR_PERMS,
+    Role.TOUR_COORDINATOR: frozenset({"tour_eoi.read", "tour_eoi.allocate"}),
     Role.VIEWER: READ_PERMISSIONS,
     Role.QR_CHECKIN: frozenset({"attendance.qr"}),
 }
@@ -312,6 +317,12 @@ ROLE_META: dict[Role, dict] = {
     Role.COORDINATOR: {
         "label": "Coordinator",
         "description": "Manage sevadars, rotation and waitlist for assigned centre(s).",
+        "is_national": False,
+        "is_default": False,
+    },
+    Role.TOUR_COORDINATOR: {
+        "label": "Tour coordinator",
+        "description": "View tour EOIs and plan allocations for assigned host centres.",
         "is_national": False,
         "is_default": False,
     },

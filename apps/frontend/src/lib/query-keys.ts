@@ -297,6 +297,7 @@ export const queryKeys = {
         userId: string;
         tourPlanner: boolean;
         readScope: string | string[];
+        peopleScope: string | string[];
       } | null,
     ) =>
       [
@@ -478,4 +479,5 @@ export const queryKeys = {
       ] as const,
     coverage: ["tour-eoi", "coverage"] as const,
   },
+  tourEoiSettings: ["tour-eoi-settings"] as const,
 } as const;

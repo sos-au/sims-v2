@@ -1,0 +1,137 @@
+.section,
+.roster {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.head,
+.actions,
+.dateActions,
+.chips,
+.reviewBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+}
+.head,
+.reviewBar,
+.dateActions {
+  justify-content: space-between;
+}
+.head h2,
+.head p,
+.reviewBar h3,
+.reviewBar p,
+.body p,
+.dates p {
+  margin: 0;
+}
+.head p,
+.reviewBar p,
+.dates p,
+.dateActions > span {
+  color: var(--field-ink-soft);
+  font-size: 0.875rem;
+}
+.body,
+.dates {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.body,
+.reviewBar,
+.error,
+.pagination {
+  padding: 0.85rem var(--gutter);
+}
+.pagination:empty {
+  display: none;
+}
+.dates legend,
+.reviewBar h3,
+.roster h3 {
+  font-weight: 650;
+}
+.dates legend {
+  margin-bottom: 0.4rem;
+}
+.chips {
+  justify-content: flex-start;
+}
+.chips label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid var(--field-rule);
+  border-radius: var(--radius-sm);
+  padding: 0.45rem 0.7rem;
+  cursor: pointer;
+}
+.chips label:has(input:checked) {
+  background: var(--field-teal-wash);
+  border-color: var(--field-teal);
+}
+.chips input {
+  accent-color: var(--field-teal-dark);
+}
+.reviewBar select,
+.dateActions input[type="date"] {
+  border: 1px solid var(--field-rule);
+  border-radius: var(--radius-sm);
+  padding: 0.4rem;
+  background: var(--field-surface);
+  color: var(--field-ink);
+}
+.reviewList {
+  overflow: auto;
+  min-height: 0;
+  max-width: 100%;
+}
+.reviewList > p {
+  padding: 0.75rem var(--gutter);
+}
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.88rem;
+  text-align: left;
+}
+.table th,
+.table td {
+  padding: 0.5rem 0.7rem;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.table th {
+  position: sticky;
+  top: 0;
+  background: var(--field-teal-wash);
+  color: var(--field-teal-dark);
+}
+.table td {
+  border-bottom: 1px solid var(--line);
+}
+.table small {
+  display: block;
+  color: var(--field-ink-soft);
+}
+.error {
+  color: var(--destructive);
+}
+@media (max-width: 40rem) {
+  .table th,
+  .table td {
+    padding-inline: 0.4rem;
+    overflow-wrap: break-word;
+  }
+  .actions {
+    width: 100%;
+  }
+  .actions > button {
+    flex: 1;
+    white-space: normal;
+  }
+}

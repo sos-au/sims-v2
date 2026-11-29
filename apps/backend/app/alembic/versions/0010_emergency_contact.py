@@ -2,7 +2,7 @@
 
 Replaces the legacy flat parent_1_*/parent_2_*/emergency_contact_* fields with a
 proper table supporting any number of contacts; parents are contacts with
-relationship=PARENT. Seeded/migrated by scripts/migrate_emergency_contacts.py.
+relationship=PARENT.
 
 Revision ID: 0010_emergency_contact
 Revises: 0009_languages

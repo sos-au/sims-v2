@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, PrivateAttr, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.paths import ENV_FILES, FROZEN, LOCAL_DIR, MEDIA_DIR
@@ -110,6 +110,12 @@ class Settings(BaseSettings):
     # directory when this is unset.
     PHONE_TREE_ENCRYPTION_KEY: str = Field(default="", repr=False)
 
+    # Compose provisions SECRET_KEY outside the database; keep it separate
+    # from the feed bearer token. Desktop installs use a private local key.
+    EOI_WRAPPING_SECRET: SecretStr = Field(
+        default=SecretStr(""), validation_alias="SECRET_KEY", repr=False, exclude=True
+    )
+
     # Tour EOI integration (Decision 038). Read through the safe-conversion
     # properties below, so a malformed value disables the feature instead of
     # crashing startup. The key is a bearer token ("teoi_" + 32-128 urlsafe
@@ -124,6 +130,14 @@ class Settings(BaseSettings):
     TOUR_EOI_CENTRE_CODE: str = "MEL"
     TOUR_EOI_SYNC_ENABLED: bool = False
     TOUR_EOI_INTERVAL_MINUTES: int = TOUR_EOI_DEFAULT_INTERVAL_MINUTES
+    _saved_scope_legacy: bool | None = PrivateAttr(default=None)
+
+    @property
+    def tour_eoi_scope_legacy(self) -> bool:
+        """Explicit multi-location mode confines legacy ID lookups to the source centre."""
+        if self._saved_scope_legacy is not None:
+            return self._saved_scope_legacy
+        return bool(self.TOUR_EOI_LOCATION_CENTRES.strip())
 
     @field_validator("TOUR_EOI_SYNC_ENABLED", "TOUR_EOI_INCLUDE_GUESTS", mode="before")
     @classmethod

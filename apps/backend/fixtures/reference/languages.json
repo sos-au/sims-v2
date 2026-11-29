@@ -34,6 +34,14 @@
     { "code": "polish", "name": "Polish" },
     { "code": "marwari", "name": "Marwari" },
     { "code": "zulu", "name": "Zulu" },
-    { "code": "pahari", "name": "Pahari" }
+    { "code": "pahari", "name": "Pahari" },
+    { "code": "czech", "name": "Czech" },
+    { "code": "dutch", "name": "Dutch" },
+    { "code": "finnish", "name": "Finnish" },
+    { "code": "kannada", "name": "Kannada" },
+    { "code": "malayalam", "name": "Malayalam" },
+    { "code": "russian", "name": "Russian" },
+    { "code": "slovak", "name": "Slovak" },
+    { "code": "turkish", "name": "Turkish" }
   ]
 }
