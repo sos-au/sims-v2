@@ -20,7 +20,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import String, false, func, literal_column, or_, type_coerce
+from sqlalchemy import String, and_, case, false, func, literal_column, or_, type_coerce
 from sqlalchemy import select as sa_select
 from sqlmodel import Session, col, select
 
@@ -371,28 +371,45 @@ def _attendance_by_sevadar(
     sevadar_ids: set[str],
     day: AttendanceDay,
     window: tuple[date, date | None],
+    *,
+    include_recorded_zeros: bool = False,
 ) -> dict[str, int]:
     """Distinct business days attended within the attendance window.
 
     ``business_day`` is already the centre-local calendar day; *day* narrows the
-    count to Saturdays or Sundays."""
+    count to Saturdays or Sundays. With include_recorded_zeros, a person's
+    earlier attendance establishes a known history even if no day qualifies
+    for the selected period. Someone without dated evidence gets no entry."""
     if not sevadar_ids:
         return {}
     day_filters: list[Any] = []
     if day != "all":
         weekday_sql = iso_weekday_expr("sevadar_attendance.business_day", db)
         day_filters.append(literal_column(weekday_sql) == _ISO_WEEKDAY[day])
-    attended_days = func.count(func.distinct(SevadarAttendance.business_day))
+    business_day = col(SevadarAttendance.business_day)
+    in_window = and_(business_day >= window[0], *day_filters)
+    filters = [
+        col(SevadarAttendance.sevadar_id).in_(sevadar_ids),
+        col(SevadarAttendance.deleted_at).is_(None),
+        business_day.is_not(None),
+    ]
+    if window[1] is not None:
+        filters.append(business_day <= window[1])
+    if include_recorded_zeros:
+        filters.extend(
+            [
+                col(SevadarAttendance.void_reason).is_(None),
+                col(SevadarAttendance.superseded_by_id).is_(None),
+            ]
+        )
+        counted_day = case((in_window, business_day))
+    else:
+        filters.append(in_window)
+        counted_day = business_day
+    attended_days = func.count(func.distinct(counted_day))
     rows = db.exec(
         select(SevadarAttendance.sevadar_id, attended_days)
-        .where(
-            SevadarAttendance.sevadar_id.in_(sevadar_ids),
-            SevadarAttendance.deleted_at.is_(None),
-            SevadarAttendance.business_day.is_not(None),
-            SevadarAttendance.business_day >= window[0],
-            *([SevadarAttendance.business_day <= window[1]] if window[1] is not None else []),
-            *day_filters,
-        )
+        .where(*filters)
         .group_by(SevadarAttendance.sevadar_id)
     ).all()
     return {sevadar_id: int(count or 0) for sevadar_id, count in rows}

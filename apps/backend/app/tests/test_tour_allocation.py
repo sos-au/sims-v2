@@ -488,6 +488,7 @@ def test_photo_only_for_readable_current_linked_headshot(authz_client, session, 
             assert row["eligible"] == eligible and row["photo_url"] == expected_draft
             if archived:
                 assert row["attendance_12m"] is None  # archived drafts don't load live history
+                assert row["existing_seva"] is None
 
     assert_photos(thumbnail, thumbnail)
     # The new EOI is still matched to the same readable profile, but the saved
@@ -524,6 +525,47 @@ def test_photo_only_for_readable_current_linked_headshot(authz_client, session, 
         )
     )
     assert_photos(None, None)
+
+
+def test_workspace_attendance_distinguishes_missing_evidence_from_zero(authz_client, session, data):
+    today = centre_today(session, data.mel)
+    mel_profile = session.get(TourEoiSubmission, data.mel_eoi).sevadar_id
+    assert authz_client.post(data.url, json=_input(data.adl, data.a)).status_code == 204
+
+    def mark(person, day, **fields):
+        row = SevadarAttendance(sevadar_id=person, centre_id=data.mel, business_day=day, **fields)
+        session.add(row)
+        session.flush()
+        return row.id
+
+    def check(expected):
+        session.commit()
+        response = authz_client.get(f"{BASE}/melbourne", params={"event_id": data.event})
+        assert response.status_code == 200
+        board = response.json()
+        counts = {row["submission_id"]: row["attendance_12m"] for row in board["candidates"]}
+        assert counts == {data.adl: expected, data.mel_eoi: 1}
+        assert all(row["existing_seva"] == [] for row in board["candidates"])
+        [draft] = board["assignments"]
+        assert draft["submission_id"] == data.adl and draft["attendance_12m"] == expected
+        assert draft["existing_seva"] == []
+
+    # A matched profile, or another person's evidence, is not attendance evidence.
+    mark(mel_profile, today)
+    check(None)
+    undated = mark(data.adl_sevadar, None)
+    mark(data.adl_sevadar, today + timedelta(days=7))
+    mark(data.adl_sevadar, today, deleted_at=utc_now())
+    mark(data.adl_sevadar, today, void_reason="Incorrect check-in")
+    mark(data.adl_sevadar, today, superseded_by_id=undated)
+    check(None)
+    # Adelaide applicants may have evidence at a different centre, including
+    # recorded attendance entirely outside the twelve-month window.
+    mark(data.adl_sevadar, today - timedelta(days=500))
+    check(0)
+    mark(data.adl_sevadar, today - timedelta(days=2))
+    mark(data.adl_sevadar, today - timedelta(days=2))
+    check(1)
 
 
 def test_allocation_history_requires_profile_read_at_home(authz_client, session, data):
@@ -575,7 +617,7 @@ def test_allocation_history_requires_profile_read_at_home(authz_client, session,
     row = applicant()
     assert row["attendance_12m"] is None  # unavailable, not a recorded zero
     assert row["age"] is None
-    assert row["existing_seva"] == [] and row["last_tour_seva"] is None
+    assert row["existing_seva"] is None and row["last_tour_seva"] is None
     assert row["last_tour_areas"] == []
     assert row["tour_seva_history"] is None
 
@@ -1091,6 +1133,7 @@ def test_sync_to_host_plan_without_a_local_person(authz_client, session, data, m
     expected_ids = {p["submission_id"] for p in people}
     assert len(expected_ids) == 2  # upstream IDs can overlap across centres
     assert all(p["sevadar_id"] is None and p["attendance_12m"] is None for p in people)
+    assert all(p["existing_seva"] is None for p in people)
     assert all(p["age"] is None for p in people)
     guest_id = next(p["submission_id"] for p in people if p["display_name"] == "Visiting Guest")
     assert authz_client.get(f"{BASE}/sydney").json()["candidates"] == []

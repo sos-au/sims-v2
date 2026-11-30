@@ -490,8 +490,13 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    Filtering by **Security** finds people who served in either year.
    Use **Placement status** to see who is assigned
    or unassigned. The **Attendance (last 12 months)** column counts distinct
-   days attended. Filter by a count or range, or choose **Unavailable** for
-   people without a SIMS attendance count; a recorded zero is not missing.
+   days attended. If SIMS has never recorded attendance for a person, their
+   count is **Unavailable**, not zero. Someone with earlier attendance but no
+   days in the last 12 months has **0 days**. A filter uses only people with
+   data for that field, regardless of source centre. For example, an Adelaide
+   applicant without attendance can still match an age filter if their age
+   is known. To find missing data explicitly, choose **Unavailable** or
+   **Age unknown**; **None recorded** means SIMS checked and found no seva.
    The **Source centre** filter includes each configured source for the host,
    even when it has **0 eligible** applicants in the local roster. That count
    is not a count of all EOIs submitted upstream. If a guest-form centre such

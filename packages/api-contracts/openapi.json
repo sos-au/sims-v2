@@ -19350,6 +19350,7 @@
                 "type": "null"
               }
             ],
+            "description": "Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.",
             "title": "Attendance 12M"
           },
           "availability": {
@@ -19361,11 +19362,19 @@
             "type": "string"
           },
           "existing_seva": {
-            "items": {
-              "$ref": "#/components/schemas/TourEoiExistingSevaRead"
-            },
-            "title": "Existing Seva",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourEoiExistingSevaRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current SIMS seva; null when the profile could not be assessed.",
+            "title": "Existing Seva"
           },
           "external_reference_id": {
             "anyOf": [
@@ -19623,6 +19632,7 @@
                 "type": "null"
               }
             ],
+            "description": "Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.",
             "title": "Attendance 12M"
           },
           "display_name": {
@@ -19634,11 +19644,19 @@
             "type": "boolean"
           },
           "existing_seva": {
-            "items": {
-              "$ref": "#/components/schemas/TourEoiExistingSevaRead"
-            },
-            "title": "Existing Seva",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourEoiExistingSevaRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current SIMS seva; null when the profile could not be assessed.",
+            "title": "Existing Seva"
           },
           "id": {
             "title": "Id",

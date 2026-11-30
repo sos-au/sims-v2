@@ -9,7 +9,6 @@ import {
   ATTENDANCE_MAX,
   ATTENDANCE_OP_OPTS,
   ageParams,
-  attendanceApplied,
   attendanceBounds,
   attendanceUnit,
   type AttendanceOp,
@@ -119,8 +118,8 @@ export function reviewOptions(data: TourAllocationWorkspace) {
   return {
     centres: centreOptions(data),
     current: unique(
-      data.candidates.flatMap((c) =>
-        c.sevadar_id ? (c.existing_seva ?? []).map(currentSevaLabel) : [],
+      data.candidates.flatMap(
+        (c) => currentSeva(c)?.map(currentSevaLabel) ?? [],
       ),
     ),
     previous: unique(
@@ -131,10 +130,15 @@ export function reviewOptions(data: TourAllocationWorkspace) {
     missingPreviousArea: previous.some(({ value }) => value === "missing-area"),
   };
 }
-function matchesSeva(filter: string, linked: boolean, recorded: Seva[]) {
+function currentSeva(c: Candidate) {
+  return c.sevadar_id ? (c.existing_seva ?? null) : null;
+}
+function matchesSeva(filter: string, c: Candidate) {
   if (!filter) return true;
-  if (filter === "unmatched") return !linked;
-  if (!linked) return false;
+  if (filter === "unmatched") return !c.sevadar_id;
+  const recorded = currentSeva(c);
+  if (filter === "unavailable") return recorded === null;
+  if (recorded === null) return false;
   return filter === "none"
     ? !recorded.length
     : recorded.some((s) => "area:" + currentSevaLabel(s) === filter);
@@ -146,20 +150,20 @@ function matchesAttendance(c: Candidate, f: Filters) {
   if (!f.attendance) return true;
   const days = recordedDays(c);
   if (f.attendance === "unavailable") return days === null;
+  if (days === null) return false;
   const bounds = attendanceBounds(
     f.attendance,
     f.attendanceCount,
     f.attendanceUpper,
   );
-  if (!attendanceApplied(bounds)) return true;
   return (
-    days !== null &&
     bounds !== null &&
     (bounds.min === undefined || days >= bounds.min) &&
     (bounds.max === undefined || days <= bounds.max)
   );
 }
 export function ageFilterFor({ ageBand, ageMin, ageMax }: Filters) {
+  if (!ageBand) return () => true;
   if (ageBand === "unknown") return (age: number | null) => age === null;
   const custom =
     ageBand === "custom" ? ageParams(ageBand, ageMin, ageMax) : null;
@@ -167,10 +171,9 @@ export function ageFilterFor({ ageBand, ageMin, ageMax }: Filters) {
   const min = custom?.ageMin ?? band?.min;
   const max = custom?.ageMax ?? band?.max;
   return (age: number | null) =>
-    (min === undefined && max === undefined) ||
-    (age !== null &&
-      (min === undefined || age >= min) &&
-      (max === undefined || age <= max));
+    age !== null &&
+    (min === undefined || age >= min) &&
+    (max === undefined || age <= max);
 }
 export function matchesApplicant(
   c: Candidate,
@@ -193,9 +196,13 @@ export function matchesApplicant(
     (!f.availability || f.availability === c.availability) &&
     matchesAge(c.sevadar_id ? (c.age ?? null) : null) &&
     matchesAttendance(c, f) &&
-    matchesSeva(f.current, !!c.sevadar_id, c.existing_seva ?? []) &&
+    matchesSeva(f.current, c) &&
     (!f.previous ||
-      lastTourAreas(c).some(({ value }) => value === f.previous)) &&
+      lastTourAreas(c).some(
+        ({ value }) =>
+          value === f.previous ||
+          (value === "unmatched" && f.previous === "unavailable"),
+      )) &&
     (!f.placement ||
       (f.placement === "assigned" ? placements.length > 0 : !placements.length))
   );
@@ -217,6 +224,7 @@ function SevaOptions({
       ))}
       <option value="none">None recorded</option>
       {missingArea && <option value="missing-area">{missingAreaLabel}</option>}
+      <option value="unavailable">Unavailable</option>
       <option value="unmatched">No local SIMS match</option>
     </>
   );
@@ -478,14 +486,14 @@ function filterSummaries(f: Filters) {
           ? `${ATTENDANCE_OP_OPTS.find((o) => o.value === f.attendance)?.label} ${f.attendanceCount} ${attendanceUnit("all", Number(f.attendanceCount))}`
           : bounds
             ? `${bounds} days`
-            : "No count set";
+            : "Recorded counts only";
     items.push({ key: "attendance", label: `Attendance: ${value}` });
   }
   if (f.ageBand) {
     const b = ageParams(f.ageBand, f.ageMin, f.ageMax);
     const value =
       f.ageBand === "custom"
-        ? range(b.ageMin, b.ageMax) || "No range set"
+        ? range(b.ageMin, b.ageMax) || "Known ages only"
         : (AGE_BAND_OPTS.find((o) => o.value === f.ageBand)?.label ??
           "Unknown");
     items.push({ key: "ageBand", label: `Age: ${value}` });
@@ -500,9 +508,11 @@ function filterSummaries(f: Filters) {
           ? "None recorded"
           : f[key] === "unmatched"
             ? "No local SIMS match"
-            : f[key] === "missing-area"
-              ? missingAreaLabel
-              : f[key].replace(/^area:/, "");
+            : f[key] === "unavailable"
+              ? "Unavailable"
+              : f[key] === "missing-area"
+                ? missingAreaLabel
+                : f[key].replace(/^area:/, "");
       items.push({
         key,
         label: `${prefix}: ${value}`,
@@ -568,6 +578,7 @@ export function ReviewRow({
   profileHref?: string;
 }) {
   const days = recordedDays(c);
+  const current = currentSeva(c);
   return (
     <tr className={styles.reviewRow} data-selected={checked}>
       <td className={styles.checkCell}>
@@ -643,15 +654,13 @@ export function ReviewRow({
       </td>
       <td className={styles.historyCell}>
         <span className={styles.mobileLabel}>Current seva</span>
-        {c.sevadar_id
-          ? c.existing_seva?.length
-            ? [...new Set(c.existing_seva.map(currentSevaLabel))].map(
-                (label) => (
-                  <div className={styles.sevaItem} key={label}>
-                    {label}
-                  </div>
-                ),
-              )
+        {current !== null
+          ? current.length
+            ? [...new Set(current.map(currentSevaLabel))].map((label) => (
+                <div className={styles.sevaItem} key={label}>
+                  {label}
+                </div>
+              ))
             : "None recorded"
           : "Unavailable"}
       </td>

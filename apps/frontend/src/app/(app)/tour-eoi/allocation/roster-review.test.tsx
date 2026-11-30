@@ -294,7 +294,7 @@ function attendanceRoster() {
       ["Unknown", null],
       ["Interstate", 8],
     ] as const) {
-      const interstate = name === "Interstate";
+      const interstate = name === "Interstate" || name === "Unknown";
       data.candidates.push({
         ...sample,
         display_name: "Test " + name,
@@ -453,7 +453,7 @@ it("supports one-sided and inclusive custom age bounds and selects only matching
     });
   });
   changeFilter(ageLabel, "custom");
-  expect(shownApplicants()).toEqual(["Guest", "Older", "Volunteer"]);
+  expect(shownApplicants()).toEqual(["Older", "Volunteer"]);
   changeFilter("Maximum age", "21");
   expect(shownApplicants()).toEqual(["Volunteer"]);
   changeFilter("Minimum age", "65"); // reversed bounds normalize to 21–65
@@ -533,6 +533,13 @@ it("summarises current seva by area and category and filters by the same labels"
         submission_id: "e-none",
         existing_seva: [],
       },
+      {
+        ...sample,
+        display_name: "Test Unknown",
+        sevadar_id: "s-unknown",
+        submission_id: "e-unknown",
+        existing_seva: null,
+      },
     );
   });
   const label = "Current seva";
@@ -552,6 +559,7 @@ it("summarises current seva by area and category and filters by the same labels"
     /Gardens|Sangat Pickup|Bus|Vehicles|Sevadar|→/i,
   );
   expect(cell("Guest")).toHaveTextContent(/Unavailable$/);
+  expect(cell("Unknown")).toHaveTextContent(/Unavailable$/);
   expect(cell("None")).toHaveTextContent(/None recorded$/);
   changeFilter(label, "");
   const filter = screen.getByLabelText(label);
@@ -560,6 +568,7 @@ it("summarises current seva by area and category and filters by the same labels"
     ["Transport (Sunday)", ["Volunteer"]],
     ["Maintenance (Property)", ["Volunteer"]],
     ["None recorded", ["None"]],
+    ["Unavailable", ["Guest", "Unknown"]],
     ["No local SIMS match", ["Guest"]],
   ] as const) {
     const option = within(filter).getByRole<HTMLOptionElement>("option", {
@@ -684,6 +693,7 @@ it("filters last-tour history by area only and distinguishes missing, empty and 
     "Hall",
     "None recorded",
     "Area not recorded",
+    "Unavailable",
     "No local SIMS match",
   ]);
   for (const [value, name, text] of [
@@ -788,6 +798,15 @@ it("does not substitute unbounded legacy history when windowed history is unavai
       name: "Legacy area",
     }),
   ).toBeNull();
+  changeFilter(tourHistoryLabel, "none");
+  expect(shownApplicants()).toEqual([]);
+  const unavailable = within(
+    screen.getByLabelText(tourHistoryLabel),
+  ).getByRole<HTMLOptionElement>("option", { name: "Unavailable" });
+  changeFilter(tourHistoryLabel, unavailable.value);
+  expect(shownApplicants()).toEqual(["Guest", "Legacy", "Volunteer"]);
+  changeFilter(tourHistoryLabel, "unmatched");
+  expect(shownApplicants()).toEqual(["Guest"]);
 });
 it("shows an interstate applicant's contact name and phone even without a local SIMS match", () => {
   setup((data) => {
@@ -850,10 +869,31 @@ it.each([
   (operator, count, names) => {
     attendanceRoster();
     changeFilter(attendanceLabel, operator);
-    if (count) changeFilter("Attendance count", count);
+    if (count) {
+      expect(shownApplicants()).toEqual([
+        "Interstate",
+        "One",
+        "Volunteer",
+        "Zero",
+      ]);
+      changeFilter("Attendance count", count);
+    }
     expect(shownApplicants()).toEqual(names);
   },
 );
+it("keeps Adelaide applicants with attendance and excludes only those missing it while that filter is active", () => {
+  attendanceRoster();
+  changeFilter("Source centre", "adelaide");
+  expect(shownApplicants()).toEqual(["Guest", "Interstate", "Unknown"]);
+  changeFilter(attendanceLabel, "between");
+  expect(shownApplicants()).toEqual(["Interstate"]);
+  changeFilter("Attendance upper count", "0");
+  expect(shownApplicants()).toEqual([]);
+  changeFilter(attendanceLabel, "unavailable");
+  expect(shownApplicants()).toEqual(["Guest", "Unknown"]);
+  changeFilter(attendanceLabel, "");
+  expect(shownApplicants()).toEqual(["Guest", "Interstate", "Unknown"]);
+});
 it("keeps both ends of an attendance range and selects only table rows matching both attendance and centre", () => {
   attendanceRoster();
   changeFilter(attendanceLabel, "between");
