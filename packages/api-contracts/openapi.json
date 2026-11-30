@@ -19350,6 +19350,7 @@
                 "type": "null"
               }
             ],
+            "description": "Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.",
             "title": "Attendance 12M"
           },
           "availability": {
@@ -19361,11 +19362,19 @@
             "type": "string"
           },
           "existing_seva": {
-            "items": {
-              "$ref": "#/components/schemas/TourEoiExistingSevaRead"
-            },
-            "title": "Existing Seva",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourEoiExistingSevaRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current SIMS seva; null when the profile could not be assessed.",
+            "title": "Existing Seva"
           },
           "external_reference_id": {
             "anyOf": [
@@ -19488,6 +19497,21 @@
             "title": "Submission Id",
             "type": "string"
           },
+          "tour_seva_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourSevaHistoryEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Master Tour areas in the two calendar years before the selected event, newest year first. Null when the profile or selected event year is unavailable.",
+            "title": "Tour Seva History"
+          },
           "unavailable_dates": {
             "anyOf": [
               {
@@ -19608,6 +19632,7 @@
                 "type": "null"
               }
             ],
+            "description": "Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.",
             "title": "Attendance 12M"
           },
           "display_name": {
@@ -19619,11 +19644,19 @@
             "type": "boolean"
           },
           "existing_seva": {
-            "items": {
-              "$ref": "#/components/schemas/TourEoiExistingSevaRead"
-            },
-            "title": "Existing Seva",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourEoiExistingSevaRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current SIMS seva; null when the profile could not be assessed.",
+            "title": "Existing Seva"
           },
           "id": {
             "title": "Id",
@@ -19745,6 +19778,21 @@
           "target_label": {
             "title": "Target Label",
             "type": "string"
+          },
+          "tour_seva_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourSevaHistoryEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Master Tour areas in the two calendar years before the selected event, newest year first. Null when the profile or selected event year is unavailable.",
+            "title": "Tour Seva History"
           },
           "version": {
             "title": "Version",
@@ -22197,6 +22245,31 @@
           "reason"
         ],
         "title": "TourEventSevaSkippedDate",
+        "type": "object"
+      },
+      "TourSevaHistoryEntry": {
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "area"
+        ],
+        "title": "TourSevaHistoryEntry",
         "type": "object"
       },
       "TourSignatureAlgorithm": {

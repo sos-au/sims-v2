@@ -10251,14 +10251,20 @@ export interface components {
              * @description Age reached this calendar year, from a readable SIMS profile.
              */
             age?: number | null;
-            /** Attendance 12M */
+            /**
+             * Attendance 12M
+             * @description Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.
+             */
             attendance_12m?: number | null;
             /** Availability */
             availability: string;
             /** Display Name */
             display_name: string;
-            /** Existing Seva */
-            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][];
+            /**
+             * Existing Seva
+             * @description Current SIMS seva; null when the profile could not be assessed.
+             */
+            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][] | null;
             /** External Reference Id */
             external_reference_id: string | null;
             /** First Name */
@@ -10287,6 +10293,11 @@ export interface components {
             source_location_slug?: string | null;
             /** Submission Id */
             submission_id: string;
+            /**
+             * Tour Seva History
+             * @description Master Tour areas in the two calendar years before the selected event, newest year first. Null when the profile or selected event year is unavailable.
+             */
+            tour_seva_history?: components["schemas"]["TourSevaHistoryEntry"][] | null;
             /** Unavailable Dates */
             unavailable_dates: string[] | null;
         };
@@ -10319,14 +10330,20 @@ export interface components {
         };
         /** TourAllocationRead */
         TourAllocationRead: {
-            /** Attendance 12M */
+            /**
+             * Attendance 12M
+             * @description Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.
+             */
             attendance_12m?: number | null;
             /** Display Name */
             display_name: string;
             /** Eligible */
             eligible: boolean;
-            /** Existing Seva */
-            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][];
+            /**
+             * Existing Seva
+             * @description Current SIMS seva; null when the profile could not be assessed.
+             */
+            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][] | null;
             /** Id */
             id: string;
             /** Last Tour Areas */
@@ -10357,6 +10374,11 @@ export interface components {
             target_id: string;
             /** Target Label */
             target_label: string;
+            /**
+             * Tour Seva History
+             * @description Master Tour areas in the two calendar years before the selected event, newest year first. Null when the profile or selected event year is unavailable.
+             */
+            tour_seva_history?: components["schemas"]["TourSevaHistoryEntry"][] | null;
             /** Version */
             version: number;
         };
@@ -11195,6 +11217,13 @@ export interface components {
             date: string;
             /** Reason */
             reason: string;
+        };
+        /** TourSevaHistoryEntry */
+        TourSevaHistoryEntry: {
+            /** Area */
+            area: string | null;
+            /** Year */
+            year: number;
         };
         /**
          * TourSignatureAlgorithm

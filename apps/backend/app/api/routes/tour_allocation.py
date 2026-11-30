@@ -297,7 +297,9 @@ def get_tour_allocation(
             for i in range(0, len(people), 500):
                 batch = people[i : i + 500]
                 ids = {person.sevadar_id for person in batch if person.sevadar_id is not None}
-                attendance = eoi._attendance_by_sevadar(db, ids, "all", (start, today))
+                attendance = eoi._attendance_by_sevadar(
+                    db, ids, "all", (start, today), include_recorded_zeros=True
+                )
                 seva = eoi._existing_seva_by_sevadar(db, ids, paths, today, started_only=True)
                 prior = eoi._last_tour_history_by_sevadar(
                     db,
@@ -310,9 +312,11 @@ def get_tour_allocation(
                 for person in batch:
                     if person.sevadar_id is None:
                         continue
-                    person.attendance_12m = attendance.get(person.sevadar_id, 0)
+                    person.attendance_12m = attendance.get(person.sevadar_id)
                     person.existing_seva = seva.get(person.sevadar_id, [])
                     history = prior.get(person.sevadar_id)
+                    if tour_start is not None:
+                        person.tour_seva_history = history.prior_year_areas if history else []
                     if history is not None:
                         person.last_tour_seva = history.representative
                         person.last_tour_areas = history.areas
@@ -324,6 +328,7 @@ def get_tour_allocation(
                 draft.existing_seva = p.existing_seva
                 draft.last_tour_seva = p.last_tour_seva
                 draft.last_tour_areas = p.last_tour_areas
+                draft.tour_seva_history = p.tour_seva_history
     return result
 
 

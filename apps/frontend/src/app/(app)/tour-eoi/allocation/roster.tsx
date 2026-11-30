@@ -33,6 +33,7 @@ import { useChangeTourAllocation } from "@/lib/tour-allocation-api";
 import {
   ageFilterFor,
   initialFilters,
+  lastTourSevaLabel,
   matchesApplicant,
   reviewOptions,
   sourceDisplayName,
@@ -411,7 +412,12 @@ export function AllocationRoster({
                       <th scope="col">Attendance (last 12 months)</th>
                       <th scope="col">Availability</th>
                       <th scope="col">Current seva</th>
-                      <th scope="col">Last Master Tour seva</th>
+                      <th
+                        scope="col"
+                        title="Areas served in the two calendar years before this event"
+                      >
+                        {lastTourSevaLabel}
+                      </th>
                       <th scope="col">Tour allocation</th>
                     </tr>
                   </thead>

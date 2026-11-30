@@ -247,6 +247,31 @@ class TourAllocationTarget(BaseModel):
     assigned_count: int
 
 
+class TourSevaHistoryEntry(BaseModel):
+    year: int
+    area: str | None
+
+
+AllocationAttendance = Annotated[
+    int | None,
+    PydanticField(
+        description="Distinct attendance days in the last 12 months. Zero requires earlier "
+        "dated attendance; null means no readable attendance evidence is available."
+    ),
+]
+AllocationCurrentSeva = Annotated[
+    list[TourEoiExistingSevaRead] | None,
+    PydanticField(description="Current SIMS seva; null when the profile could not be assessed."),
+]
+TourSevaHistory = Annotated[
+    list[TourSevaHistoryEntry] | None,
+    PydanticField(
+        description="Master Tour areas in the two calendar years before the selected event, "
+        "newest year first. Null when the profile or selected event year is unavailable."
+    ),
+]
+
+
 class TourAllocationCandidate(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     sevadar_id: str | None
@@ -265,10 +290,11 @@ class TourAllocationCandidate(BaseModel):
     age: int | None = PydanticField(
         default=None, description="Age reached this calendar year, from a readable SIMS profile."
     )
-    attendance_12m: int | None = None
-    existing_seva: list[TourEoiExistingSevaRead] = PydanticField(default_factory=list)
+    attendance_12m: AllocationAttendance = None
+    existing_seva: AllocationCurrentSeva = None
     last_tour_seva: TourEoiLastTourSevaRead | None = None
     last_tour_areas: list[str | None] = PydanticField(default_factory=list)
+    tour_seva_history: TourSevaHistory = None
     photo_url: str | None = None
 
 
@@ -292,10 +318,11 @@ class TourAllocationRead(BaseModel):
     reviewed_comment: str | None = PydanticField(default=None, max_length=500)
     eligible: bool
     photo_url: str | None = None
-    attendance_12m: int | None = None
-    existing_seva: list[TourEoiExistingSevaRead] = PydanticField(default_factory=list)
+    attendance_12m: AllocationAttendance = None
+    existing_seva: AllocationCurrentSeva = None
     last_tour_seva: TourEoiLastTourSevaRead | None = None
     last_tour_areas: list[str | None] = PydanticField(default_factory=list)
+    tour_seva_history: TourSevaHistory = None
 
 
 class TourAllocationSetup(BaseModel):
