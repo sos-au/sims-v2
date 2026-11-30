@@ -130,16 +130,22 @@ def _guest_read(result, labels: dict[str, str]) -> ReviewedGuest:
     )
 
 
-def _guest(
+def _guest_result(
     db: Session, destination: Destination, guest_id: str, config: Settings, *, lock: bool = False
-) -> TourEoiSubmission:
+):
     query = _guest_query(destination, config).where(TourEoiSubmission.id == guest_id)
     if lock:
         query = query.with_for_update().execution_options(populate_existing=True)
     result = db.execute(query).first()
     if result is None:
         raise HTTPException(404, "Guest EOI not found in this tour.")
-    return result[0]
+    return result
+
+
+def _guest(
+    db: Session, destination: Destination, guest_id: str, config: Settings, *, lock: bool = False
+) -> TourEoiSubmission:
+    return _guest_result(db, destination, guest_id, config, lock=lock)[0]
 
 
 @router.get("", response_model=GuestPage)
@@ -164,6 +170,13 @@ def list_guests(
     ).all()
     labels = source_labels(config)
     return GuestPage(total=total, items=[_guest_read(result, labels) for result in items])
+
+
+@router.get("/{guest_id}", response_model=ReviewedGuest)
+def get_guest_for_review(db: SessionDep, destination: Destination, guest_id: str) -> ReviewedGuest:
+    """Open one source-scoped guest for review without paging through the setup queue."""
+    config = effective_settings(db)
+    return _guest_read(_guest_result(db, destination, guest_id, config), source_labels(config))
 
 
 def _people(db: Session, row: TourEoiSubmission, config: Settings):

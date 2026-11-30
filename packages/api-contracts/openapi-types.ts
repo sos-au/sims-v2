@@ -3814,6 +3814,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/allocation/{destination}/guests/{guest_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Guest For Review
+         * @description Open one source-scoped guest for review without paging through the setup queue.
+         */
+        get: operations["get_guest_for_review_api_v1_tour_eoi_allocation__destination__guests__guest_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/allocation/{destination}/guests/{guest_id}/match": {
         parameters: {
             query?: never;
@@ -20078,6 +20098,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GuestPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_guest_for_review_api_v1_tour_eoi_allocation__destination__guests__guest_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+                guest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewedGuest"];
                 };
             };
             /** @description Validation Error */

@@ -606,10 +606,13 @@ sevadar or link someone to a same-numbered record in the host centre. An
 ambiguous match, an initials mismatch, or revoked access is not the same as
 a missing interstate record and does not qualify.
 
-A SIMS link is optional for a guest. To review possible links, choose the host
-on the tour setup screen and open **Match guest records (optional)**. This
-tool is not part of the event allocation roster. If there is a known record in the
-guest's home area, verify independent evidence before linking it. Without
+A SIMS link is optional for a guest. On the event roster, national tour planners
+can choose **Find match** next to an unmatched guest, search by name or SIMS ID,
+and confirm the correct person without leaving the roster. Check independent
+evidence before confirming: a shared name alone does not establish identity.
+Matching links the guest’s history; it does not allocate seva. The host's
+**Match guest records (optional)** tool on tour setup is still available for
+reviewing guests together or undoing a manual link. Without
 a link, SIMS attendance and seva history are unknown, not zero. The EOI feed
 does not import guest phone numbers, emails or free-text answers. The planner's
 contact upload above is separate from that feed. Switching off

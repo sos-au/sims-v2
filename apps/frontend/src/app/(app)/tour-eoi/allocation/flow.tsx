@@ -381,6 +381,7 @@ function PeopleBoard({
       )}
       <AllocationRoster
         accessKey={accessKey}
+        canManageIdentities={canManageIdentities}
         rosterTools={
           canManageIdentities &&
           !event.archived && (

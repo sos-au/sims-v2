@@ -30,6 +30,7 @@ const mock = vi.hoisted(() => ({
   push: vi.fn(),
   change: vi.fn(),
   guests: vi.fn(),
+  guest: vi.fn(),
   people: vi.fn(),
   confirm: vi.fn(),
 }));
@@ -45,6 +46,7 @@ vi.mock("@/lib/tour-allocation-api", () => ({
 vi.mock("@/lib/tour-allocation-guests-api", () => ({
   guestPageSize: 20,
   useAllocationGuests: mock.guests,
+  useAllocationGuest: mock.guest,
   useGuestMatchOptions: mock.people,
   useMatchAllocationGuest: () => ({ mutateAsync: mock.confirm }),
 }));
@@ -146,8 +148,17 @@ describe("Tour EOI allocation", () => {
       screen.getByRole("heading", { name: "No allocation access" }),
     ).toBeVisible();
     expect(mock.board).not.toHaveBeenCalled();
+    const perth = board("perth");
+    perth.candidates[0] = {
+      ...perth.candidates[0],
+      identity_mode: "guest",
+      sevadar_id: null,
+    };
+    mock.board.mockReturnValue({ data: perth });
     view.rerender(boardView("perth"));
     expect(screen.getByText("WA a")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Find match/ })).toBeNull();
+    expect(mock.guest).not.toHaveBeenCalled();
     expect(screen.queryByText(/Import applicant contacts/)).toBeNull();
     expect(screen.queryByRole("link", { name: /plan demand/i })).toBeNull();
   });
@@ -519,7 +530,7 @@ describe("Tour EOI allocation", () => {
     expect(screen.queryByRole("cell", { name: /\b0 days$/ })).toBeNull();
     expect(screen.queryByText("Seva history")).toBeNull();
     expect(screen.getByText("Guest EOI")).toBeVisible();
-    expect(screen.getByText("Verified EOI · 34")).toBeVisible();
+    expect(screen.queryByText(/Verified EOI/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Select Guest A"));
     expect(screen.getByLabelText("Select B.K.")).not.toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
@@ -957,6 +968,135 @@ describe("Tour EOI allocation", () => {
     expect(screen.getByText("Person a")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Remove\b/ })).toBeNull();
+  });
+  it("reviews only the chosen unmatched roster guest and confirms without leaving or allocating", async () => {
+    const data = board();
+    data.guest_feed_enabled = true;
+    const guest = {
+      id: "sa",
+      guest_name: "Roster Guest",
+      source_location: "darwin",
+      source_centre_name: "Darwin",
+      display_name: null,
+      sevadar_id: null,
+      revision: "current-revision",
+    };
+    data.candidates[0] = {
+      ...data.candidates[0],
+      identity_mode: "guest",
+      sevadar_id: null,
+      display_name: guest.guest_name,
+    };
+    data.candidates[1] = { ...data.candidates[1], sevadar_id: null }; // Verified but unlinked.
+    data.candidates.push({
+      ...data.candidates[0],
+      submission_id: "other-guest",
+      sevadar_id: "already-linked",
+    });
+    mock.board.mockReturnValue({ data });
+    mock.guest.mockReturnValue({ data: guest });
+    mock.people.mockImplementation(
+      (_host: string, _id: string, search: string) => ({
+        data:
+          search === "101"
+            ? [
+                {
+                  sevadar_id: "local",
+                  display_name: "Local Person",
+                  source_centre_name: "Darwin",
+                  legacy_sevadar_id: 101,
+                },
+              ]
+            : [],
+      }),
+    );
+    const view = render(boardView());
+    expect(mock.guest).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("button", { name: /^Find match/ })).toHaveLength(
+      1,
+    );
+    fireEvent.change(screen.getByLabelText("Search people"), {
+      target: { value: "Roster" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Find match for Roster Guest" }),
+    );
+    expect(mock.guest).toHaveBeenCalledWith("melbourne", guest.id);
+    expect(mock.guests).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog", { name: "Find SIMS match" });
+    const search = within(dialog).getByLabelText("Search active sevadars");
+    expect(search).toHaveValue(guest.guest_name);
+    fireEvent.change(search, { target: { value: "101" } });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Search SIMS" }),
+    );
+    expect(mock.people).toHaveBeenLastCalledWith("melbourne", guest.id, "101");
+    const choose = within(dialog).getByRole("button", { name: "Select match" });
+    fireEvent.click(choose);
+    const review = () =>
+      screen.getByRole("dialog", { name: "Confirm the guest’s identity" });
+    fireEvent.click(within(review()).getByRole("button", { name: "Cancel" }));
+    expect(mock.confirm).not.toHaveBeenCalled();
+    fireEvent.click(choose);
+    const updatedGuest = { ...guest, revision: "updated-revision" };
+    mock.guest.mockReturnValue({ data: updatedGuest });
+    view.rerender(boardView());
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/EOI changed/);
+    expect(screen.queryByRole("button", { name: "Confirm match" })).toBeNull();
+    expect(mock.confirm).not.toHaveBeenCalled();
+    fireEvent.click(choose);
+    fireEvent.click(
+      within(review()).getByRole("button", { name: "Confirm match" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mock.confirm).toHaveBeenCalledWith({
+      guest: updatedGuest,
+      sevadarId: "local",
+    });
+    expect(mock.change).not.toHaveBeenCalled();
+    expect(mock.push).not.toHaveBeenCalled();
+    mock.board.mockReturnValue({
+      data: {
+        ...data,
+        candidates: data.candidates.map((c) =>
+          c.submission_id === guest.id ? { ...c, sevadar_id: "local" } : c,
+        ),
+      },
+    });
+    view.rerender(boardView());
+    expect(screen.queryByRole("button", { name: /^Find match/ })).toBeNull();
+    expect(screen.getByLabelText("Search people")).toHaveValue("Roster");
+  });
+  it("cannot search or overwrite a roster guest already linked by another planner", () => {
+    const data = board();
+    data.guest_feed_enabled = true;
+    data.candidates[0] = {
+      ...data.candidates[0],
+      identity_mode: "guest",
+      sevadar_id: null,
+    };
+    mock.board.mockReturnValue({ data });
+    mock.guest.mockReturnValue({
+      data: {
+        id: "sa",
+        guest_name: "Person a",
+        source_location: "darwin",
+        source_centre_name: "Darwin",
+        sevadar_id: "other",
+        display_name: "Already Matched",
+        revision: "new",
+      },
+    });
+    render(boardView());
+    fireEvent.click(
+      screen.getByRole("button", { name: "Find match for Person a" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Find SIMS match" });
+    expect(within(dialog).getByText(/already linked/i)).toBeVisible();
+    expect(
+      within(dialog).queryByLabelText("Search active sevadars"),
+    ).toBeNull();
+    expect(mock.confirm).not.toHaveBeenCalled();
   });
   it("requires an explicit search, selection and confirmation to link a guest", async () => {
     const guest = {

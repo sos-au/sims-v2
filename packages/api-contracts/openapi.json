@@ -39115,6 +39115,63 @@
         ]
       }
     },
+    "/api/v1/tour-eoi/allocation/{destination}/guests/{guest_id}": {
+      "get": {
+        "description": "Open one source-scoped guest for review without paging through the setup queue.",
+        "operationId": "get_guest_for_review_api_v1_tour_eoi_allocation__destination__guests__guest_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "destination",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Destination",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "guest_id",
+            "required": true,
+            "schema": {
+              "title": "Guest Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewedGuest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Guest For Review",
+        "tags": [
+          "tour-eoi"
+        ]
+      }
+    },
     "/api/v1/tour-eoi/allocation/{destination}/guests/{guest_id}/match": {
       "put": {
         "operationId": "review_guest_api_v1_tour_eoi_allocation__destination__guests__guest_id__match_put",

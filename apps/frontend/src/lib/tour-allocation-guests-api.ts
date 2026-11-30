@@ -14,6 +14,23 @@ export type { AllocationGuest, GuestMatchOption } from "@/lib/api-types";
 export type GuestStatus = "unmatched" | "matched";
 const route = (host: TourHost) => `/api/v1/tour-eoi/allocation/${host}/guests`;
 export const guestPageSize = 20;
+/** Load the review revision for just the guest the planner opened. */
+export function useAllocationGuest(host: TourHost, id: string) {
+  return useQuery({
+    queryKey: [...queryKeys.tourEoi.all, "allocation", host, "guest", id],
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<AllocationGuest>(
+          route(host) + "/" + encodeURIComponent(id),
+          {
+            signal,
+          },
+        )
+      ).data,
+  });
+}
 export function useAllocationGuests(
   host: TourHost,
   status: GuestStatus,
