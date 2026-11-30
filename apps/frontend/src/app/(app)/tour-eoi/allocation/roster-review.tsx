@@ -38,6 +38,7 @@ export type Filters = typeof initialFilters;
 type Seva = NonNullable<Candidate["existing_seva"]>[number];
 
 const missingAreaLabel = "Area not recorded";
+export const lastTourSevaLabel = "Last Tour Seva";
 function currentSevaLabel(s: Seva) {
   const area = s.area?.trim() || missingAreaLabel;
   const category = s.category?.trim();
@@ -52,17 +53,18 @@ function currentSevaLabel(s: Seva) {
       return category ? area + " (" + category + ")" : area;
   }
 }
-function lastTourAreas(c: Candidate) {
+function lastTourAreas(
+  c: Candidate,
+): { value: string; label: string; year?: number }[] {
   if (!c.sevadar_id) return [{ value: "unmatched", label: "Unavailable" }];
-  // Older SIMS responses contain only the representative assignment.
-  const areas =
-    c.last_tour_areas ?? (c.last_tour_seva ? [c.last_tour_seva.area] : []);
-  if (!areas.length) return [{ value: "none", label: "None recorded" }];
-  return [...new Set(areas.map((name) => name?.trim() || null))].map((area) =>
-    area
-      ? { value: "area:" + area, label: area }
-      : { value: "missing-area", label: missingAreaLabel },
-  );
+  const history = c.tour_seva_history;
+  if (!history) return [{ value: "unavailable", label: "Unavailable" }];
+  if (!history.length) return [{ value: "none", label: "None recorded" }];
+  return history.map(({ area, year }) => ({
+    value: area ? "area:" + area : "missing-area",
+    label: area || missingAreaLabel,
+    year,
+  }));
 }
 type Source = Pick<Candidate, "source_centre_name" | "source_location_slug">;
 export function sourceKey(row: Source): string {
@@ -433,7 +435,7 @@ export function ReviewFilters({
                 <SevaOptions areas={options.current} />
               </select>
             </Field>
-            <Field label="Last Master Tour seva">
+            <Field label={lastTourSevaLabel}>
               <select
                 style={inputStyle}
                 value={filters.previous}
@@ -490,7 +492,7 @@ function filterSummaries(f: Filters) {
   }
   for (const [key, prefix] of [
     ["current", "Current seva"],
-    ["previous", "Last Master Tour seva"],
+    ["previous", lastTourSevaLabel],
   ] as const) {
     if (f[key]) {
       const value =
@@ -654,10 +656,13 @@ export function ReviewRow({
           : "Unavailable"}
       </td>
       <td className={styles.lastCell}>
-        <span className={styles.mobileLabel}>Last Master Tour seva</span>
-        {lastTourAreas(c).map(({ value, label }) => (
-          <div key={value} className={styles.sevaItem}>
-            {label}
+        <span className={styles.mobileLabel}>{lastTourSevaLabel}</span>
+        {lastTourAreas(c).map(({ value, label, year }) => (
+          <div
+            key={year === undefined ? value : `${year}:${value}`}
+            className={styles.sevaItem}
+          >
+            {year === undefined ? label : `${label} (${year})`}
           </div>
         ))}
       </td>

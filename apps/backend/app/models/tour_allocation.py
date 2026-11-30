@@ -247,6 +247,20 @@ class TourAllocationTarget(BaseModel):
     assigned_count: int
 
 
+class TourSevaHistoryEntry(BaseModel):
+    year: int
+    area: str | None
+
+
+TourSevaHistory = Annotated[
+    list[TourSevaHistoryEntry] | None,
+    PydanticField(
+        description="Master Tour areas in the two calendar years before the selected event, "
+        "newest year first. Null when the profile or selected event year is unavailable."
+    ),
+]
+
+
 class TourAllocationCandidate(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     sevadar_id: str | None
@@ -269,6 +283,7 @@ class TourAllocationCandidate(BaseModel):
     existing_seva: list[TourEoiExistingSevaRead] = PydanticField(default_factory=list)
     last_tour_seva: TourEoiLastTourSevaRead | None = None
     last_tour_areas: list[str | None] = PydanticField(default_factory=list)
+    tour_seva_history: TourSevaHistory = None
     photo_url: str | None = None
 
 
@@ -296,6 +311,7 @@ class TourAllocationRead(BaseModel):
     existing_seva: list[TourEoiExistingSevaRead] = PydanticField(default_factory=list)
     last_tour_seva: TourEoiLastTourSevaRead | None = None
     last_tour_areas: list[str | None] = PydanticField(default_factory=list)
+    tour_seva_history: TourSevaHistory = None
 
 
 class TourAllocationSetup(BaseModel):

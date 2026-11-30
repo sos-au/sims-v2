@@ -483,8 +483,12 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    A national tour planner can plan and confirm assignments across hosts. A
    Tour Coordinator can plan, confirm and read the event roster only for their
    assigned host tours. A contributing centre is not itself a host grant.
-5. The allocation table shows each applicant’s current and previous tour
-   seva beside their placement. Use **Placement status** to see who is assigned
+5. The allocation table shows each applicant’s current seva beside their placement.
+   **Last Tour Seva** lists each area served in the two calendar years before
+   the selected event, newest year first. For a 2027 event, a person who served
+   in Security in both years appears as **Security (2026)** and **Security (2025)**.
+   Filtering by **Security** finds people who served in either year.
+   Use **Placement status** to see who is assigned
    or unassigned. The **Attendance (last 12 months)** column counts distinct
    days attended. Filter by a count or range, or choose **Unavailable** for
    people without a SIMS attendance count; a recorded zero is not missing.

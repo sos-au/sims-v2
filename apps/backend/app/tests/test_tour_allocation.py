@@ -3,7 +3,7 @@
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import timedelta
+from datetime import date, timedelta
 from threading import Barrier
 from types import SimpleNamespace
 
@@ -529,14 +529,19 @@ def test_photo_only_for_readable_current_linked_headshot(authz_client, session, 
 def test_allocation_history_requires_profile_read_at_home(authz_client, session, data):
     person = session.get(Sevadar, data.adl_sevadar)
     adelaide = session.get(TourEoiSubmission, data.adl).centre_id
-    person.birth_year = centre_today(session, adelaide).year - 42
+    today = centre_today(session, adelaide)
+    previous = today - timedelta(days=30)
+    selected = session.get(Event, data.event)
+    selected.name = f"Melbourne Tour {today.year + 1}"
+    session.add(selected)
+    person.birth_year = today.year - 42
     session.add(person)
     session.add(
         Seva(
             sevadar_id=person.id,
             event_id=data.syd_event,
             seva_area_id=session.get(SevaDemand, data.a).seva_area_id,
-            start_date=centre_today(session, adelaide) - timedelta(days=30),
+            start_date=previous,
         )
     )
     session.add(
@@ -555,6 +560,7 @@ def test_allocation_history_requires_profile_read_at_home(authz_client, session,
 
     visible = applicant()
     assert visible["last_tour_areas"] == ["Kitchen"]
+    assert visible["tour_seva_history"] == [{"area": "Kitchen", "year": previous.year}]
     assert visible["attendance_12m"] == 1
     assert visible["age"] == 42 and "birth_year" not in visible
     session.delete(
@@ -571,13 +577,12 @@ def test_allocation_history_requires_profile_read_at_home(authz_client, session,
     assert row["age"] is None
     assert row["existing_seva"] == [] and row["last_tour_seva"] is None
     assert row["last_tour_areas"] == []
+    assert row["tour_seva_history"] is None
 
 
 def test_allocation_age_uses_profile_home_year_and_preserves_unknown_age(
     authz_client, session, data, monkeypatch
 ):
-    from datetime import date
-
     from app.api.routes import tour_allocation as routes
 
     # At a year boundary the profile's home, not the host event, sets the year.
@@ -599,8 +604,6 @@ def test_allocation_age_uses_profile_home_year_and_preserves_unknown_age(
 def test_prior_tour_is_relative_to_selected_event_not_another_2026_seva(
     authz_client, session, data, monkeypatch
 ):
-    from datetime import date
-
     from app.api.routes import tour_allocation as routes
 
     # Imported tours can be undated; the tour name is then authoritative for the year.
@@ -625,6 +628,65 @@ def test_prior_tour_is_relative_to_selected_event_not_another_2026_seva(
         person = next(p for p in board["candidates"] if p["sevadar_id"] == data.adl_sevadar)
         assert person["last_tour_seva"]["event"] == expected.name
         assert person["last_tour_seva"]["year"] == int(expected.name[-4:])
+
+
+def test_tour_history_uses_two_calendar_years_before_selected_event(
+    authz_client, session, data, monkeypatch
+):
+    from app.api.routes import tour_allocation as routes
+
+    monkeypatch.setattr(routes, "centre_today", lambda *args: date(2027, 12, 31))
+    monkeypatch.setattr(tour_allocation, "centre_today", lambda *args: date(2026, 1, 1))
+    selected = session.get(Event, data.event)
+    selected.start_date = date(2027, 10, 1)
+    scope = dict(centre_id=data.mel, event_type_id=selected.event_type_id)
+    following = Event(**scope, name="Master Tour Melbourne 2028")  # undated legacy event
+    unknown_year = Event(**scope, name="Undated Melbourne Tour")
+    category = SevaArea(
+        name="Tour only",
+        code="TOUR_ONLY",
+        depth=0,
+        parent_centre_id=data.mel,
+        event_type_id=selected.event_type_id,
+    )
+    sunday = EventType(code="SUNDAY", name="Sunday")
+    session.add_all([selected, following, unknown_year, category, sunday])
+    session.flush()
+    kitchen = session.get(SevaDemand, data.a).seva_area_id
+    parking = session.get(SevaDemand, data.b).seva_area_id
+    for when, name, areas, event_type in [
+        (date(2024, 12, 31), "Older tour", [parking], selected.event_type_id),
+        (date(2025, 1, 1), "Start of window", [kitchen], selected.event_type_id),
+        (None, "Master Tour 2026", [kitchen, kitchen, category.id], selected.event_type_id),
+        (date(2026, 12, 31), "Another tour", [parking], selected.event_type_id),
+        (date(2027, 1, 1), "Same-year earlier tour", [parking], selected.event_type_id),
+        (date(2025, 2, 1), "Not a Master Tour", [parking], sunday.id),
+    ]:
+        event = Event(centre_id=data.mel, event_type_id=event_type, name=name, start_date=when)
+        session.add(event)
+        session.flush()
+        for area_id in areas:
+            session.add(Seva(sevadar_id=data.adl_sevadar, event_id=event.id, seva_area_id=area_id))
+    session.commit()
+    assert authz_client.post(data.url, json=_input(data.adl, data.b)).status_code == 204
+
+    for event, expected in (
+        (selected, [(2026, "Kitchen"), (2026, "Parking"), (2026, None), (2025, "Kitchen")]),
+        (following, [(2027, "Parking"), (2026, "Kitchen"), (2026, "Parking"), (2026, None)]),
+    ):
+        response = authz_client.get(f"{BASE}/melbourne", params={"event_id": event.id})
+        assert response.status_code == 200, response.text
+        board = response.json()
+        people = {row["submission_id"]: row for row in board["candidates"]}
+        history = people[data.adl]["tour_seva_history"]
+        assert [(entry["year"], entry["area"]) for entry in history] == expected
+        assert people[data.mel_eoi]["tour_seva_history"] == []
+        if event.id == selected.id:
+            [draft] = board["assignments"]
+            assert draft["tour_seva_history"] == history
+    unknown = authz_client.get(f"{BASE}/melbourne", params={"event_id": unknown_year.id})
+    assert unknown.status_code == 200
+    assert all(row["tour_seva_history"] is None for row in unknown.json()["candidates"])
 
 
 def test_all_areas_from_one_latest_tour_in_workspace_and_draft(authz_client, session, data):

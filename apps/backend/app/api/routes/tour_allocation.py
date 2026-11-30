@@ -313,6 +313,8 @@ def get_tour_allocation(
                     person.attendance_12m = attendance.get(person.sevadar_id, 0)
                     person.existing_seva = seva.get(person.sevadar_id, [])
                     history = prior.get(person.sevadar_id)
+                    if tour_start is not None:
+                        person.tour_seva_history = history.prior_year_areas if history else []
                     if history is not None:
                         person.last_tour_seva = history.representative
                         person.last_tour_areas = history.areas
@@ -324,6 +326,7 @@ def get_tour_allocation(
                 draft.existing_seva = p.existing_seva
                 draft.last_tour_seva = p.last_tour_seva
                 draft.last_tour_areas = p.last_tour_areas
+                draft.tour_seva_history = p.tour_seva_history
     return result
 
 

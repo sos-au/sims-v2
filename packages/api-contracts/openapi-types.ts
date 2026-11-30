@@ -10287,6 +10287,11 @@ export interface components {
             source_location_slug?: string | null;
             /** Submission Id */
             submission_id: string;
+            /**
+             * Tour Seva History
+             * @description Master Tour areas in the two calendar years before the selected event, newest year first. Null when the profile or selected event year is unavailable.
+             */
+            tour_seva_history?: components["schemas"]["TourSevaHistoryEntry"][] | null;
             /** Unavailable Dates */
             unavailable_dates: string[] | null;
         };
@@ -10357,6 +10362,11 @@ export interface components {
             target_id: string;
             /** Target Label */
             target_label: string;
+            /**
+             * Tour Seva History
+             * @description Master Tour areas in the two calendar years before the selected event, newest year first. Null when the profile or selected event year is unavailable.
+             */
+            tour_seva_history?: components["schemas"]["TourSevaHistoryEntry"][] | null;
             /** Version */
             version: number;
         };
@@ -11195,6 +11205,13 @@ export interface components {
             date: string;
             /** Reason */
             reason: string;
+        };
+        /** TourSevaHistoryEntry */
+        TourSevaHistoryEntry: {
+            /** Area */
+            area: string | null;
+            /** Year */
+            year: number;
         };
         /**
          * TourSignatureAlgorithm

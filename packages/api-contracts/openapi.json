@@ -19488,6 +19488,21 @@
             "title": "Submission Id",
             "type": "string"
           },
+          "tour_seva_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourSevaHistoryEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Master Tour areas in the two calendar years before the selected event, newest year first. Null when the profile or selected event year is unavailable.",
+            "title": "Tour Seva History"
+          },
           "unavailable_dates": {
             "anyOf": [
               {
@@ -19745,6 +19760,21 @@
           "target_label": {
             "title": "Target Label",
             "type": "string"
+          },
+          "tour_seva_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourSevaHistoryEntry"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Master Tour areas in the two calendar years before the selected event, newest year first. Null when the profile or selected event year is unavailable.",
+            "title": "Tour Seva History"
           },
           "version": {
             "title": "Version",
@@ -22197,6 +22227,31 @@
           "reason"
         ],
         "title": "TourEventSevaSkippedDate",
+        "type": "object"
+      },
+      "TourSevaHistoryEntry": {
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "area"
+        ],
+        "title": "TourSevaHistoryEntry",
         "type": "object"
       },
       "TourSignatureAlgorithm": {

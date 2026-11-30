@@ -41,6 +41,7 @@ from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.tour_allocation import TourSevaHistoryEntry
 from app.models.tour_eoi import (
     TourEoiAnswerRead,
     TourEoiAreaCoverageRead,
@@ -557,6 +558,7 @@ def _tour_date(start: date | None, end: date | None, name: str | None) -> date |
 class _LastTourHistory:
     representative: TourEoiLastTourSevaRead
     areas: list[str | None]
+    prior_year_areas: list[TourSevaHistoryEntry]
 
 
 def _last_tour_history_by_sevadar(
@@ -568,7 +570,7 @@ def _last_tour_history_by_sevadar(
     exclude_event_id: str | None = None,
     before_tour: date | None = None,
 ) -> dict[str, _LastTourHistory]:
-    """Retain the representative assignment and all areas of that same event.
+    """Retain the latest event and, for planners, areas from both preceding years.
 
     Rank by tour date first (any seva status); only use the assignment date
     when the tour has neither event dates nor a year in its name.
@@ -598,6 +600,7 @@ def _last_tour_history_by_sevadar(
         statement = statement.where(Event.id != exclude_event_id)
     latest: dict[str, tuple[Any, ...]] = {}
     areas_by_event: dict[tuple[str, str], set[str | None]] = {}
+    areas_by_year: dict[str, dict[tuple[int, str], str | None]] = {}
     for (
         sevadar_id,
         area_id,
@@ -620,6 +623,13 @@ def _last_tour_history_by_sevadar(
         path = paths.get(area_id)
         area_name = " ".join(path.area.split()) if path and path.area else ""
         areas_by_event.setdefault((sevadar_id, event_id), set()).add(area_name or None)
+        if before_tour and tour and 1 <= before_tour.year - tour.year <= 2:
+            # Fold repeated shifts, sub-areas and spelling variants, but retain
+            # an area once in *each* year served, across all Master Tour events.
+            key = (tour.year, _name_key(area_name))
+            yearly = areas_by_year.setdefault(sevadar_id, {})
+            if key not in yearly or area_name < (yearly[key] or ""):
+                yearly[key] = area_name or None
         # An undated assignment can belong to a known prior event, but must
         # not by itself identify an undated tour as prior to the selected one.
         if planning_as_of is not None and tour is None:
@@ -653,6 +663,7 @@ def _last_tour_history_by_sevadar(
         areas: list[str | None] = [distinct[key] for key in sorted(distinct)]
         if None in names:
             areas.append(None)
+        yearly = areas_by_year.get(sevadar_id, {})
         result[sevadar_id] = _LastTourHistory(
             representative=TourEoiLastTourSevaRead(
                 event=event_name,
@@ -663,6 +674,10 @@ def _last_tour_history_by_sevadar(
                 role=str(role),
             ),
             areas=areas,
+            prior_year_areas=[
+                TourSevaHistoryEntry(year=year, area=yearly[year, key])
+                for year, key in sorted(yearly, key=lambda k: (-k[0], not k[1], k[1]))
+            ],
         )
     return result
 
