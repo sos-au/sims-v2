@@ -475,7 +475,8 @@ export function AllocationRoster({
                           profileHref={
                             c.sevadar_id &&
                             data.event_id &&
-                            canOpenProfile?.(c.source_centre_id)
+                            c.profile_centre_id &&
+                            canOpenProfile?.(c.profile_centre_id)
                               ? `/sevadars/${encodeURIComponent(c.sevadar_id)}?from=${encodeURIComponent(`/tour-eoi/allocation/${host}/${data.event_id}`)}&fromLabel=Tour%20allocation`
                               : undefined
                           }

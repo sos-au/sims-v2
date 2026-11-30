@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { normalizeApiError } from "@/lib/api-error";
-import type { TourHost } from "@/lib/tour-allocation";
+import { tourHosts, type TourHost } from "@/lib/tour-allocation";
 import { feedback } from "@/lib/feedback";
 import {
   useAllocationGuest,
@@ -85,14 +85,23 @@ export function GuestReconciliation({ host }: { host: TourHost }) {
                   <tr key={g.id}>
                     <td>{g.guest_name || "Unnamed guest"}</td>
                     <td>{g.source_centre_name || g.source_location}</td>
-                    <td>{g.display_name ?? "Not linked"}</td>
                     <td>
-                      <button
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => setReview(g)}
-                      >
-                        {g.sevadar_id ? "Undo match" : "Find match"}
-                      </button>
+                      {g.display_name ??
+                        (g.is_linked || g.sevadar_id
+                          ? "Linked profile unavailable"
+                          : "Not linked")}
+                    </td>
+                    <td>
+                      {g.is_linked && !g.sevadar_id ? (
+                        "—"
+                      ) : (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setReview(g)}
+                        >
+                          {g.sevadar_id ? "Undo match" : "Find match"}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -193,7 +202,7 @@ export function RosterGuestMatchDialog({
           </div>
         ) : !guest ? (
           <p role="status">Loading guest details…</p>
-        ) : guest.sevadar_id ? (
+        ) : guest.is_linked || guest.sevadar_id ? (
           <p role="status">
             This guest is already linked
             {guest.display_name
@@ -238,12 +247,18 @@ function FindMatch({
       : null;
   const people = useGuestMatchOptions(host, guest.id, search);
   const match = useMatchAllocationGuest(host);
+  const source = guest.source_centre_name || guest.source_location;
+  const hostName = tourHosts[host].name;
+  const searchArea =
+    guest.source_location === host || source === hostName
+      ? hostName
+      : `${source} and the ${hostName} tour host`;
   return (
     <div className={styles.editor}>
       <b>
-        Find SIMS record for {guest.guest_name || "this guest"} ·{" "}
-        {guest.source_centre_name || guest.source_location}
+        Find SIMS record for {guest.guest_name || "this guest"} · {source}
       </b>
+      <p className="muted">Searching active SIMS records in {searchArea}.</p>
       <form
         className={styles.controls}
         onSubmit={(e) => {
@@ -316,7 +331,10 @@ function FindMatch({
             </table>
           </div>
         ) : (
-          <p>No matching SIMS records found.</p>
+          <p role="status">
+            No active SIMS records match “{search}” in {searchArea}. Try a
+            shorter name or a SIMS ID.
+          </p>
         ))}
       <div>
         <button className="btn btn-ghost btn-sm" onClick={close}>

@@ -608,7 +608,9 @@ a missing interstate record and does not qualify.
 
 A SIMS link is optional for a guest. On the event roster, national tour planners
 can choose **Find match** next to an unmatched guest, search by name or SIMS ID,
-and confirm the correct person without leaving the roster. Check independent
+and confirm the correct person without leaving the roster. Manual search includes
+active sevadars in the guest's source area and the tour's host centre, not other
+centres. Automatic matching by card or legacy ID remains source-scoped. Check independent
 evidence before confirming: a shared name alone does not establish identity.
 Matching links the guest’s history; it does not allocate seva. The host's
 **Match guest records (optional)** tool on tour setup is still available for

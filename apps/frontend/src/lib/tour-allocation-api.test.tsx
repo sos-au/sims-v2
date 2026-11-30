@@ -350,6 +350,7 @@ it("queries a centre-scoped guest queue, requires a search term and sends a revi
       source_centre_name: "Canberra",
       display_name: "Person",
       sevadar_id: "a",
+      is_linked: true,
       revision: "rev",
     },
     sevadarId: null,

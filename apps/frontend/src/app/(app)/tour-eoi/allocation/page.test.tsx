@@ -1003,7 +1003,7 @@ describe("Tour EOI allocation", () => {
                 {
                   sevadar_id: "local",
                   display_name: "Local Person",
-                  source_centre_name: "Darwin",
+                  source_centre_name: "Melbourne",
                   legacy_sevadar_id: 101,
                 },
               ]
@@ -1026,6 +1026,17 @@ describe("Tour EOI allocation", () => {
     const dialog = screen.getByRole("dialog", { name: "Find SIMS match" });
     const search = within(dialog).getByLabelText("Search active sevadars");
     expect(search).toHaveValue(guest.guest_name);
+    expect(
+      within(dialog).getByText(
+        "Searching active SIMS records in Darwin and the Melbourne tour host.",
+      ),
+    ).toBeVisible();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Search SIMS" }),
+    );
+    expect(within(dialog).getByRole("status")).toHaveTextContent(
+      "No active SIMS records match “Roster Guest” in Darwin and the Melbourne tour host.",
+    );
     fireEvent.change(search, { target: { value: "101" } });
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Search SIMS" }),
@@ -1035,6 +1046,7 @@ describe("Tour EOI allocation", () => {
     fireEvent.click(choose);
     const review = () =>
       screen.getByRole("dialog", { name: "Confirm the guest’s identity" });
+    expect(review()).toHaveTextContent("Local Person (Melbourne, ID 101)");
     fireEvent.click(within(review()).getByRole("button", { name: "Cancel" }));
     expect(mock.confirm).not.toHaveBeenCalled();
     fireEvent.click(choose);
@@ -1067,37 +1079,67 @@ describe("Tour EOI allocation", () => {
     expect(screen.queryByRole("button", { name: /^Find match/ })).toBeNull();
     expect(screen.getByLabelText("Search people")).toHaveValue("Roster");
   });
-  it("cannot search or overwrite a roster guest already linked by another planner", () => {
+  it("opens a linked guest's profile only with read access at their SIMS home centre", () => {
     const data = board();
-    data.guest_feed_enabled = true;
     data.candidates[0] = {
       ...data.candidates[0],
       identity_mode: "guest",
-      sevadar_id: null,
+      source_centre_id: "darwin",
+      profile_centre_id: "melbourne",
     };
     mock.board.mockReturnValue({ data });
-    mock.guest.mockReturnValue({
-      data: {
-        id: "sa",
-        guest_name: "Person a",
-        source_location: "darwin",
-        source_centre_name: "Darwin",
-        sevadar_id: "other",
-        display_name: "Already Matched",
-        revision: "new",
-      },
-    });
-    render(boardView());
-    fireEvent.click(
-      screen.getByRole("button", { name: "Find match for Person a" }),
+    const allow = (centre: string) =>
+      mock.me.mockReturnValue({
+        user,
+        can: () => true,
+        canInCentre: (permission: string, id: string) =>
+          permission === "sevadar.read" && id === centre,
+      });
+    allow("darwin");
+    const view = render(boardView());
+    expect(screen.queryByRole("link", { name: "Person a" })).toBeNull();
+    allow("melbourne");
+    view.rerender(boardView());
+    expect(screen.getByRole("link", { name: "Person a" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/sevadars/a?"),
     );
-    const dialog = screen.getByRole("dialog", { name: "Find SIMS match" });
-    expect(within(dialog).getByText(/already linked/i)).toBeVisible();
-    expect(
-      within(dialog).queryByLabelText("Search active sevadars"),
-    ).toBeNull();
-    expect(mock.confirm).not.toHaveBeenCalled();
   });
+  it.each(["other", null])(
+    "cannot overwrite a linked roster guest (visible SIMS ID: %s)",
+    (sevadarId) => {
+      const data = board();
+      data.guest_feed_enabled = true;
+      data.candidates[0] = {
+        ...data.candidates[0],
+        identity_mode: "guest",
+        sevadar_id: null,
+      };
+      mock.board.mockReturnValue({ data });
+      mock.guest.mockReturnValue({
+        data: {
+          id: "sa",
+          guest_name: "Person a",
+          source_location: "darwin",
+          source_centre_name: "Darwin",
+          is_linked: true,
+          sevadar_id: sevadarId,
+          display_name: sevadarId ? "Already Matched" : null,
+          revision: "new",
+        },
+      });
+      render(boardView());
+      fireEvent.click(
+        screen.getByRole("button", { name: "Find match for Person a" }),
+      );
+      const dialog = screen.getByRole("dialog", { name: "Find SIMS match" });
+      expect(within(dialog).getByText(/already linked/i)).toBeVisible();
+      expect(
+        within(dialog).queryByLabelText("Search active sevadars"),
+      ).toBeNull();
+      expect(mock.confirm).not.toHaveBeenCalled();
+    },
+  );
   it("requires an explicit search, selection and confirmation to link a guest", async () => {
     const guest = {
       id: "g",

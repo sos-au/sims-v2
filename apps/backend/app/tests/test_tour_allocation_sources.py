@@ -11,11 +11,12 @@ from app.core.time import utc_now
 from app.models.audit_log import AuditLog
 from app.models.base import new_uuid
 from app.models.centre import Centre
-from app.models.role_enum import Role
+from app.models.role_enum import Role, permission_id, role_id
 from app.models.sangat import SangatStatus
 from app.models.sevadar import SevadarStatus
 from app.models.tour_allocation import TourAllocationContact
 from app.models.tour_eoi import TourEoiSubmission
+from app.models.user import RolePermission
 from app.services.tour_allocation_candidates import (
     candidates,
     host_centre,
@@ -340,6 +341,68 @@ def test_guest_detail_excludes_host_only_planners_and_contact_confirmed_guests(
     assert authz_client.get(url).status_code == 404
 
 
+def test_guest_search_and_confirmation_require_current_read_at_the_sims_home_centre(
+    session, centres, authz_client, guest_case
+):
+    guest, source_person, _, _ = guest_case
+    host_person = _person(session, centres["MEL"])
+    url = f"{API}/tour-eoi/allocation/melbourne/guests/{guest.id}"
+    people = url + "/people?search=1234"
+    revision = authz_client.get(url).json()["revision"]
+    assert {p["sevadar_id"] for p in authz_client.get(people).json()} == {
+        source_person.id,
+        host_person.id,
+    }
+    linked_guest = _mirror(
+        session, centres["HBA"], "tasmania", identity_mode="guest", guest_name="Already Reviewed"
+    )
+    linked_url = f"{API}/tour-eoi/allocation/melbourne/guests/{linked_guest.id}"
+    linked = authz_client.put(
+        linked_url + "/match",
+        json={
+            "sevadar_id": host_person.id,
+            "revision": authz_client.get(linked_url).json()["revision"],
+        },
+    )
+    assert linked.status_code == 200, linked.text
+    # The planner keeps national tour management but now only has profile
+    # read permission at the guest's actual source home (Launceston).
+    grant = session.exec(
+        select(RolePermission).where(
+            RolePermission.role_id == role_id(Role.NATIONAL_ADMIN),
+            RolePermission.permission_id == permission_id("sevadar.read"),
+        )
+    ).one()
+    session.delete(grant)
+    session.commit()
+    authz_client.set_user(
+        user_with(
+            session,
+            "source-reader@example.test",
+            (Role.NATIONAL_ADMIN, None),
+            (Role.CENTRE_ADMIN, centres["LST"].id),
+        )
+    )
+    assert [p["sevadar_id"] for p in authz_client.get(people).json()] == [source_person.id]
+    denied = authz_client.put(
+        url + "/match", json={"sevadar_id": host_person.id, "revision": revision}
+    )
+    assert denied.status_code in {403, 422}
+    assert authz_client.get(url).json()["sevadar_id"] is None
+    # A hidden profile is not an unmatched guest. No overwriting the existing
+    # link, even with a fresh revision and a different, readable target.
+    protected = authz_client.get(linked_url).json()
+    assert protected["is_linked"] is True
+    assert protected["sevadar_id"] is None and protected["display_name"] is None
+    for target in (source_person.id, None):
+        denied = authz_client.put(
+            linked_url + "/match", json={"sevadar_id": target, "revision": protected["revision"]}
+        )
+        assert denied.status_code == 403
+    session.refresh(linked_guest)
+    assert linked_guest.sevadar_id == host_person.id
+
+
 def test_disabling_guest_feed_immediately_revokes_review_and_allocation(
     monkeypatch, session, authz_client, guest_case
 ):
@@ -471,7 +534,7 @@ def test_unlinked_verified_latest_per_source_ref_and_never_bypasses_match_uncert
     assert [p.submission_id for p in candidates(session, "melbourne")] == [current.id]
 
 
-def test_host_only_sources_do_not_inherit_host_identity_and_guest_search(
+def test_host_storage_does_not_infer_host_identity_but_guests_can_search_the_host(
     session, authz_client, monkeypatch
 ):
     monkeypatch.setattr(settings, "TOUR_EOI_INCLUDE_GUESTS", True)
@@ -501,14 +564,10 @@ def test_host_only_sources_do_not_inherit_host_identity_and_guest_search(
     base = f"{API}/tour-eoi/allocation/melbourne/guests"
     (pending,) = authz_client.get(base).json()["items"]
     assert pending["source_centre_name"] == "Adelaide"
-    assert authz_client.get(f"{base}/{guest.id}/people?search=1234").json() == []
-    assert (
-        authz_client.put(
-            f"{base}/{guest.id}/match",
-            json={"sevadar_id": local.id, "revision": pending["revision"]},
-        ).status_code
-        == 422
-    )
+    assert [
+        p["sevadar_id"] for p in authz_client.get(f"{base}/{guest.id}/people?search=1234").json()
+    ] == [local.id]
+    assert authz_client.get(f"{base}/{guest.id}").json()["sevadar_id"] is None
 
     old_link = _mirror(
         session, host, "adelaide", local, identity_mode="guest", guest_name="EOI applicant"
@@ -530,9 +589,9 @@ def test_host_only_sources_do_not_inherit_host_identity_and_guest_search(
     adl_person = _person(session, adl)
     for slug, home in [("adelaide", adl), ("tasmania", hobart), ("darwin", darwin)]:
         assert matching_home_centre_ids(session, slug, host.id) == {home.id}
-    assert [
+    assert {
         p["sevadar_id"] for p in authz_client.get(f"{base}/{guest.id}/people?search=1234").json()
-    ] == [adl_person.id]
+    } == {adl_person.id, local.id}
     # A new local record means verified Adelaide needs (re)sync for true matching.
     assert valid["adelaide"].id not in {c.submission_id for c in candidates(session, "melbourne")}
 

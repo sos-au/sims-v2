@@ -8459,6 +8459,11 @@ export interface components {
             guest_name: string | null;
             /** Id */
             id: string;
+            /**
+             * Is Linked
+             * @default false
+             */
+            is_linked: boolean;
             /** Revision */
             revision: string;
             /** Sevadar Id */
@@ -10303,6 +10308,11 @@ export interface components {
             phone_number?: string | null;
             /** Photo Url */
             photo_url?: string | null;
+            /**
+             * Profile Centre Id
+             * @description SIMS profile home centre; present only when readable.
+             */
+            profile_centre_id?: string | null;
             /** Sevadar Id */
             sevadar_id: string | null;
             /** Source Centre Id */

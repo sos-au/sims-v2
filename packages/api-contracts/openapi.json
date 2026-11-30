@@ -12464,6 +12464,11 @@
             "title": "Id",
             "type": "string"
           },
+          "is_linked": {
+            "default": false,
+            "title": "Is Linked",
+            "type": "boolean"
+          },
           "revision": {
             "title": "Revision",
             "type": "string"
@@ -19462,6 +19467,18 @@
               }
             ],
             "title": "Photo Url"
+          },
+          "profile_centre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SIMS profile home centre; present only when readable.",
+            "title": "Profile Centre Id"
           },
           "sevadar_id": {
             "anyOf": [
