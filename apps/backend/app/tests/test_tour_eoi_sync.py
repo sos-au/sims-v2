@@ -21,9 +21,11 @@ from app.models.sevadar import SevadarStatus
 from app.models.tour_allocation import TourAllocationContact
 from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission, TourEoiSyncRun
 from app.services import tour_eoi_sync
+from app.services.tour_allocation_candidates import candidates
 from app.services.tour_allocation_identity import effective_person, identity_signature
 from app.services.tour_eoi_client import FORMAT_ERROR
 from app.tests.tour_eoi_support import (
+    API,
     KEY,
     answers_fixture_payload,
     configure,
@@ -277,6 +279,88 @@ def test_regional_guest_review_survives_resync_not_changed_evidence(session, mel
     sources["sydney-regional"] = []
     rows = sync()
     assert rows["sydney"].snapshot_present and not rows["sydney-regional"].snapshot_present
+
+
+@pytest.mark.parametrize("mapped_code", ["MEL", "DRW"])
+def test_darwin_guest_manual_host_match_survives_refresh_without_automatic_host_matching(
+    session, mel, authz_client, monkeypatch, mapped_code
+):
+    drw = make_centre(session, "DRW", "Darwin")
+    syd = make_centre(session, "SYD", "Sydney")
+    host = make_sevadar(session, mel, 1234, "Sample", "Host", status=SevadarStatus.ACTIVE)
+    source = make_sevadar(session, drw, 2345, "Sample", "Source", status=SevadarStatus.ACTIVE)
+    outsider = make_sevadar(session, syd, 3456, "Sample", "Other", status=SevadarStatus.ACTIVE)
+    make_sevadar(session, mel, 4567, "Sample", "Blocked", status=SevadarStatus.BLOCKED)
+    monkeypatch.setattr(
+        settings, "TOUR_EOI_LOCATION_CENTRES", f"melbourne:MEL,darwin:{mapped_code}"
+    )
+    monkeypatch.setattr(settings, "TOUR_EOI_INCLUDE_GUESTS", True)
+    authz_client.set_user(user_with(session, "planner@example.test", (Role.NATIONAL_ADMIN, None)))
+    guest = {**item(1, "", ""), "identity_mode": "guest", "guest_name": "Sample Host"}
+    duplicate = {**item(2, "", ""), "identity_mode": "guest", "guest_name": "Another Guest"}
+    verified = item(3, "1234", "S.H.")
+
+    def fetch(url, headers, timeout):
+        slug = url.rsplit("=", 1)[-1]
+        items = [guest, duplicate, verified] if slug == "darwin" else []
+        return transport_for({**payload(items), "location": slug})(url, headers, timeout)
+
+    assert _sync(session, fetch=fetch).status == "SUCCEEDED"
+    rows = _rows(session)
+    row, other = rows[guest["id"]], rows[duplicate["id"]]
+    assert row.sevadar_id is None
+    base = f"{API}/tour-eoi/allocation/melbourne/guests"
+    url = f"{base}/{row.id}"
+    other_url = f"{base}/{other.id}"
+    revision = authz_client.get(url).json()["revision"]
+    found = authz_client.get(url + "/people?search=samp")
+    assert found.status_code == 200, found.text
+    assert {(p["sevadar_id"], p["source_centre_name"]) for p in found.json()} == {
+        (source.id, "Darwin"),
+        (host.id, "Melbourne"),
+    }
+    assert (
+        authz_client.put(
+            url + "/match", json={"revision": revision, "sevadar_id": outsider.id}
+        ).status_code
+        == 422
+    )
+    linked = authz_client.put(url + "/match", json={"revision": revision, "sevadar_id": host.id})
+    assert linked.status_code == 200, linked.text
+    assert (
+        authz_client.put(
+            other_url + "/match",
+            json={
+                "revision": authz_client.get(other_url).json()["revision"],
+                "sevadar_id": host.id,
+            },
+        ).status_code
+        == 409
+    )
+
+    assert _sync(session, fetch=fetch).status == "SUCCEEDED"
+    detail = authz_client.get(url).json()
+    assert (detail["sevadar_id"], detail["display_name"], detail["source_centre_name"]) == (
+        host.id,
+        "Sample Host",
+        "Darwin",
+    )
+    (candidate,) = candidates(session, "melbourne", submission_id=row.id)
+    assert (candidate.sevadar_id, candidate.source_location_slug, candidate.source_centre_name) == (
+        host.id,
+        "darwin",
+        "Darwin",
+    )
+    assert _rows(session)[verified["id"]].sevadar_id is None
+    # A withdrawal and later regrant must not resurrect identity, even if
+    # upstream keeps the guest name and remote revision exactly the same.
+    guest["access_active"] = False
+    assert _sync(session, fetch=fetch).status == "SUCCEEDED"
+    assert authz_client.get(url).status_code == 404
+    assert not candidates(session, "melbourne", submission_id=row.id)
+    guest["access_active"] = True
+    assert _sync(session, fetch=fetch).status == "SUCCEEDED"
+    assert authz_client.get(url).json()["sevadar_id"] is None
 
 
 def test_legacy_mirror_adopted_only_by_original_source_even_when_synced_last(

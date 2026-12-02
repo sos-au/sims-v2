@@ -14,6 +14,7 @@ import {
   useChangeTourAllocation,
 } from "./tour-allocation-api";
 import {
+  useAllocationGuest,
   useAllocationGuests,
   useMatchAllocationGuest,
   useGuestMatchOptions,
@@ -299,6 +300,23 @@ it("sends all placement operations to the selected host/event and preserves revi
     params: { version: 2 },
   });
 });
+it("loads only the opened guest's current review revision without writing a match", async () => {
+  http.get.mockResolvedValueOnce({
+    data: { id: "guest/a", revision: "current" },
+  });
+  const { result } = renderHook(
+    () => useAllocationGuest("melbourne", "guest/a"),
+    {
+      wrapper: provider(),
+    },
+  );
+  await waitFor(() => expect(result.current.data?.revision).toBe("current"));
+  expect(http.get).toHaveBeenCalledExactlyOnceWith(
+    "/api/v1/tour-eoi/allocation/melbourne/guests/guest%2Fa",
+    expect.objectContaining({ signal: expect.anything() }),
+  );
+  expect(http.put).not.toHaveBeenCalled();
+});
 it("queries a centre-scoped guest queue, requires a search term and sends a revision on unlink", async () => {
   const base = "/api/v1/tour-eoi/allocation/sydney/guests";
   http.get.mockResolvedValue({ data: [] });
@@ -332,6 +350,7 @@ it("queries a centre-scoped guest queue, requires a search term and sends a revi
       source_centre_name: "Canberra",
       display_name: "Person",
       sevadar_id: "a",
+      is_linked: true,
       revision: "rev",
     },
     sevadarId: null,

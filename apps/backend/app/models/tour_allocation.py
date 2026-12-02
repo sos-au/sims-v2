@@ -275,6 +275,9 @@ TourSevaHistory = Annotated[
 class TourAllocationCandidate(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     sevadar_id: str | None
+    profile_centre_id: str | None = PydanticField(
+        default=None, description="SIMS profile home centre; present only when readable."
+    )
     identity_mode: Literal["verified", "guest"]
     submission_id: str
     display_name: str

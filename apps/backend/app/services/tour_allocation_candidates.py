@@ -179,14 +179,33 @@ def matching_home_centre_ids(
     )
 
 
-def active_submission_home_ids(config: Settings):
-    """Home-centre IDs of a given mirror row; correlate only the outer submission."""
+def _linked_profile_scope(destination: Destination, config: Settings) -> ColumnElement[bool]:
+    """Automatic identities stay source-local. A manually confirmed guest can use the host."""
+    sub = TourEoiSubmission
+    source = _home_scope(col(sub.location_slug), col(sub.centre_id), config)
+    host_code = unique_host_centre_code(destination, config)
+    if not host_code:
+        return source
+    return or_(
+        source,
+        and_(
+            sub.identity_mode == "guest",
+            sub.match_status == "MATCHED",
+            sub.guest_match_version > 0,
+            destination_filter(col(sub.location_slug), destination),
+            Centre.code == host_code,
+        ),
+    )
+
+
+def active_linked_profile_home_ids(destination: Destination, config: Settings):
+    """Active homes of a specific link; correlate only the outer submission."""
     sub = TourEoiSubmission
     return (
         sa_select(col(Centre.id))
         .where(
             col(Centre.is_active).is_(True),
-            _home_scope(col(sub.location_slug), col(sub.centre_id), config),
+            _linked_profile_scope(destination, config),
         )
         .correlate(sub)
     )
@@ -351,16 +370,22 @@ def candidates(
     """
     config = config or effective_settings(db)
     sub = TourEoiSubmission
+    source = aliased(Centre)
     latest = (
         sa_select(
             col(sub.id).label("submission_id"),
             col(Sevadar.id).label("sevadar_id"),
-            col(Centre.id).label("source_centre_id"),
-            col(Centre.name).label("source_centre_name"),
+            case((sub.identity_mode == "guest", source.id), else_=col(Centre.id)).label(
+                "source_centre_id"
+            ),
+            case((sub.identity_mode == "guest", source.name), else_=col(Centre.name)).label(
+                "source_centre_name"
+            ),
             col(Sangat.first_name),
             col(Sangat.last_name),
             col(sub.external_reference_id),
             col(sub.identity_mode),
+            col(sub.guest_name),
             col(sub.initials),
             col(sub.location_slug),
             col(sub.match_status),
@@ -383,12 +408,13 @@ def candidates(
         .join(Sevadar, col(Sevadar.id) == col(sub.sevadar_id))
         .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
         .join(Centre, col(Centre.id) == col(Sangat.centre_id))
+        .join(source, source.id == col(sub.centre_id))
         .where(
             current_source_filter(config),
             col(Sevadar.status) == SevadarStatus.ACTIVE,
             col(Sangat.status) == SangatStatus.ACTIVE,
             col(Centre.is_active).is_(True),
-            _home_scope(col(sub.location_slug), col(sub.centre_id), config),
+            _linked_profile_scope(destination, config),
         )
     )
     if sevadar_id is not None:
@@ -408,8 +434,13 @@ def candidates(
         AllocationCandidate(
             sevadar_id=row["sevadar_id"],
             submission_id=row["submission_id"],
-            display_name=" ".join(filter(None, (row["first_name"], row["last_name"])))
-            or row["initials"],
+            # The workspace enriches this with SIMS names only when the profile is readable.
+            display_name=(
+                row["guest_name"] or row["initials"]
+                if row["identity_mode"] == "guest"
+                else " ".join(filter(None, (row["first_name"], row["last_name"])))
+                or row["initials"]
+            ),
             source_centre_id=row["source_centre_id"],
             source_centre_name=labels.get(row["location_slug"], row["source_centre_name"]),
             source_location_slug=row["location_slug"],

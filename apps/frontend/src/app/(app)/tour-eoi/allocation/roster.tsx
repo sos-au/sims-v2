@@ -20,6 +20,7 @@ import {
 import { RosterSelection, SELECTION_LIMIT } from "./roster-selection";
 import { SavedAllocationEditor } from "./saved-allocation-editor";
 import { EventSeva } from "./event-seva";
+import { RosterGuestMatchDialog } from "./guests";
 import { Pagination } from "@/components/pagination";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
@@ -51,6 +52,7 @@ export function AllocationRoster({
   data,
   accessKey,
   canPlanDemand,
+  canManageIdentities = false,
   canOpenProfile,
   rosterTools,
 }: {
@@ -58,12 +60,26 @@ export function AllocationRoster({
   data: TourAllocationWorkspace;
   accessKey: string;
   canPlanDemand: boolean;
+  canManageIdentities?: boolean;
   canOpenProfile?: (centreId: string) => boolean;
   rosterTools?: ReactNode;
 }) {
   const [filters, setFilters] = useState<Filters>(initialFilters);
   const [allocationFilters, setAllocationFilters] = useState(initialFilters);
   const [tab, setTab] = useState<"roster" | "allocations">("roster");
+  const [matchingGuest, setMatchingGuest] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const matchTrigger = useRef<HTMLButtonElement>(null);
+  const rosterHeading = useRef<HTMLHeadingElement>(null);
+  function closeGuestMatch() {
+    setMatchingGuest(null);
+    requestAnimationFrame(() => {
+      const button = matchTrigger.current;
+      (button?.isConnected ? button : rosterHeading.current)?.focus();
+    });
+  }
   const [directId, setDirectId] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const assignHeading = useRef<HTMLHeadingElement>(null);
@@ -261,6 +277,7 @@ export function AllocationRoster({
       onValueChange={(value) => {
         if (value !== "roster" && value !== "allocations") return;
         setTab(value);
+        setMatchingGuest(null);
         setEditing(null);
         setRemoving(null);
         setBulkOpen(false);
@@ -328,7 +345,9 @@ export function AllocationRoster({
           >
             <header className={styles.rosterHead}>
               <div>
-                <h2>Allocation roster</h2>
+                <h2 ref={rosterHeading} tabIndex={-1}>
+                  Allocation roster
+                </h2>
                 <span className={styles.subtle} role="status">
                   {people.length.toLocaleString()} eligible{" "}
                   {people.length === 1 ? "person" : "people"}
@@ -436,13 +455,28 @@ export function AllocationRoster({
                           onAssign={(button) =>
                             assignPerson(c.submission_id, button)
                           }
+                          onFindMatch={
+                            canManageIdentities &&
+                            data.event_id &&
+                            c.identity_mode === "guest" &&
+                            !c.sevadar_id
+                              ? (button) => {
+                                  matchTrigger.current = button;
+                                  setMatchingGuest({
+                                    id: c.submission_id,
+                                    name: c.display_name,
+                                  });
+                                }
+                              : undefined
+                          }
                           onRemove={data.event_id ? setRemoving : undefined}
                           removalPending={change.isPending}
                           expanded={!!editor && directId === c.submission_id}
                           profileHref={
                             c.sevadar_id &&
                             data.event_id &&
-                            canOpenProfile?.(c.source_centre_id)
+                            c.profile_centre_id &&
+                            canOpenProfile?.(c.profile_centre_id)
                               ? `/sevadars/${encodeURIComponent(c.sevadar_id)}?from=${encodeURIComponent(`/tour-eoi/allocation/${host}/${data.event_id}`)}&fromLabel=Tour%20allocation`
                               : undefined
                           }
@@ -647,6 +681,15 @@ export function AllocationRoster({
             />
           </section>
         </Tabs.Panel>
+      )}
+      {canManageIdentities && data.event_id && !archived && matchingGuest && (
+        <RosterGuestMatchDialog
+          key={matchingGuest.id}
+          host={host}
+          guestId={matchingGuest.id}
+          guestName={matchingGuest.name}
+          onClose={closeGuestMatch}
+        />
       )}
       {data.event_id && !archived && removing && (
         <ConfirmDialog

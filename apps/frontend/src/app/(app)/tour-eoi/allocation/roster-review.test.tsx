@@ -400,6 +400,31 @@ it("opens the empty Allocations tab using the keyboard and returns to the roster
     screen.getByRole("table", { name: "Eligible EOI roster" }),
   ).toBeVisible();
 });
+it("shows the approximate age in the applicant cell without opening filters", () => {
+  setup((data) => {
+    data.candidates[0] = { ...sample, age: null };
+    data.candidates[1].age = 99; // Unlinked applicants cannot expose profile age.
+    for (const age of [42, 0]) {
+      data.candidates.push({
+        ...sample,
+        display_name: `Test Age ${age}`,
+        submission_id: `eoi-${age}`,
+        sevadar_id: `sim-${age}`,
+        age,
+      });
+    }
+  });
+  for (const [name, age] of [
+    ["Test Age 42", "Age (approx.): 42"],
+    ["Test Age 0", "Age (approx.): 0"],
+    ["Test Volunteer", "Age unknown"],
+    ["Test Guest", "Age unknown"],
+  ]) {
+    const cell = screen.getByText(name).closest("td")!;
+    expect(within(cell).getByText(age)).toBeVisible();
+  }
+  expect(screen.queryByText("Age (approx.): 99")).not.toBeInTheDocument();
+});
 it("filters by the same non-overlapping age bands as Tour EOIs, keeping unknown ages separate", () => {
   setup((data) => {
     data.candidates[0] = { ...sample, age: null };
@@ -482,6 +507,9 @@ it("shows matched history without expanding, falls back to initials if the photo
   fireEvent.error(photo);
   expect(within(row).getByText("TV")).toBeVisible();
   const choose = changeFilter;
+  const applicant = within(row).getByText(sample.display_name).closest("td");
+  expect(applicant).not.toHaveTextContent("Verified EOI");
+  expect(applicant).not.toHaveTextContent(sample.external_reference_id);
   choose("Current seva", "area:Kitchen (Sunday)");
   choose(tourHistoryLabel, "area:Hall");
   choose("Allocation status", "assigned");

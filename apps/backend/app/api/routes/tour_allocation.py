@@ -288,6 +288,7 @@ def get_tour_allocation(
         for person in matched:
             if person.sevadar_id and person.sevadar_id in profiles:
                 profile = profiles[person.sevadar_id]
+                person.profile_centre_id = profile.home_id
                 today = local_dates[profile.home_id]
                 person.photo_url = profile.photo_url
                 person.age = eoi._age(profile.birth_year, today.year)

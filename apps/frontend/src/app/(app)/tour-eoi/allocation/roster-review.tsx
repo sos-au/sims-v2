@@ -146,6 +146,9 @@ function matchesSeva(filter: string, c: Candidate) {
 function recordedDays(c: Candidate) {
   return c.sevadar_id ? (c.attendance_12m ?? null) : null;
 }
+function applicantAge(c: Candidate) {
+  return c.sevadar_id ? (c.age ?? null) : null;
+}
 function matchesAttendance(c: Candidate, f: Filters) {
   if (!f.attendance) return true;
   const days = recordedDays(c);
@@ -194,7 +197,7 @@ export function matchesApplicant(
         c.sevadar_id,
       ].some((v) => v?.toLowerCase().includes(term))) &&
     (!f.availability || f.availability === c.availability) &&
-    matchesAge(c.sevadar_id ? (c.age ?? null) : null) &&
+    matchesAge(applicantAge(c)) &&
     matchesAttendance(c, f) &&
     matchesSeva(f.current, c) &&
     (!f.previous ||
@@ -560,6 +563,7 @@ export function ReviewRow({
   selectionAtLimit,
   onCheck,
   onAssign,
+  onFindMatch,
   onRemove,
   removalPending,
   expanded,
@@ -572,6 +576,7 @@ export function ReviewRow({
   selectionAtLimit: boolean;
   onCheck: (checked: boolean) => void;
   onAssign: (button: HTMLButtonElement) => void;
+  onFindMatch?: (button: HTMLButtonElement) => void;
   onRemove?: (placement: Placement) => void;
   removalPending: boolean;
   expanded: boolean;
@@ -579,6 +584,7 @@ export function ReviewRow({
 }) {
   const days = recordedDays(c);
   const current = currentSeva(c);
+  const age = applicantAge(c);
   return (
     <tr className={styles.reviewRow} data-selected={checked}>
       <td className={styles.checkCell}>
@@ -606,12 +612,17 @@ export function ReviewRow({
               <strong>{c.display_name}</strong>
             )}
             <small className={styles.personMeta}>
-              <span>{sourceDisplayName(c)}</span>
-              <span aria-hidden="true"> · </span>
               <span>
-                {c.identity_mode === "guest" ? "Guest EOI" : "Verified EOI"}
-                {c.external_reference_id && ` · ${c.external_reference_id}`}
+                {age === null ? "Age unknown" : `Age (approx.): ${age}`}
               </span>
+              <span aria-hidden="true"> · </span>
+              <span>{sourceDisplayName(c)}</span>
+              {c.identity_mode === "guest" && (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <span>Guest EOI</span>
+                </>
+              )}
             </small>
             {c.phone_number && (
               <small className={styles.personMeta}>
@@ -631,6 +642,17 @@ export function ReviewRow({
           <small>
             No local SIMS match · attendance and seva history unavailable
           </small>
+        )}
+        {onFindMatch && (
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            aria-haspopup="dialog"
+            aria-label={`Find match for ${c.display_name}`}
+            onClick={(e) => onFindMatch(e.currentTarget)}
+          >
+            Find match
+          </button>
         )}
       </td>
       <td className={styles.attendanceCell}>

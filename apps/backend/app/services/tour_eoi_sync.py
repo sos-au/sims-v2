@@ -490,6 +490,10 @@ def _apply_snapshot(
                 and row.form_id == item.form_id
                 and row.location_slug == location
                 and row.snapshot_present
+                # An upstream access change must break the manual link even if
+                # the feed reuses its update timestamp. Re-grant is not consent
+                # to reattach a previously withdrawn guest identity.
+                and row.access_active == item.access_active
                 and _norm(row.remote_updated_at) == _norm(item.updated_at)
             )
             sevadar_id = row.sevadar_id if unchanged and row is not None else None
