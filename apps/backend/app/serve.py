@@ -3,6 +3,7 @@
 import uvicorn
 
 from app.core.config import settings
+from app.core.database import SERVER_CONCURRENCY_LIMIT
 from app.core.log_setup import configure_logging, register_thread_dump
 
 
@@ -15,6 +16,7 @@ def main() -> None:
         port=settings.BIND_PORT,
         log_config=None,
         access_log=False,
+        limit_concurrency=SERVER_CONCURRENCY_LIMIT,
     )
 
 

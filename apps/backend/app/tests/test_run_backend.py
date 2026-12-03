@@ -117,6 +117,20 @@ def test_frozen_startup_does_not_migrate_legacy_data(monkeypatch):
     assert schema_migrations == [True]
 
 
+def test_package_server_limits_open_connections(monkeypatch):
+    server_kwargs: list[dict] = []
+    monkeypatch.setattr(run_backend, "configure_logging", lambda *_: None)
+    monkeypatch.setattr(run_backend, "maintenance_command", lambda: False)
+    monkeypatch.setattr(run_backend, "run_migrations", lambda: None)
+    monkeypatch.setattr(run_backend, "start_frontend", lambda: None)
+    monkeypatch.setattr(run_backend.uvicorn, "run", lambda *_, **kw: server_kwargs.append(kw))
+    monkeypatch.setattr(run_backend, "stop_frontend", lambda _: None)
+
+    run_backend.start_runtime()
+
+    assert [kw["limit_concurrency"] for kw in server_kwargs] == [200]
+
+
 @pytest.mark.usefixtures("root_logging")
 def test_package_log_uses_shared_format(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(run_backend, "_LOG_PATH", None)

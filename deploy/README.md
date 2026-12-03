@@ -802,6 +802,9 @@ Each backend log line starts with the time, the level and the source:
   strings, headers and bodies are never written. A server error, a failed request
   or a request that takes 2 seconds or more is a `WARNING` line. `/health` writes a
   line only when it is slow or fails.
+- At 200 open connections the backend answers 503 at once. That request gets no
+  request log line. The only trace is a `WARNING` line from `uvicorn.error` with
+  the text `Exceeded concurrency limit.`.
 - `simsctl logs backend` shows the last 200 lines with secrets redacted. Use it for
   any output you share.
 - For a time window, give `docker logs` times with their offset, for example

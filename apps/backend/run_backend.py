@@ -87,6 +87,7 @@ if getattr(sys, "frozen", False):
 from sqlalchemy.engine import make_url  # noqa: E402
 
 from app.core.config import LOCAL_DIR, settings  # noqa: E402
+from app.core.database import SERVER_CONCURRENCY_LIMIT  # noqa: E402
 from app.main import app  # noqa: E402
 from desktop_backup import (  # noqa: E402
     checkpoint_database,
@@ -285,6 +286,7 @@ def start_runtime() -> None:
             port=settings.BIND_PORT,
             log_config=None,
             access_log=False,
+            limit_concurrency=SERVER_CONCURRENCY_LIMIT,
         )
     finally:
         stop_frontend(frontend_process)

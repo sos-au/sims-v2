@@ -13,6 +13,11 @@ from app.core.sqlite import (
     is_sqlite_url,
 )
 
+# The SQLite pool has no cap of its own (see max_overflow below), so the server
+# caps open connections instead: uvicorn answers 503 at once when this many
+# connections are open.
+SERVER_CONCURRENCY_LIMIT = 200
+
 
 def create_configured_engine(db_url: str, *, echo: bool = False) -> Engine:
     kwargs: dict[str, object] = {

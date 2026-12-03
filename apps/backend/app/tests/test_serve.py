@@ -33,6 +33,7 @@ def test_serve_starts_uvicorn_with_shared_logging(monkeypatch: pytest.MonkeyPatc
                 "port": settings.BIND_PORT,
                 "log_config": None,
                 "access_log": False,
+                "limit_concurrency": 200,
             },
         ),
     ]
