@@ -1107,7 +1107,9 @@ def _get_seva_history_for_sevadar(db, sevadar_id: str) -> list["SevaHistoryItem"
     closed/past seva and Pool) is real history worth showing.
     """
     sevas = db.exec(
-        select(Seva).where(Seva.sevadar_id == sevadar_id).order_by(Seva.start_date.desc())
+        select(Seva)
+        .where(Seva.sevadar_id == sevadar_id, Seva.deleted_at.is_(None))
+        .order_by(Seva.start_date.desc())
     ).all()
     items: list[SevaHistoryItem] = []
     for seva in sevas:

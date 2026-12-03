@@ -432,16 +432,21 @@ Saving settings does not itself start a fetch or grant access to EOI records.
 - Saving an unchanged mapping preserves the installation's existing identity
   matching rules. If any mapped centre is missing or inactive, the whole
   sync stops before contacting the feed.
-- SIMS uses the **existing** verified EOI `external_reference_id` for both
-  lookups: the numeric legacy sevadar ID and the exact SIMS card ID (including
-  leading zeros). If the two lookups identify different people, the EOI is
+- SIMS uses the verified EOI reference to look up a numeric legacy sevadar ID,
+  an exact SIMS card ID, or the unpadded sequence of a card issued to a new
+  SIMS v2 sevadar. Card matching is limited to the configured home centres.
+  If these lookups identify different people, the EOI is
   **Ambiguous**: neither person is linked or credited in the coverage report.
   A single candidate must have matching initials to appear as matched.
   Guest EOIs and the planner's separate name/phone review are unchanged.
 - After updating SIMS, select **Tour EOIs → Refresh now** to recheck existing
   submissions. No Tour EOI release, new feed field, upload or applicant action
-  is needed. If the source returned a legacy ID instead of the printed number,
-  SIMS can use the legacy ID but does not reconstruct the number someone typed.
+  is needed for submitted, verified EOIs. A person who cannot verify on the
+  EOI form should first have their participant access checked in Tour EOI.
+- The **Sevadars → Tour Seva history** column lists each recorded Master Tour
+  assignment, including past tours and event-only roster days linked to a
+  readable SIMS profile. The **Last tour seva** filter still uses the latest
+  tour assignment.
 - The saved key is encrypted. Preserve the installation's existing
   `SIMS_SECRET_KEY` securely for recovery. For standalone SQLite installations
   without a deployment secret, preserve the private `.tour-eoi-wrapping-key`
@@ -552,12 +557,20 @@ Saving settings does not itself start a fetch or grant access to EOI records.
 
    The saved event roster includes visitors and guests even without a local profile.
    For an eligible SIMS sevadar with a home or active placement at the host,
-   an operational seva with the same role is reused, or a new one is created
-   for that day and sub-area. An existing assignment in a different role is
-   flagged for review instead of being overwritten or counted twice.
-   No SIMS profile or centre membership is created. A subsequent draft change
-   does not cancel an already confirmed event assignment, and applying the plan
-   does not contact applicants. Back up the database and upgrade through
+   an operational seva covering the date in the same sub-area and role is reused.
+   When a confirmation creates new seva, consecutive dates for the same
+   allocation share one record from the first through the last day. Gaps split
+   the range, and the event roster still shows each confirmed day. An existing
+   assignment in a different role is flagged for review.
+   To change a published team, move the draft or remove it and allocate the
+   same person to the new team. Open **Allocate seva to event** again and select
+   the dates to change. When there is one planned destination, the preview
+   lists the previous team. Choose **Save and replace previous team** to update
+   the published roster for those days. SIMS preserves other dates and
+   intentionally planned teams. Manually added Seva and records whose origin
+   SIMS cannot prove remain available for separate review.
+   No SIMS profile or centre membership is created. Applying the plan does not
+   contact applicants. Back up the database and upgrade through
    `0159_tour_allocation_roles` before using role-aware event allocations.
 
 **Review an area's allocations:** On **Allocation**, select its count in **Alloc.**

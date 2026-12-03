@@ -32,7 +32,11 @@ export function useConfirmEventSeva(host: TourHost, eventId: string) {
   return useMutation({
     gcTime: 0,
     retry: false,
-    mutationFn: async (body: { dates: string[]; preview_token: string }) =>
+    mutationFn: async (body: {
+      dates: string[];
+      preview_token: string;
+      confirm_replacements?: boolean;
+    }) =>
       (
         await api.post<TourEventSevaResult>(
           endpoint(host, eventId) + "/confirm",

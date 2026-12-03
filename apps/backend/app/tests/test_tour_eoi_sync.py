@@ -571,6 +571,34 @@ def test_match_statuses(session, mel):
     assert legacy[1] == 101 and legacy[10] is None and legacy[12] is None
 
 
+def test_verified_canonical_card_sequence_matches_only_a_unique_native_v2_person(session, mel):
+    other = make_centre(session, "SYD", "Sydney")
+    local = make_sevadar(session, mel, None, "Ada", "Roy")
+    foreign = make_sevadar(session, other, None, "Ada", "Roy")
+    collision = make_sevadar(session, mel, None, "Bea", "Roy")
+    make_sevadar(session, mel, 781, "Another", "Person")
+    local.card_id, foreign.card_id, collision.card_id = "3000780", "2000780", "3000781"
+    session.add_all([local, foreign, collision])
+    session.commit()
+    items = [
+        item(1, "780", "AR"),
+        item(2, "780", "WR"),
+        item(3, "780", "AR", access_active=False),
+        item(4, "781", "BR"),
+        item(5, "3000780", "AR"),
+    ]
+    run = _sync(session, payload(items))
+    assert run.status == "SUCCEEDED", run.error
+    found = _rows(session)
+    assert [(found[i["id"]].match_status, found[i["id"]].sevadar_id) for i in items] == [
+        ("MATCHED", local.id),
+        ("CHECK_INITIALS", None),
+        ("NOT_FOUND", None),
+        ("AMBIGUOUS", None),
+        ("MATCHED", local.id),
+    ]
+
+
 def test_overlong_reference_is_truncated_and_invalid(session, mel):
     """tour-eoi allows 100-char references; one must not fail the whole sync."""
     ref = "4" * 100

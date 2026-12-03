@@ -229,6 +229,14 @@ class TourEoiLastTourSevaRead(SQLModel):
     role: str
 
 
+class TourEoiTourSevaRead(TourEoiLastTourSevaRead):
+    """One recorded Master Tour assignment or event-only roster day."""
+
+    id: str
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+
+
 class TourEoiRowSubmissionRead(SQLModel):
     id: str
     external_reference_id: str
@@ -261,6 +269,7 @@ class TourEoiSevadarRowRead(SQLModel):
     attendance_12m: Optional[int] = None
     existing_seva: Optional[list[TourEoiExistingSevaRead]] = None
     last_tour_seva: Optional[TourEoiLastTourSevaRead] = None
+    tour_seva_history: Optional[list[TourEoiTourSevaRead]] = None
     submission: Optional[TourEoiRowSubmissionRead] = None
 
 

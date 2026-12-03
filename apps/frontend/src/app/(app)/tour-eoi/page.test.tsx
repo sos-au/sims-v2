@@ -575,6 +575,50 @@ describe("TourEoiPage", () => {
     ).toBeVisible();
   });
 
+  it("shows each recorded 2025 and 2026 Tour Seva assignment", () => {
+    const sevadar = listData.items[0];
+    const history = [
+      {
+        id: "a",
+        event: "Master Tour 2026",
+        year: 2026,
+        area: "Transport",
+        role: "SEVADAR",
+        start_date: "2026-04-05",
+        end_date: "2026-04-06",
+      },
+      {
+        id: "b",
+        event: "Master Tour 2026",
+        year: 2026,
+        area: "Meals",
+        role: "SEVADAR",
+      },
+      {
+        id: "c",
+        event: "Master Tour 2025",
+        year: 2025,
+        area: "Reception",
+        role: "SEVADAR",
+      },
+    ];
+    useTourEoiSevadars.mockReturnValue(
+      listResult({
+        data: {
+          ...listData,
+          items: [{ ...sevadar, tour_seva_history: history }],
+        },
+      }),
+    );
+    render(<TourEoiPage />);
+    const row = within(rowFor("Asha Patel"));
+    expect(row.getByText("Transport")).toBeVisible();
+    expect(row.getByText("Meals")).toBeVisible();
+    expect(row.getByText("Reception")).toBeVisible();
+    expect(row.getByText(/05 Apr 2026 – 06 Apr 2026/)).toBeVisible();
+    expect(row.getByText(/2025 tour/)).toBeVisible();
+  });
+
   it("expands a row to show answers in form order", async () => {
     const user = userEvent.setup();
     render(<TourEoiPage />);

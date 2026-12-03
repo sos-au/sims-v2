@@ -221,6 +221,7 @@ export type TourEoiExistingSeva = ApiSchema<"TourEoiExistingSevaRead">;
 export type TourEoiQuestion = ApiSchema<"TourEoiQuestionRead">;
 export type TourEoiAnswer = ApiSchema<"TourEoiAnswerRead">;
 export type TourEoiLastTourSeva = ApiSchema<"TourEoiLastTourSevaRead">;
+export type TourEoiTourSeva = ApiSchema<"TourEoiTourSevaRead">;
 export type TourEoiRowSubmission = ApiSchema<"TourEoiRowSubmissionRead">;
 export type TourEoiSevadarRow = ApiSchema<"TourEoiSevadarRowRead">;
 export type TourEoiSevadarCounts = ApiSchema<"TourEoiSevadarCountsRead">;

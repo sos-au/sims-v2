@@ -3,7 +3,7 @@
 One run = fetch the complete remote snapshot (no DB writes until it has been
 fully validated), upsert it into ``tour_eoi_submission`` by ``remote_id``
 (answers included) and the form's questions into ``tour_eoi_question``,
-match each verified row by its legacy ID and/or exact card ID plus initials, hard-delete
+match each verified row by its legacy ID or SIMS card reference plus initials, hard-delete
 rows that vanished upstream (behind a guard against suspiciously small
 snapshots), and record a ``tour_eoi_sync_run`` row. Everything lands in a
 single commit; on any failure the work is rolled back and a FAILED run is
@@ -23,6 +23,7 @@ import re
 import tempfile
 import threading
 import time
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -52,6 +53,7 @@ from app.models.tour_eoi import (
     TourEoiSyncTrigger,
 )
 from app.services import audit_service
+from app.services.identifiers import SIMSV1_STATE_PREFIXES
 from app.services.tour_allocation import seal_new_matches, seal_removed_contacts
 from app.services.tour_allocation_candidates import matching_home_centre_ids, source_uses_host
 from app.services.tour_allocation_identity import identity_signature
@@ -144,13 +146,12 @@ class SevadarCandidate(NamedTuple):
 def match_submission(
     item: RemoteSubmission,
     candidates: list[SevadarCandidate],
-    card_owner: SevadarCandidate | None,
+    card_owners: list[SevadarCandidate],
     confirmed: str | None,
 ) -> tuple[str, str | None]:
     """A verified feed reference can identify one person by card, legacy ID, or both."""
     possible = {p.sevadar_id: p for p in candidates}
-    if card_owner is not None:
-        possible[card_owner.sevadar_id] = card_owner
+    possible.update((p.sevadar_id, p) for p in card_owners)
     if not possible:
         if not is_card_reference(item.external_reference_id):
             return TourEoiMatchStatus.INVALID_REFERENCE.value, None
@@ -163,7 +164,9 @@ def match_submission(
     known = _name_initials(only.first_name, only.middle_name, only.last_name)
     if remote and remote in known:
         return TourEoiMatchStatus.MATCHED.value, only.sevadar_id
-    return TourEoiMatchStatus.CHECK_INITIALS.value, only.sevadar_id
+    # A derived sequence alone is less specific than an exact card or a v1 ID.
+    exact = bool(candidates) or only.card_id == item.external_reference_id
+    return TourEoiMatchStatus.CHECK_INITIALS.value, only.sevadar_id if exact else None
 
 
 # ---------------------------------------------------------------------------
@@ -281,9 +284,9 @@ def _matching_directory(
     card_ids: set[str],
     homes: set[str],
     scope_legacy: bool,
-) -> tuple[dict[int, list[SevadarCandidate]], dict[str, SevadarCandidate]]:
+) -> tuple[dict[int, list[SevadarCandidate]], dict[str, list[SevadarCandidate]]]:
     by_legacy: dict[int, list[SevadarCandidate]] = {}
-    by_card: dict[str, SevadarCandidate] = {}
+    by_card: dict[str, list[SevadarCandidate]] = defaultdict(list)
     query = sa_select(
         col(Sevadar.id),
         col(Sevadar.simsv1_sevadar_id),
@@ -296,7 +299,15 @@ def _matching_directory(
     # Old single-site installations intentionally look up v1 IDs across centres.
     # Do not extend that exception to the new card lookup.
     legacy_query = at_home if scope_legacy else query
-    legacy, cards = sorted(legacy_ids), sorted(card_ids)
+    # Tour EOI can send the canonical, unpadded card sequence. Only native v2
+    # cards use these aliases: migrated v1 people still match by their v1 ID.
+    aliases: dict[str, str] = {}
+    prefixes = set(SIMSV1_STATE_PREFIXES.values())
+    for reference in card_ids:
+        if len(reference) <= 6 and reference[0] != "0":
+            for prefix in prefixes:
+                aliases[f"{prefix}{int(reference):06d}"] = reference
+    legacy, cards = sorted(legacy_ids), sorted(card_ids | aliases.keys())
     for i in range(0, len(legacy), 500):
         for row in session.execute(
             legacy_query.where(col(Sevadar.simsv1_sevadar_id).in_(legacy[i : i + 500]))
@@ -307,8 +318,12 @@ def _matching_directory(
     for i in range(0, len(cards), 500):
         for row in session.execute(at_home.where(col(Sevadar.card_id).in_(cards[i : i + 500]))):
             p = SevadarCandidate(*row)
-            if p.card_id is not None:
-                by_card[p.card_id] = p
+            if p.card_id is None:
+                continue
+            if p.card_id in card_ids:
+                by_card[p.card_id].append(p)
+            if p.legacy_sevadar_id is None and p.card_id in aliases:
+                by_card[aliases[p.card_id]].append(p)
     return by_legacy, by_card
 
 
@@ -504,7 +519,7 @@ def _apply_snapshot(
             match_status, sevadar_id = match_submission(
                 item,
                 sevadars.get(legacy_id, []) if legacy_id is not None else [],
-                card_owners.get(item.external_reference_id) if item.access_active else None,
+                card_owners.get(item.external_reference_id, []) if item.access_active else [],
                 reviewed.get(row.id) if row else None,
             )
         # Mirrored columns (copied or derived); a change in any counts as "updated".
