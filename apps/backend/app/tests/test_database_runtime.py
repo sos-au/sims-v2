@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
+from pathlib import Path
+
 import pytest
+from sqlalchemy import text
 
 from app.core import database
 
@@ -30,6 +34,7 @@ def test_sqlite_engine_omits_server_pool_liveness_options(monkeypatch: pytest.Mo
         {
             "echo": False,
             "connect_args": {"check_same_thread": False},
+            "max_overflow": -1,
         }
     ]
     assert listeners == [(configured_engine, "connect", database.configure_sqlite_connection)]
@@ -55,3 +60,13 @@ def test_server_engine_keeps_pool_liveness_options(monkeypatch: pytest.MonkeyPat
             "pool_recycle": 3600,
         }
     ]
+
+
+def test_sqlite_engine_never_waits_for_a_connection(tmp_path: Path) -> None:
+    engine = database.create_configured_engine(f"sqlite:///{tmp_path / 'pool.db'}")
+    try:
+        with ExitStack() as stack:
+            connections = [stack.enter_context(engine.connect()) for _ in range(60)]
+            assert all(c.execute(text("SELECT 1")).scalar() == 1 for c in connections)
+    finally:
+        engine.dispose()
