@@ -62,6 +62,11 @@ def test_server_engine_keeps_pool_liveness_options(monkeypatch: pytest.MonkeyPat
     ]
 
 
+def test_app_engine_never_echoes_sql() -> None:
+    assert database.settings.APP_ENV == "development"
+    assert database.engine.echo is False
+
+
 def test_sqlite_engine_never_waits_for_a_connection(tmp_path: Path) -> None:
     engine = database.create_configured_engine(f"sqlite:///{tmp_path / 'pool.db'}")
     try:

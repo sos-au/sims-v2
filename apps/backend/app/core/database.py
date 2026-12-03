@@ -32,7 +32,7 @@ def create_configured_engine(db_url: str, *, echo: bool = False) -> Engine:
     return configured_engine
 
 
-engine = create_configured_engine(settings.DB_URL, echo=settings.APP_ENV == "development")
+engine = create_configured_engine(settings.DB_URL)
 
 
 def create_db_and_tables() -> None:
