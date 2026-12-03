@@ -2,7 +2,7 @@
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, PrivateAttr, SecretStr, field_validator, model_validator
@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     SESSION_COOKIE_DOMAIN: str = ""
     BIND_HOST: str = "127.0.0.1"
     BIND_PORT: int = 8000
+    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     # Temporarily disabled pending review of offline Badgy package handling.
     BADGY_PACKAGE_PASSWORD_ENABLED: bool = False
 
@@ -138,6 +139,11 @@ class Settings(BaseSettings):
         if self._saved_scope_legacy is not None:
             return self._saved_scope_legacy
         return bool(self.TOUR_EOI_LOCATION_CENTRES.strip())
+
+    @field_validator("LOG_LEVEL", mode="before")
+    @classmethod
+    def _log_level(cls, value: Any) -> Any:
+        return value.strip().upper() if isinstance(value, str) else value
 
     @field_validator("TOUR_EOI_SYNC_ENABLED", "TOUR_EOI_INCLUDE_GUESTS", mode="before")
     @classmethod

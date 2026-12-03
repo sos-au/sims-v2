@@ -569,6 +569,10 @@ STATE_CONFIG_TEMPLATE = """\
 # the web interface or a reverse proxy on this computer. Without it, a few
 # wrong passwords from one user can block sign-in for every user.
 # TRUSTED_PROXY_IPS=127.0.0.1
+#
+# Detail written to logs\\sims-backend.log. Use DEBUG only while you
+# investigate a problem. Without it, INFO.
+# LOG_LEVEL=DEBUG
 """
 
 

@@ -1,10 +1,13 @@
+import logging
 from io import BytesIO
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
 import run_backend
+from app.core.log_setup import IsoTimeFormatter
 from run_backend import (
     MAX_FRONTEND_LOG_BYTES,
     instance_lock,
@@ -95,7 +98,7 @@ def test_frozen_startup_does_not_migrate_legacy_data(monkeypatch):
     legacy_calls = []
     schema_migrations = []
     monkeypatch.setattr(run_backend.sys, "frozen", True, raising=False)
-    monkeypatch.setattr(run_backend, "configure_logging", lambda _: None)
+    monkeypatch.setattr(run_backend, "configure_logging", lambda *_: None)
     monkeypatch.setattr(run_backend, "maintenance_command", lambda: False)
     monkeypatch.setattr(run_backend, "run_migrations", lambda: schema_migrations.append(True))
     monkeypatch.setattr(run_backend, "start_frontend", lambda: None)
@@ -112,3 +115,28 @@ def test_frozen_startup_does_not_migrate_legacy_data(monkeypatch):
 
     assert legacy_calls == []
     assert schema_migrations == [True]
+
+
+@pytest.mark.usefixtures("root_logging")
+def test_package_log_uses_shared_format(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(run_backend, "_LOG_PATH", None)
+
+    path = run_backend.configure_logging(tmp_path, "DEBUG")
+
+    assert path == tmp_path / "logs" / "sims-backend.log"
+    root = logging.getLogger()
+    file_handler = next(h for h in root.handlers if isinstance(h, RotatingFileHandler))
+    assert isinstance(file_handler.formatter, IsoTimeFormatter)
+    assert root.level == logging.DEBUG
+
+
+@pytest.mark.usefixtures("root_logging")
+def test_package_log_level_applies_after_early_setup(tmp_path: Path, monkeypatch):
+    # The frozen start-up sets logging up before settings load; the later call
+    # with LOG_LEVEL reaches the early return and must still apply the level.
+    monkeypatch.setattr(run_backend, "_LOG_PATH", None)
+    run_backend.configure_logging(tmp_path)
+
+    run_backend.configure_logging(tmp_path, "WARNING")
+
+    assert logging.getLogger().level == logging.WARNING

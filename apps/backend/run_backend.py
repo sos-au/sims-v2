@@ -13,7 +13,6 @@ import urllib.request
 import webbrowser
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from subprocess import Popen
 from typing import BinaryIO
@@ -21,6 +20,7 @@ from typing import BinaryIO
 import uvicorn
 
 from app.core.file_lock import lock_nowait, unlock
+from app.core.log_setup import configure_logging as configure_root_logging
 from app.core.paths import DATA_DIR
 
 logger = logging.getLogger(__name__)
@@ -29,30 +29,16 @@ MAX_FRONTEND_LOG_BYTES = 10 * 1024 * 1024
 FRONTEND_LOG_RETENTION_BYTES = MAX_FRONTEND_LOG_BYTES // 2
 
 
-def configure_logging(data_dir: Path) -> Path:
+def configure_logging(data_dir: Path, level: str = "INFO") -> Path:
     """Write runtime logs to stable data storage and stream them when available."""
     global _LOG_PATH
     log_dir = data_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / "sims-backend.log"
     if _LOG_PATH == log_path:
+        logging.getLogger().setLevel(level)
         return log_path
-    handlers: list[logging.Handler] = [
-        RotatingFileHandler(
-            log_path,
-            maxBytes=10 * 1024 * 1024,
-            backupCount=5,
-            encoding="utf-8",
-        )
-    ]
-    if sys.stderr is not None:
-        handlers.append(logging.StreamHandler())
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        handlers=handlers,
-        force=True,
-    )
+    configure_root_logging(level, log_path)
     _LOG_PATH = log_path
     return log_path
 
@@ -280,7 +266,7 @@ def maintenance_command() -> bool:
 
 
 def start_runtime() -> None:
-    configure_logging(DATA_DIR)
+    configure_logging(DATA_DIR, settings.LOG_LEVEL)
     if maintenance_command():
         raise SystemExit(0)
     if settings.APP_ENV == "development":
@@ -298,6 +284,7 @@ def start_runtime() -> None:
             host=settings.BIND_HOST,
             port=settings.BIND_PORT,
             log_config=None,
+            access_log=False,
         )
     finally:
         stop_frontend(frontend_process)
