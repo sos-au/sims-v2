@@ -4,7 +4,9 @@ Standard library only: the packaged app imports this before its frozen
 start-up has set the environment that app settings read.
 """
 
+import faulthandler
 import logging
+import signal
 import sys
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
@@ -39,3 +41,11 @@ def configure_logging(level: str, log_file: Path | None = None) -> None:
     for handler in handlers:
         handler.setFormatter(formatter)
     logging.basicConfig(level=level, handlers=handlers, force=True)
+
+
+def register_thread_dump() -> bool:
+    """`kill -USR1` prints every thread's stack to stderr, so a stuck server can be read live."""
+    if not hasattr(signal, "SIGUSR1"):
+        return False
+    faulthandler.register(signal.SIGUSR1, all_threads=True)
+    return True

@@ -787,6 +787,36 @@ restore health failure.
 7. Restore only from a verified archive after owner approval. Re-run health,
    certificate, redirect, mDNS and LAN client tests before reopening service.
 
+### Reading backend logs
+
+Each backend log line starts with the time, the level and the source:
+
+```text
+2026-12-03T09:40:12.345+11:00 INFO sims.request: GET /api/v1/users/me 200 12ms
+```
+
+- Times use the zone that `SIMS_TZ` sets in `deploy/.env`, for example
+  `Australia/Melbourne`, and always show the offset. Without `SIMS_TZ`, times are
+  UTC.
+- Each request writes one line: method, path, status and time taken. Query
+  strings, headers and bodies are never written. A server error, a failed request
+  or a request that takes 2 seconds or more is a `WARNING` line. `/health` writes a
+  line only when it is slow or fails.
+- `simsctl logs backend` shows the last 200 lines with secrets redacted. Use it for
+  any output you share.
+- For a time window, give `docker logs` times with their offset, for example
+  `docker logs --since 2026-12-03T09:00:00+11:00 --until 2026-12-03T10:00:00+11:00 sims-production-backend-1`.
+  Docker reads a time without an offset in the zone of the computer that runs the
+  command. The container name is `<SIMS_COMPOSE_PROJECT>-backend-1`. This output is
+  not redacted; review it before you share it.
+- When the backend stops responding, run
+  `docker kill -s USR1 sims-production-backend-1` before any restart. The backend
+  keeps running and writes the stack of every thread to its log; read it with
+  `docker logs --since 2m sims-production-backend-1`.
+- `SIMS_LOG_LEVEL=DEBUG` adds detail. Use it only while you investigate, then set
+  it back to `INFO`. After you change `SIMS_TZ` or `SIMS_LOG_LEVEL`, run
+  `simsctl update`.
+
 ### Lost-secret recovery
 
 - If the backup passphrase is lost, mark every archive that needs it as
