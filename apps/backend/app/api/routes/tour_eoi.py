@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import calendar
 import re
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
@@ -41,7 +42,7 @@ from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.seva import Seva, SevaStatus
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
-from app.models.tour_allocation import TourSevaHistoryEntry
+from app.models.tour_allocation import TourEventSevaDay, TourSevaHistoryEntry
 from app.models.tour_eoi import (
     TourEoiAnswerRead,
     TourEoiAreaCoverageRead,
@@ -62,6 +63,7 @@ from app.models.tour_eoi import (
     TourEoiSubmission,
     TourEoiSyncRun,
     TourEoiSyncTrigger,
+    TourEoiTourSevaRead,
 )
 from app.services import tour_eoi_sync
 from app.services.auth import EffectiveAccess
@@ -571,6 +573,75 @@ def _tour_date(start: date | None, end: date | None, name: str | None) -> date |
     return date(int(years[-1]), 1, 1) if years else None
 
 
+def _tour_assignments_by_sevadar(
+    db: Session, sevadar_ids: set[str], paths: dict[str, _SevaAreaPath]
+) -> dict[str, list[TourEoiTourSevaRead]]:
+    """Batch history for readable people on this page, keeping distinct assignments."""
+    if not sevadar_ids:
+        return {}
+    event_columns = (col(Event.name), col(Event.start_date), col(Event.end_date))
+    assignments = (
+        sa_select(
+            col(Seva.sevadar_id),
+            col(Seva.id),
+            col(Seva.seva_area_id),
+            type_coerce(Seva.role, String),
+            col(Seva.start_date),
+            col(Seva.end_date),
+            *event_columns,
+        )
+        .join(Event, Event.id == Seva.event_id)
+        .join(EventType, EventType.id == Event.event_type_id)
+        .where(
+            EventType.code == MASTER_TOUR_EVENT_TYPE_CODE,
+            Seva.sevadar_id.in_(sevadar_ids),
+            Seva.deleted_at.is_(None),
+        )
+    )
+    event_only = (
+        sa_select(
+            col(TourEventSevaDay.sevadar_id),
+            col(TourEventSevaDay.id),
+            col(TourEventSevaDay.seva_area_id),
+            type_coerce(TourEventSevaDay.role, String),
+            col(TourEventSevaDay.service_date),
+            col(TourEventSevaDay.service_date),
+            *event_columns,
+        )
+        .join(Event, Event.id == TourEventSevaDay.event_id)
+        .join(EventType, EventType.id == Event.event_type_id)
+        .where(
+            EventType.code == MASTER_TOUR_EVENT_TYPE_CODE,
+            col(TourEventSevaDay.sevadar_id).in_(sevadar_ids),
+            col(TourEventSevaDay.seva_id).is_(None),
+        )
+    )
+    by_person: dict[str, list[TourEoiTourSevaRead]] = defaultdict(list)
+    for sid, uid, area_id, role, start, end, name, event_start, event_end in db.execute(
+        assignments.union_all(event_only)
+    ):
+        when = _tour_date(event_start, event_end, name) or start or end
+        path = paths.get(area_id) or _SevaAreaPath(None, None, None, False)
+        by_person[sid].append(
+            TourEoiTourSevaRead(
+                id=uid,
+                event=name,
+                year=when.year if when else None,
+                category=path.category,
+                area=path.area,
+                sub_area=path.sub_area,
+                role=role,
+                start_date=start,
+                end_date=end,
+            )
+        )
+    for history in by_person.values():
+        history.sort(
+            key=lambda row: (row.year or 0, row.start_date or date.min, row.id), reverse=True
+        )
+    return by_person
+
+
 @dataclass(frozen=True)
 class _LastTourHistory:
     representative: TourEoiLastTourSevaRead
@@ -994,6 +1065,7 @@ def list_tour_eoi_sevadars(
     page = kept[offset : offset + limit]
     page_ids = {row.sevadar_id for row in page if row.visible and row.sevadar_id}
     existing_seva = _existing_seva_by_sevadar(db, page_ids, paths, today)
+    tour_history = _tour_assignments_by_sevadar(db, page_ids, paths)
 
     questions = db.exec(
         select(TourEoiQuestion)
@@ -1031,6 +1103,9 @@ def list_tour_eoi_sevadars(
                 ),
                 last_tour_seva=(
                     tour_seva.get(row.sevadar_id) if row.visible and row.sevadar_id else None
+                ),
+                tour_seva_history=(
+                    tour_history.get(row.sevadar_id, []) if row.visible and row.sevadar_id else None
                 ),
                 submission=(
                     TourEoiRowSubmissionRead(

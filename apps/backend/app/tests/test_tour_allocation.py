@@ -329,6 +329,197 @@ def test_host_coordinator_can_apply_and_review_dated_seva(
     ] == ["profile"]
 
 
+def test_event_seva_groups_consecutive_days_without_bridging_unavailable_dates(
+    authz_client, session, data
+):
+    event = session.get(Event, data.event)
+    first = centre_today(session, data.mel) + timedelta(days=20)
+    days = [first + timedelta(days=i) for i in range(5)]
+    event.start_date, event.end_date = days[0], days[-1]
+    demand = session.get(SevaDemand, data.a)
+    leaf = SevaArea(
+        name="Meal preparation",
+        code="PREP",
+        parent_id=demand.seva_area_id,
+        parent_centre_id=data.mel,
+        event_type_id=event.event_type_id,
+        depth=2,
+    )
+    session.add(leaf)
+    session.flush()
+    demand.seva_area_id = leaf.id
+    submission = session.get(TourEoiSubmission, data.mel_eoi)
+    submission.availability = "yes"
+    submission.unavailable_dates = [days[2].isoformat()]
+    session.add_all([event, demand, submission])
+    session.commit()
+
+    assert authz_client.post(data.url, json=_input(data.mel_eoi, data.a)).status_code == 204
+    url = f"{BASE}/melbourne/{event.id}/event-seva"
+    payload = {"dates": [day.isoformat() for day in reversed(days)]}
+    preview = authz_client.post(url + "/preview", json=payload)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["ready_count"] == 4
+    assert preview.json()["skipped_count"] == 1
+    body = {**payload, "preview_token": preview.json()["preview_token"]}
+    result = authz_client.post(url + "/confirm", json=body)
+    assert result.status_code == 200, result.text
+    assert result.json()["created_count"] == 4
+    assert authz_client.post(url + "/confirm", json=body).json()["created_count"] == 0
+
+    assignments = session.exec(
+        select(Seva).where(Seva.event_id == event.id).order_by(Seva.start_date)
+    ).all()
+    assert [(seva.start_date, seva.end_date) for seva in assignments] == [
+        (days[0], days[1]),
+        (days[3], days[4]),
+    ]
+    rows = session.exec(
+        select(TourEventSevaDay)
+        .where(TourEventSevaDay.event_id == event.id)
+        .order_by(TourEventSevaDay.service_date)
+    ).all()
+    assert [(row.service_date, row.seva_id) for row in rows] == [
+        (days[0], assignments[0].id),
+        (days[1], assignments[0].id),
+        (days[3], assignments[1].id),
+        (days[4], assignments[1].id),
+    ]
+
+
+@pytest.mark.parametrize(
+    "origin", ["published", "legacy_publication", "manual", "already_published"]
+)
+def test_changing_the_published_team_keeps_other_days_and_manual_seva(
+    authz_client, session, data, origin
+):
+    event = session.get(Event, data.event)
+    first = centre_today(session, data.mel) + timedelta(days=20)
+    middle, last = first + timedelta(days=1), first + timedelta(days=2)
+    event.start_date, event.end_date = first, last
+    category = SevaArea(
+        name="Tour",
+        code="TOUR",
+        depth=0,
+        parent_centre_id=data.mel,
+        event_type_id=event.event_type_id,
+    )
+    session.add(category)
+    session.flush()
+    team_ids = []
+    for target_id, name in ((data.a, "Old team"), (data.b, "New team")):
+        demand = session.get(SevaDemand, target_id)
+        session.get(SevaArea, demand.seva_area_id).parent_id = category.id
+        leaf = SevaArea(
+            name=name,
+            code=name,
+            parent_id=demand.seva_area_id,
+            parent_centre_id=data.mel,
+            event_type_id=event.event_type_id,
+            depth=2,
+        )
+        session.add(leaf)
+        session.flush()
+        demand.seva_area_id = leaf.id
+        team_ids.append(leaf.id)
+    old_team, new_team = team_ids
+    submission = session.get(TourEoiSubmission, data.mel_eoi)
+    submission.availability, submission.unavailable_dates = "yes", []
+    if origin == "manual":
+        session.add(
+            Seva(
+                sevadar_id=submission.sevadar_id,
+                event_id=event.id,
+                seva_area_id=old_team,
+                start_date=first,
+                end_date=last,
+            )
+        )
+    session.commit()
+    url = f"{BASE}/melbourne/{event.id}/event-seva"
+
+    def preview(dates):
+        chosen = {"dates": [day.isoformat() for day in dates]}
+        response = authz_client.post(url + "/preview", json=chosen)
+        assert response.status_code == 200, response.text
+        return response.json(), {**chosen, "preview_token": response.json()["preview_token"]}
+
+    assert authz_client.post(data.url, json=_input(data.mel_eoi, data.a)).status_code == 204
+    (draft,) = authz_client.get(f"{BASE}/melbourne").json()["assignments"]
+    initial_days = [middle] if origin == "legacy_publication" else [first, middle, last]
+    _, payload = preview(initial_days)
+    published = authz_client.post(url + "/confirm", json=payload)
+    assert published.status_code == 200, published.text
+    old = session.exec(select(Seva).where(Seva.event_id == event.id)).one()
+    if origin == "legacy_publication":
+        audit = session.exec(
+            select(AuditLog).where(AuditLog.entity_id == old.id, AuditLog.action == "seva.create")
+        ).one()
+        audit.reason = None
+        session.commit()
+
+    assert authz_client.post(data.url, json=_input(data.mel_eoi, data.b)).status_code == 204
+    both, both_payload = preview([middle])
+    assert not any(row["replacements"] for row in both["rows"])
+    if origin == "already_published":
+        response = authz_client.post(url + "/confirm", json=both_payload)
+        assert response.status_code == 200, response.text
+    assert (
+        authz_client.delete(data.url + "/" + draft["id"], params={"version": 1}).status_code == 204
+    )
+
+    review, payload = preview([middle])
+    (row,) = review["rows"]
+    assert [
+        {"date": middle.isoformat(), "previous_area_label": "Tour / Kitchen / Old team"}
+    ] == row["replacements"]
+    assert authz_client.post(url + "/confirm", json=payload).status_code == 409
+    result = authz_client.post(url + "/confirm", json={**payload, "confirm_replacements": True})
+    assert result.status_code == 200, result.text
+    assert result.json()["replaced_count"] == 1
+    assert result.json()["created_count"] == (0 if origin == "already_published" else 1)
+
+    live = session.exec(
+        select(Seva)
+        .where(Seva.event_id == event.id, Seva.deleted_at.is_(None))
+        .order_by(Seva.start_date)
+        .execution_options(populate_existing=True)
+    ).all()
+    assert [(s.start_date, s.end_date) for s in live if s.seva_area_id == new_team] == [
+        (middle, middle)
+    ]
+    old_ranges = [(s.start_date, s.end_date) for s in live if s.seva_area_id == old_team]
+    assert (
+        old_ranges
+        == {
+            "published": [(first, first), (last, last)],
+            "already_published": [(first, first), (last, last)],
+            "legacy_publication": [],
+            "manual": [(first, last)],
+        }[origin]
+    )
+    profile_url = f"{API}/sevadars/{submission.sevadar_id}"
+    manage = authz_client.get(profile_url + "/seva")
+    assert manage.status_code == 200, manage.text
+    assert {s["id"] for s in manage.json()} == {s.id for s in live}
+    detail = authz_client.get(profile_url)
+    assert detail.status_code == 200, detail.text
+    assert sorted(s["sub_area"] for s in detail.json()["seva_history"]) == sorted(
+        s["sub_area"] for s in manage.json()
+    )
+    if origin == "legacy_publication":
+        assert authz_client.get(f"{API}/seva/{old.id}").status_code == 404
+        session.refresh(old)
+        assert old.status.value == "INACTIVE"
+    roster = authz_client.get(url).json()["items"]
+    assert [
+        item["seva_area_label"] for item in roster if item["service_date"] == middle.isoformat()
+    ] == ["Tour / Parking / New team"]
+    retry, payload = preview([middle])
+    assert retry["ready_count"] == 0
+    assert authz_client.post(url + "/confirm", json=payload).json()["created_count"] == 0
+
+
 def test_setup_only_lists_host_events_without_loading_applicants(
     authz_client, session, data, monkeypatch
 ):
@@ -1543,3 +1734,70 @@ def test_requires_explicit_tour_permissions(authz_client, session, data, permiss
     assert authz_client.get(f"{BASE}/started").status_code == 403
     assert authz_client.get(f"{BASE}/melbourne").status_code == 403
     assert authz_client.post(data.url, json=_input(data.adl, data.a)).status_code == 403
+
+
+@pytest.mark.parametrize("manual_seat", [False, True])
+def test_two_full_teams_swap_only_when_both_seats_will_be_free(
+    authz_client, session, data, manual_seat
+):
+    event = session.get(Event, data.event)
+    day = centre_today(session, data.mel) + timedelta(days=20)
+    event.start_date = event.end_date = day
+    teams = {}
+    for target_id in (data.a, data.b):
+        demand = session.get(SevaDemand, target_id)
+        team = SevaArea(
+            name="Service",
+            code=target_id[-8:],
+            parent_id=demand.seva_area_id,
+            parent_centre_id=data.mel,
+            event_type_id=event.event_type_id,
+            depth=2,
+        )
+        session.add(team)
+        session.flush()
+        demand.seva_area_id, demand.required_count = team.id, 1
+        teams[target_id] = team.id
+    local = session.get(TourEoiSubmission, data.mel_eoi)
+    visitor = session.get(TourEoiSubmission, data.adl)
+    for source in (local, visitor):
+        source.availability, source.unavailable_dates = "yes", []
+    if manual_seat:
+        session.add(
+            Seva(
+                sevadar_id=local.sevadar_id,
+                event_id=event.id,
+                seva_area_id=teams[data.a],
+                start_date=day,
+                end_date=day,
+            )
+        )
+    session.commit()
+    url = f"{BASE}/melbourne/{event.id}/event-seva"
+    dates = {"dates": [day.isoformat()]}
+    for source, target_id in ((local, data.a), (visitor, data.b)):
+        assert authz_client.post(data.url, json=_input(source.id, target_id)).status_code == 204
+    preview = authz_client.post(url + "/preview", json=dates).json()
+    assert preview["ready_count"] == 2
+    body = {**dates, "preview_token": preview["preview_token"]}
+    assert authz_client.post(url + "/confirm", json=body).json()["created_count"] == 2
+
+    for draft in authz_client.get(f"{BASE}/melbourne").json()["assignments"]:
+        assert authz_client.delete(f"{data.url}/{draft['id']}?version=1").status_code == 204
+    for source, target_id in ((local, data.b), (visitor, data.a)):
+        assert authz_client.post(data.url, json=_input(source.id, target_id)).status_code == 204
+    preview = authz_client.post(url + "/preview", json=dates).json()
+    assert preview["ready_count"] == (0 if manual_seat else 2)
+    assert preview["skipped_count"] == (2 if manual_seat else 0)
+    body = {**dates, "preview_token": preview["preview_token"], "confirm_replacements": True}
+    result = authz_client.post(url + "/confirm", json=body)
+    assert result.status_code == 200, result.text
+    assert result.json()["replaced_count"] == (0 if manual_seat else 2)
+    ledger = {
+        row.submission_id: row.seva_area_id
+        for row in session.exec(
+            select(TourEventSevaDay).where(TourEventSevaDay.event_id == event.id)
+        )
+    }
+    local_target, visitor_target = (data.a, data.b) if manual_seat else (data.b, data.a)
+    assert ledger == {local.id: teams[local_target], visitor.id: teams[visitor_target]}

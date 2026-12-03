@@ -11090,6 +11090,8 @@ export interface components {
             /** Sevadar Status */
             sevadar_status?: string | null;
             submission?: components["schemas"]["TourEoiRowSubmissionRead"] | null;
+            /** Tour Seva History */
+            tour_seva_history?: components["schemas"]["TourEoiTourSevaRead"][] | null;
         };
         /** TourEoiSourceCreate */
         TourEoiSourceCreate: {
@@ -11145,6 +11147,30 @@ export interface components {
             /** Stale */
             stale: boolean;
         };
+        /**
+         * TourEoiTourSevaRead
+         * @description One recorded Master Tour assignment or event-only roster day.
+         */
+        TourEoiTourSevaRead: {
+            /** Area */
+            area?: string | null;
+            /** Category */
+            category?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /** Event */
+            event: string;
+            /** Id */
+            id: string;
+            /** Role */
+            role: string;
+            /** Start Date */
+            start_date?: string | null;
+            /** Sub Area */
+            sub_area?: string | null;
+            /** Year */
+            year?: number | null;
+        };
         /** TourError */
         TourError: {
             /** Detail */
@@ -11154,6 +11180,11 @@ export interface components {
         };
         /** TourEventSevaConfirm */
         TourEventSevaConfirm: {
+            /**
+             * Confirm Replacements
+             * @default false
+             */
+            confirm_replacements: boolean;
             /** Dates */
             dates: string[];
             /** Preview Token */
@@ -11191,9 +11222,21 @@ export interface components {
             display_name: string;
             /** Ready Dates */
             ready_dates: string[];
+            /** Replacements */
+            replacements?: components["schemas"]["TourEventSevaReplacement"][];
             role: components["schemas"]["TourAllocationRole"];
             /** Skipped Dates */
             skipped_dates: components["schemas"]["TourEventSevaSkippedDate"][];
+        };
+        /** TourEventSevaReplacement */
+        TourEventSevaReplacement: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Previous Area Label */
+            previous_area_label: string;
         };
         /** TourEventSevaResult */
         TourEventSevaResult: {
@@ -11201,6 +11244,11 @@ export interface components {
             already_assigned_count: number;
             /** Created Count */
             created_count: number;
+            /**
+             * Replaced Count
+             * @default 0
+             */
+            replaced_count: number;
             /** Skipped Count */
             skipped_count: number;
         };

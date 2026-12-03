@@ -181,7 +181,14 @@ def confirm_tour_event_seva(
     access: CurrentAccess,
 ) -> TourEventSevaResult:
     return publication.confirm(
-        db, destination, event_id, body.dates, body.preview_token, access, user.id
+        db,
+        destination,
+        event_id,
+        body.dates,
+        body.preview_token,
+        access,
+        user.id,
+        confirm_replacements=body.confirm_replacements,
     )
 
 

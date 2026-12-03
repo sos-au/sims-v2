@@ -1,10 +1,10 @@
-"""Explicit, additive conversion of reviewed tour drafts into dated event roster places."""
+"""Explicitly apply reviewed tour drafts to dated event roster places."""
 
 import hashlib
 import hmac
 import json
-from collections import Counter, defaultdict
-from dataclasses import dataclass
+from collections import Counter, defaultdict, deque
+from dataclasses import dataclass, field
 from datetime import date
 
 from fastapi import HTTPException
@@ -25,6 +25,7 @@ from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission
 from app.models.tour_event_seva import (
     TourEventSevaPreview,
     TourEventSevaPreviewRow,
+    TourEventSevaReplacement,
     TourEventSevaResult,
     TourEventSevaSkippedDate,
 )
@@ -34,6 +35,11 @@ from app.services.auth import EffectiveAccess
 from app.services.tour_allocation_candidates import Destination, current_source_filter
 from app.services.tour_eoi_settings import effective_settings
 from app.services.tour_event_dates import day_exclusions
+from app.services.tour_event_seva_replacement import (
+    PUBLICATION_REASON,
+    owned_publications,
+    retire_published_days,
+)
 
 
 @dataclass
@@ -50,6 +56,7 @@ class _Day:
     existing_seva: str | None = None
     already: bool = False
     reason: str | None = None
+    replaces: list[TourEventSevaDay] = field(default_factory=list)
 
 
 def _build(
@@ -61,7 +68,7 @@ def _build(
     config: Settings,
     *,
     lock: bool,
-) -> tuple[TourEventSevaPreview, list[_Day]]:
+) -> tuple[TourEventSevaPreview, list[_Day], dict[str, tuple[Seva, list[TourEventSevaDay]]]]:
     if not 1 <= len(dates) <= 31 or len(set(dates)) != len(dates):
         raise HTTPException(422, "Choose between 1 and 31 distinct event dates.")
     dates = sorted(dates)
@@ -146,6 +153,7 @@ def _build(
             target_error[t.id] = "This area is no longer assignable for this event."
 
     saved: dict[tuple[str, date, str, str], TourEventSevaDay] = {}
+    saved_by_submission: dict[tuple[str, date], list[TourEventSevaDay]] = defaultdict(list)
     occupied: dict[tuple[str, date], set[tuple[str, str]]] = defaultdict(set)
     ledger_query = select(TourEventSevaDay).where(
         TourEventSevaDay.event_id == event.id, col(TourEventSevaDay.service_date).in_(dates)
@@ -153,6 +161,7 @@ def _build(
     if lock:
         ledger_query = ledger_query.with_for_update().execution_options(populate_existing=True)
     for row in db.exec(ledger_query):
+        saved_by_submission[row.submission_id, row.service_date].append(row)
         for kind, value in (
             ("submission", row.submission_id),
             ("person", row.sevadar_id),
@@ -332,23 +341,43 @@ def _build(
                 if entry.ordinary and not entry.existing_seva and depths[target.id] != 2:
                     entry.reason = "Choose a depth-2 sub-area for an operational SIMS assignment."
 
-    # Do not privilege whichever name happens to sort first. If the remaining
-    # people would exceed the target, preview that entire area's outstanding
-    # places for review. Existing operational assignments consume one seat each.
-    pending = Counter(
-        (x.area, x.day) for x in days if not x.reason and not x.already and not x.existing_seva
-    )
-    for x in days:
-        if (
-            not x.reason
-            and not x.already
-            and not x.existing_seva
-            and len(occupied[x.area, x.day]) + pending[x.area, x.day] > x.limit
+    # Replacing another team requires one clear current destination. Keep
+    # intentional multi-team allocations and never infer a different identity.
+    planned_areas: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for draft in drafts:
+        for kind, value in (
+            ("submission", draft.submission_id),
+            ("person", draft.sevadar_id),
+            ("reference", draft.verified_reference_hash),
         ):
-            x.reason = "There are not enough places left in this area on this date."
+            if value:
+                planned_areas[kind, value].add(targets[draft.target_id].seva_area_id)
+    for x in days:
+        if x.reason or not x.plan.identity_hash:
+            continue
+        areas = set(planned_areas["submission", x.plan.submission_id])
+        if x.person:
+            areas.update(planned_areas["person", x.person])
+        if x.plan.verified_reference_hash:
+            areas.update(planned_areas["reference", x.plan.verified_reference_hash])
+        if areas == {x.area}:
+            x.replaces = sorted(
+                (
+                    row
+                    for row in saved_by_submission[x.plan.submission_id, x.day]
+                    if row.seva_area_id != x.area
+                    and row.identity_hash == x.plan.identity_hash
+                    and row.source_location_slug == x.plan.source_location_slug
+                    and row.sevadar_id == x.person
+                ),
+                key=lambda row: row.id,
+            )
 
-    # Token identifies the intended event-day set, not whether an identical
-    # intent has just been applied. Thus an exact retry is a read-only success.
+    owned = owned_publications(db, [old for x in days for old in x.replaces], lock=lock)
+    _check_capacity(days, occupied, live_links, set(owned))
+
+    # Include the precise roster rows to replace. A changed set requires a new
+    # preview; an ordinary confirmation with no replacements remains retryable.
     signature = [
         (
             x.plan.id,
@@ -364,6 +393,7 @@ def _build(
             x.limit,
             x.ordinary,
             x.reason,
+            [(row.id, row.seva_id, row.seva_area_id, row.area_label) for row in x.replaces],
         )
         for x in days
     ]
@@ -395,18 +425,75 @@ def _build(
         row = rows[x.plan.id]
         if x.reason:
             row.skipped_dates.append(TourEventSevaSkippedDate(date=x.day, reason=x.reason))
-        elif x.already:
+        elif x.already and not x.replaces:
             row.already_assigned_dates.append(x.day)
         else:
             row.ready_dates.append(x.day)
-    return TourEventSevaPreview(
-        preview_token=token,
-        dates=dates,
-        rows=list(rows.values()),
-        ready_count=sum(len(r.ready_dates) for r in rows.values()),
-        already_assigned_count=sum(len(r.already_assigned_dates) for r in rows.values()),
-        skipped_count=sum(len(r.skipped_dates) for r in rows.values()),
-    ), days
+            row.replacements.extend(
+                TourEventSevaReplacement(date=x.day, previous_area_label=old.area_label)
+                for old in x.replaces
+            )
+    return (
+        TourEventSevaPreview(
+            preview_token=token,
+            dates=dates,
+            rows=list(rows.values()),
+            ready_count=sum(len(r.ready_dates) for r in rows.values()),
+            already_assigned_count=sum(len(r.already_assigned_dates) for r in rows.values()),
+            skipped_count=sum(len(r.skipped_dates) for r in rows.values()),
+        ),
+        days,
+        owned,
+    )
+
+
+def _check_capacity(
+    days: list[_Day],
+    occupied: dict[tuple[str, date], set[tuple[str, str]]],
+    live_links: set[tuple[str, str, str, date, SevaRole]],
+    owned: set[str],
+) -> None:
+    # Start with the proposed final roster, including reciprocal team moves.
+    # A retained manual assignment still occupies its seat.
+    load = Counter({slot: len(people) for slot, people in occupied.items()})
+    coverage: dict[tuple[str, str, date], set[str]] = defaultdict(set)
+    for seva_id, person, area, day, _ in live_links:
+        coverage[person, area, day].add(seva_id)
+    incoming: dict[tuple[str, date], list[_Day]] = defaultdict(list)
+    departures: dict[tuple[str, date], list[tuple[str, date]]] = defaultdict(list)
+    for entry in days:
+        if entry.reason:
+            continue
+        target = (entry.area, entry.day)
+        if not entry.already and not entry.existing_seva:
+            incoming[target].append(entry)
+            load[target] += 1
+        for old in entry.replaces:
+            covering = coverage.get((old.sevadar_id, old.seva_area_id, old.service_date), set())
+            if (
+                old.seva_id is None
+                and not covering
+                or (old.seva_id in owned and covering == {old.seva_id})
+            ):
+                source = (old.seva_area_id, old.service_date)
+                load[source] -= 1
+                departures[entry.plan.id, entry.day].append(source)
+
+    # If a team cannot accept every incoming person, keep their previous seats
+    # occupied. Propagate that change to any other move relying on those seats.
+    queue = deque(incoming)
+    while queue:
+        target = queue.popleft()
+        arrivals = incoming.get(target)
+        if not arrivals or load[target] <= arrivals[0].limit:
+            continue
+        del incoming[target]
+        for entry in arrivals:
+            entry.reason = "There are not enough places left in this area on this date."
+            entry.replaces.clear()
+            for source in departures[entry.plan.id, entry.day]:
+                load[source] += 1
+                queue.append(source)
 
 
 def _chunks(ids: list[str]):
@@ -435,43 +522,65 @@ def confirm(
     preview_token: str,
     access: EffectiveAccess,
     actor_id: str,
+    *,
+    confirm_replacements: bool = False,
 ) -> TourEventSevaResult:
     with plans.mutation(db, host, event_id, access) as (event, config):
-        state, days = _build(db, host, event, dates, access, config, lock=True)
+        state, days, owned = _build(db, host, event, dates, access, config, lock=True)
         if not hmac.compare_digest(state.preview_token, preview_token):
             raise HTTPException(
                 409, "The event or its allocations changed. Preview again before applying."
             )
+        replaced = [old for x in days for old in x.replaces]
+        if replaced and not confirm_replacements:
+            raise HTTPException(409, "Review and confirm the published team changes before saving.")
+        retire_published_days(db, event, actor_id, replaced, owned)
+        created_count = 0
+        new_assignment: Seva | None = None
+        new_assignment_plan: str | None = None
         for x in days:
             if x.reason or x.already:
                 continue
+            created_count += 1
             seva_id = x.existing_seva
             if not seva_id and x.ordinary and x.person:
-                seva = Seva(
-                    sevadar_id=x.person,
-                    event_id=event.id,
-                    seva_area_id=x.area,
-                    role=SevaRole(x.plan.role),
-                    start_date=x.day,
-                    end_date=x.day,
-                    created_by=actor_id,
-                    updated_by=actor_id,
-                )
-                db.add(seva)
-                # The day roster has an FK, but no ORM relationship to the
-                # normal assignment; ensure its insert precedes the link.
-                db.flush([seva])
-                seva_id = seva.id
-                audit_service.record_registered(
-                    db,
-                    action="seva.create",
-                    entity_type="seva",
-                    entity_id=seva_id,
-                    actor_id=actor_id,
-                    centre_id=event.centre_id,
-                    field="seva_area_id",
-                    new_value=x.area,
-                )
+                # _build orders days within each allocation. Keep the daily
+                # roster links, but group adjacent days on the new Seva record.
+                if (
+                    new_assignment is not None
+                    and new_assignment_plan == x.plan.id
+                    and new_assignment.end_date is not None
+                    and (x.day - new_assignment.end_date).days == 1
+                ):
+                    new_assignment.end_date = x.day
+                else:
+                    new_assignment = Seva(
+                        sevadar_id=x.person,
+                        event_id=event.id,
+                        seva_area_id=x.area,
+                        role=SevaRole(x.plan.role),
+                        start_date=x.day,
+                        end_date=x.day,
+                        created_by=actor_id,
+                        updated_by=actor_id,
+                    )
+                    new_assignment_plan = x.plan.id
+                    db.add(new_assignment)
+                    # The day roster has an FK, but no ORM relationship to the
+                    # normal assignment; ensure its insert precedes the link.
+                    db.flush([new_assignment])
+                    audit_service.record_registered(
+                        db,
+                        action="seva.create",
+                        entity_type="seva",
+                        entity_id=new_assignment.id,
+                        actor_id=actor_id,
+                        centre_id=event.centre_id,
+                        field="seva_area_id",
+                        new_value=x.area,
+                        reason=PUBLICATION_REASON,
+                    )
+                seva_id = new_assignment.id
             assert x.plan.source_location_slug
             db.add(
                 TourEventSevaDay(
@@ -492,7 +601,7 @@ def confirm(
                     updated_by=actor_id,
                 )
             )
-        if state.ready_count:
+        if created_count:
             audit_service.record_registered(
                 db,
                 action="tour_allocation.apply",
@@ -501,10 +610,22 @@ def confirm(
                 actor_id=actor_id,
                 centre_id=event.centre_id,
                 field="event_seva_days",
-                new_value=state.ready_count,
+                new_value=created_count,
+            )
+        if replaced:
+            audit_service.record_registered(
+                db,
+                action="tour_allocation.apply",
+                entity_type="event",
+                entity_id=event.id,
+                actor_id=actor_id,
+                centre_id=event.centre_id,
+                field="event_seva_replaced_days",
+                new_value=len(replaced),
             )
         return TourEventSevaResult(
-            created_count=state.ready_count,
+            created_count=created_count,
             already_assigned_count=state.already_assigned_count,
             skipped_count=state.skipped_count,
+            replaced_count=len(replaced),
         )

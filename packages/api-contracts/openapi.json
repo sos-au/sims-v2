@@ -21799,6 +21799,20 @@
                 "type": "null"
               }
             ]
+          },
+          "tour_seva_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TourEoiTourSevaRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tour Seva History"
           }
         },
         "required": [
@@ -21975,6 +21989,98 @@
         "title": "TourEoiStatusRead",
         "type": "object"
       },
+      "TourEoiTourSevaRead": {
+        "description": "One recorded Master Tour assignment or event-only roster day.",
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "sub_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "event",
+          "role",
+          "id"
+        ],
+        "title": "TourEoiTourSevaRead",
+        "type": "object"
+      },
       "TourError": {
         "properties": {
           "detail": {
@@ -22001,6 +22107,11 @@
       "TourEventSevaConfirm": {
         "additionalProperties": false,
         "properties": {
+          "confirm_replacements": {
+            "default": false,
+            "title": "Confirm Replacements",
+            "type": "boolean"
+          },
           "dates": {
             "items": {
               "format": "date",
@@ -22119,6 +22230,13 @@
             "title": "Ready Dates",
             "type": "array"
           },
+          "replacements": {
+            "items": {
+              "$ref": "#/components/schemas/TourEventSevaReplacement"
+            },
+            "title": "Replacements",
+            "type": "array"
+          },
           "role": {
             "$ref": "#/components/schemas/TourAllocationRole"
           },
@@ -22142,6 +22260,25 @@
         "title": "TourEventSevaPreviewRow",
         "type": "object"
       },
+      "TourEventSevaReplacement": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "previous_area_label": {
+            "title": "Previous Area Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "previous_area_label"
+        ],
+        "title": "TourEventSevaReplacement",
+        "type": "object"
+      },
       "TourEventSevaResult": {
         "properties": {
           "already_assigned_count": {
@@ -22150,6 +22287,11 @@
           },
           "created_count": {
             "title": "Created Count",
+            "type": "integer"
+          },
+          "replaced_count": {
+            "default": 0,
+            "title": "Replaced Count",
             "type": "integer"
           },
           "skipped_count": {

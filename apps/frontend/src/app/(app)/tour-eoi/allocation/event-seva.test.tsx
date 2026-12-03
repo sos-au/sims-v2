@@ -135,7 +135,7 @@ it("previews the selected event days before saving and shows the guest's event-o
   ).toBeVisible();
   await user.selectOptions(modal.getByRole("combobox"), "ready");
   expect(table.queryByText("Test Two")).toBeNull();
-  await user.click(modal.getByRole("button", { name: "Save 1 assignment" }));
+  await user.click(modal.getByRole("button", { name: "Save 1 roster day" }));
   expect(
     await modal.findByRole("heading", { name: "Event seva saved" }),
   ).toBeVisible();
@@ -170,6 +170,49 @@ it("previews the selected event days before saving and shows the guest's event-o
   });
 });
 
+it("shows the previous team and explicitly confirms replacement", async () => {
+  http.post
+    .mockResolvedValueOnce({
+      data: {
+        ...preview,
+        rows: [
+          {
+            ...preview.rows[0],
+            replacements: [
+              { date: dates[0], previous_area_label: "Welcome desk" },
+            ],
+          },
+        ],
+      },
+    })
+    .mockResolvedValueOnce({
+      data: {
+        created_count: 1,
+        already_assigned_count: 0,
+        skipped_count: 0,
+        replaced_count: 1,
+      },
+    });
+  const user = mount();
+  await user.click(
+    screen.getByRole("button", { name: "Allocate seva to event" }),
+  );
+  const modal = within(await screen.findByRole("dialog"));
+  await user.click(modal.getByRole("button", { name: "Select all dates" }));
+  await user.click(modal.getByRole("button", { name: "Preview assignments" }));
+  expect(await modal.findByText("Replace Welcome desk:")).toBeVisible();
+  expect(modal.getByText(/Manually added Seva stays in SIMS/)).toBeVisible();
+  await user.click(
+    modal.getByRole("button", { name: "Save and replace previous team" }),
+  );
+  expect(http.post).toHaveBeenNthCalledWith(2, endpoint + "/confirm", {
+    dates,
+    preview_token: preview.preview_token,
+    confirm_replacements: true,
+  });
+  expect(await modal.findByText(/1 previous team day replaced/)).toBeVisible();
+});
+
 it("requires a new preview after a concurrent edit; an already-assigned day cannot be saved again", async () => {
   http.post
     .mockResolvedValueOnce({ data: preview })
@@ -191,19 +234,19 @@ it("requires a new preview after a concurrent edit; an already-assigned day cann
   await user.click(modal.getByRole("button", { name: "Select all dates" }));
   await user.click(modal.getByRole("button", { name: "Preview assignments" }));
   await user.click(
-    await modal.findByRole("button", { name: "Save 1 assignment" }),
+    await modal.findByRole("button", { name: "Save 1 roster day" }),
   );
   expect(await modal.findByRole("alert")).toHaveTextContent(
     "Review them again",
   );
-  expect(modal.queryByRole("button", { name: "Save 1 assignment" })).toBeNull();
+  expect(modal.queryByRole("button", { name: "Save 1 roster day" })).toBeNull();
   await user.click(modal.getByRole("checkbox", { name: "24 Apr 2027" }));
   await user.click(modal.getByRole("button", { name: "Preview assignments" }));
   expect(
     await modal.findByText("No new assignments to save for these days."),
   ).toBeVisible();
   expect(
-    modal.getByRole("button", { name: "Save 0 assignments" }),
+    modal.getByRole("button", { name: "Save 0 roster days" }),
   ).toBeDisabled();
   expect(http.post).toHaveBeenNthCalledWith(3, endpoint + "/preview", {
     dates: [dates[1]],

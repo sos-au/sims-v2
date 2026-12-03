@@ -39,6 +39,7 @@ import type {
   TourEoiRowSubmission,
   TourEoiSevadarRow,
   TourEoiStatus,
+  TourEoiTourSeva,
 } from "@/lib/api-types";
 import {
   useRefreshTourEoi,
@@ -95,6 +96,7 @@ import {
   wasEdited,
   type AttendanceOp,
 } from "@/lib/tour-eoi";
+import { formatDisplayDate } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
 // The backend rejects longer searches with a 422 (`Query(max_length=100)`).
@@ -456,6 +458,48 @@ function LastTourSeva({
       <div className="faint" style={{ fontSize: 11.5 }}>
         {[view.when, role].filter(Boolean).join(" · ")}
       </div>
+    </div>
+  );
+}
+
+function TourSevaHistory({
+  history,
+  latest,
+  hidden,
+}: {
+  history: TourEoiTourSeva[] | null | undefined;
+  latest: TourEoiLastTourSeva | null | undefined;
+  hidden: boolean;
+}) {
+  if (hidden || !history?.length) {
+    return <LastTourSeva hidden={hidden} seva={history ? null : latest} />;
+  }
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      {history.map((seva) => {
+        const view = lastTourSevaView(seva);
+        const role = seva.role !== "SEVADAR" ? roleLabel(seva.role) : null;
+        const start = formatDisplayDate(seva.start_date);
+        const end = formatDisplayDate(seva.end_date);
+        const dates =
+          start && end && start !== end ? `${start} – ${end}` : (start ?? end);
+        return (
+          <div key={seva.id} title={view.title} style={{ fontSize: 12.5 }}>
+            <b>{view.area}</b>
+            {view.sub && <span className="muted"> · {view.sub}</span>}
+            <div className="faint" style={{ fontSize: 11.5 }}>
+              {[
+                seva.event,
+                view.when === seva.event ? null : view.when,
+                dates,
+                role,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -1538,7 +1582,7 @@ function TourEoiReport({
                             )
                           </th>
                           <th>Current seva</th>
-                          <th>Last tour seva</th>
+                          <th>Tour Seva history</th>
                         </>
                       )}
                       <th aria-label="Show answers" />
@@ -1732,8 +1776,9 @@ function TourEoiReport({
                                   />
                                 </td>
                                 <td style={{ minWidth: 150, maxWidth: 220 }}>
-                                  <LastTourSeva
-                                    seva={row.last_tour_seva}
+                                  <TourSevaHistory
+                                    history={row.tour_seva_history}
+                                    latest={row.last_tour_seva}
                                     hidden={hidden}
                                   />
                                 </td>

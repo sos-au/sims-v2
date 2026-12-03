@@ -48,7 +48,7 @@ API = "/api/v1"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
 
-DOWNLOAD_ENDPOINTS = {
+PUBLIC_DOWNLOAD_ENDPOINTS = {
     "attendance_dashboard",
     "attendance_register",
     "audit_csv",
@@ -101,6 +101,11 @@ EXPECTED_DOWNLOAD_ROUTES = {
     "sevadar_profile_bulk": ("POST", f"{API}/sevadars/bulk/profile-export"),
     "sevadar_list": ("GET", f"{API}/sevadars/export"),
     "sevadar_profile": ("GET", f"{API}/sevadars/{{sevadar_id}}/profile/export"),
+    # The protected roster pack has a separate real-download test of its UUID-bearing metadata.
+    "tour_availability_pack": (
+        "GET",
+        f"{API}/tour-eoi/allocation/{{destination}}/{{event_id}}/spreadsheet",
+    ),
     "waitlist": ("GET", f"{API}/waitlist/export"),
 }
 
@@ -527,7 +532,7 @@ def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
     }
 
 
-@pytest.mark.parametrize("endpoint", sorted(DOWNLOAD_ENDPOINTS))
+@pytest.mark.parametrize("endpoint", sorted(PUBLIC_DOWNLOAD_ENDPOINTS))
 def test_download_endpoint_public_identifiers(endpoint, authz_client, session: Session) -> None:
     fixture = _matrix_fixture(authz_client, session)
     case = _cases(fixture)[endpoint]
@@ -592,4 +597,4 @@ def _openapi_download_operations() -> set[tuple[str, str]]:
 def test_download_endpoint_inventory_is_complete() -> None:
     expected_routes = set(EXPECTED_DOWNLOAD_ROUTES.values())
     assert _openapi_download_operations() == expected_routes
-    assert set(DOWNLOAD_ENDPOINTS) == set(EXPECTED_DOWNLOAD_ROUTES)
+    assert PUBLIC_DOWNLOAD_ENDPOINTS | {"tour_availability_pack"} == set(EXPECTED_DOWNLOAD_ROUTES)
