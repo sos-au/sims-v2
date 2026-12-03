@@ -5,13 +5,17 @@ Mounts:
   /health  — unauthenticated health check
 """
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.deps import SessionDep
 from app.api.main import api_router
 from app.core.config import settings
 from app.core.database import engine
@@ -20,6 +24,8 @@ from app.core.request_log import RequestLogMiddleware
 from app.fixtures import assert_no_demo_dataset_in_production
 from app.services.auth import seed_rbac
 from app.services.identifiers import DatabaseCentreNotConfigured
+
+health_logger = logging.getLogger("sims.health")
 
 
 @asynccontextmanager
@@ -161,5 +167,10 @@ app.include_router(api_router)
 
 
 @app.get("/health", tags=["health"])
-def health_check() -> dict:
+def health_check(db: SessionDep) -> dict:
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        health_logger.warning("Database check failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
     return {"status": "ok", "service": "sims-backend"}
