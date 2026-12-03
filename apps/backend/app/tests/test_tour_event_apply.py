@@ -141,6 +141,7 @@ def test_event_scoped_additive_retry_and_existing_ordinary_overlap(
         "created_count": 0,
         "already_assigned_count": 3,
         "skipped_count": 0,
+        "replaced_count": 0,
     }
     roster = session.exec(select(TourEventSevaDay).order_by(TourEventSevaDay.service_date)).all()
     assert [day.seva_id for day in roster[:2]] == [original.id, original.id]
