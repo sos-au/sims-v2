@@ -16,6 +16,7 @@ from app.api.main import api_router
 from app.core.config import settings
 from app.core.database import engine
 from app.core.paths import FROZEN
+from app.core.request_log import RequestLogMiddleware
 from app.fixtures import assert_no_demo_dataset_in_production
 from app.services.auth import seed_rbac
 from app.services.identifiers import DatabaseCentreNotConfigured
@@ -143,6 +144,9 @@ app.add_middleware(
         "X-Next-Offset",
     ],
 )
+
+# Added last, so it is the outermost user middleware and times the whole request.
+app.add_middleware(RequestLogMiddleware)
 
 # ---------------------------------------------------------------------------
 # Routers
