@@ -41,6 +41,9 @@ def configure_logging(level: str, log_file: Path | None = None) -> None:
     for handler in handlers:
         handler.setFormatter(formatter)
     logging.basicConfig(level=level, handlers=handlers, force=True)
+    # fpdf2 subsets fonts for every PDF, and fontTools then writes about 100 INFO
+    # lines, glyph lists included, that would bury the request lines.
+    logging.getLogger("fontTools").setLevel(logging.WARNING)
 
 
 def register_thread_dump() -> bool:

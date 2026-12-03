@@ -130,9 +130,11 @@ def use_project_test_media(monkeypatch: pytest.MonkeyPatch):
 
 @pytest.fixture
 def root_logging() -> Iterator[logging.Logger]:
-    """Give back pytest's own root handlers after a test replaces them."""
+    """Give back the root handlers and the levels that configure_logging sets."""
     root = logging.getLogger()
     handlers, level = root.handlers[:], root.level
+    font_logger = logging.getLogger("fontTools")
+    font_level = font_logger.level
     try:
         yield root
     finally:
@@ -141,6 +143,7 @@ def root_logging() -> Iterator[logging.Logger]:
                 handler.close()
         root.handlers[:] = handlers
         root.setLevel(level)
+        font_logger.setLevel(font_level)
 
 
 @pytest.fixture(scope="session")

@@ -65,3 +65,13 @@ def test_log_level_accepts_lower_case() -> None:
 def test_log_level_rejects_unknown_value() -> None:
     with pytest.raises(ValidationError, match="LOG_LEVEL"):
         Settings.model_validate({"APP_ENV": "development", "LOG_LEVEL": "verbose"})
+
+
+def test_configure_logging_quietens_font_subsetting(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Alembic's fileConfig (run by migration tests earlier in the session)
+    # disables loggers that already exist, this one included.
+    monkeypatch.setattr(logging.getLogger("fontTools.subset"), "disabled", False)
+    configure_logging("DEBUG")
+
+    assert not logging.getLogger("fontTools.subset").isEnabledFor(logging.INFO)
+    assert logging.getLogger("fontTools.subset").isEnabledFor(logging.WARNING)
