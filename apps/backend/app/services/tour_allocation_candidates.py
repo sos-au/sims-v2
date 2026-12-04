@@ -445,6 +445,13 @@ def candidates(
                 other.location_slug == "sydney",
                 other.snapshot_present.is_(True),
                 other.identity_mode == "verified",
+                # Legacy numbers can repeat across centres. A confirmed match
+                # to someone else is not a newer response from this visitor.
+                or_(
+                    other.sevadar_id.is_(None),
+                    other.match_status != TourEoiMatchStatus.MATCHED.value,
+                    other.sevadar_id == col(Sevadar.id),
+                ),
                 or_(
                     other.legacy_sevadar_id == col(Sevadar.simsv1_sevadar_id),
                     other.external_reference_id == col(Sevadar.card_id),

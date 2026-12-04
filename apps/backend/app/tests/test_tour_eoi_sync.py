@@ -288,6 +288,22 @@ def test_sydney_visitor_cannot_allocate_using_a_superseded_yes(session, mel, mon
     assert candidates(session, "sydney") == []
 
 
+def test_newer_local_match_does_not_hide_sydney_visitor_with_same_legacy_id(
+    session, mel, monkeypatch
+):
+    syd = make_centre(session, "SYD", "Sydney")
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "sydney:SYD")
+    visitor = make_sevadar(session, mel, 842, "Test", "Visitor", status=SevadarStatus.ACTIVE)
+    local = make_sevadar(session, syd, 842, "Test", "Local", status=SevadarStatus.ACTIVE)
+    visitor.card_id = "4000999"
+    session.add(visitor)
+    session.commit()
+    first = item(1, "4000999", "TV")
+    later = item(2, "842", "TL", submitted_at="2026-09-15T00:00:00Z")
+    assert _sync(session, {**payload([first, later]), "location": "sydney"}).status == "SUCCEEDED"
+    assert {p.sevadar_id for p in candidates(session, "sydney")} == {visitor.id, local.id}
+
+
 def test_sydney_verified_visitors_do_not_bypass_conflicting_or_missing_evidence(
     session, mel, monkeypatch
 ):
