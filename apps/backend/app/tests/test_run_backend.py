@@ -1,4 +1,7 @@
 import logging
+import os
+import subprocess
+import sys
 from io import BytesIO
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -154,3 +157,27 @@ def test_package_log_level_applies_after_early_setup(tmp_path: Path, monkeypatch
     run_backend.configure_logging(tmp_path, "WARNING")
 
     assert logging.getLogger().level == logging.WARNING
+
+
+def test_frozen_start_logs_invalid_setting(tmp_path: Path):
+    backend_dir = Path(run_backend.__file__).resolve().parent
+    result = subprocess.run(
+        [sys.executable, "-c", "import sys; sys.frozen = True; import run_backend"],
+        cwd=backend_dir,
+        env={**os.environ, "SIMS_DATA_DIR": str(tmp_path), "LOG_LEVEL": "verbose"},
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    log = (tmp_path / "logs" / "sims-backend.log").read_text(encoding="utf-8")
+    assert "SIMS cannot start because a setting is not valid" in log
+    assert "LOG_LEVEL" in log
+    assert "input_value" not in log
+    assert "backend\\sims-config.env" in log
+    assert (
+        "If a Windows environment variable has the same name as the setting, change or remove it"
+        in log
+    )
+    assert "If you only comment out the line" in log

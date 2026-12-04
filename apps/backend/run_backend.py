@@ -18,6 +18,7 @@ from subprocess import Popen
 from typing import BinaryIO
 
 import uvicorn
+from pydantic import ValidationError
 
 from app.core.file_lock import lock_nowait, unlock
 from app.core.log_setup import configure_logging as configure_root_logging
@@ -86,7 +87,28 @@ if getattr(sys, "frozen", False):
 
 from sqlalchemy.engine import make_url  # noqa: E402
 
-from app.core.config import LOCAL_DIR, settings  # noqa: E402
+try:
+    from app.core.config import LOCAL_DIR, settings  # noqa: E402
+except ValidationError as error:
+    # The package has no console, so the log file is the only place to say why.
+    # The error text is not logged as is: it repeats the input values, which
+    # can hold secrets.
+    reasons = "\n".join(
+        f"{'.'.join(str(part) for part in item['loc']) or 'settings'}: {item['msg']}"
+        for item in error.errors(include_input=False, include_url=False)
+    )
+    logger.error(
+        "SIMS cannot start because a setting is not valid. "
+        "Set a valid value in backend\\sims-config.env in the SIMS package folder, "
+        "or in .env in the data folder if you set it there, "
+        "then start SIMS again. "
+        "If you only comment out the line, SIMS can keep the old copy in the data folder. "
+        "If a Windows environment variable has the same name as the setting, "
+        "change or remove it: it overrides both files."
+        "\n%s",
+        reasons,
+    )
+    raise
 from app.core.database import SERVER_CONCURRENCY_LIMIT  # noqa: E402
 from app.main import app  # noqa: E402
 from desktop_backup import (  # noqa: E402

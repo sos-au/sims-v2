@@ -568,8 +568,9 @@ STATE_CONFIG_TEMPLATE = """\
 # wrong passwords from one user can block sign-in for every user.
 # TRUSTED_PROXY_IPS=127.0.0.1
 #
-# Detail written to logs\\sims-backend.log. Use DEBUG only while you
-# investigate a problem. Without it, INFO.
+# Detail written to logs\\sims-backend.log: DEBUG, INFO, WARNING or ERROR.
+# Without it, INFO. Use DEBUG only while you investigate a problem. Any other
+# value, or a blank one, stops SIMS from starting, and the log says why.
 # LOG_LEVEL=DEBUG
 """
 
