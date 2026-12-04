@@ -19,7 +19,6 @@ OPENAPI_JSON = CONTRACT_DIR / "openapi.json"
 
 def load_openapi() -> dict[str, Any]:
     os.environ.setdefault("APP_ENV", "development")
-    os.environ.setdefault("SECRET_KEY", "contract-export-only")
     sys.path.insert(0, str(BACKEND))
     from app.main import app
 
