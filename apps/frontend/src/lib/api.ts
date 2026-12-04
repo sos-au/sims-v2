@@ -1,7 +1,12 @@
 import axios, { AxiosHeaders, type InternalAxiosRequestConfig } from "axios";
 import { queryClient } from "@/lib/query-client";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+// Empty means the page's own origin: the packaged web server and any reverse
+// proxy in front of it forward /api to the backend, so one build works on a
+// single PC and behind a server's HTTPS hostname.
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
+// Only used to parse a request path when API_BASE is relative; never contacted.
+const PATH_PARSE_ORIGIN = "http://sims.invalid";
 const CSRF_STORAGE_KEY = "sims.csrfToken";
 const CSRF_EXEMPT_PATHS = new Set(["/api/v1/auth/login"]);
 const SAFE_METHODS = new Set(["get", "head", "options"]);
@@ -63,7 +68,10 @@ async function ensureCsrfToken(timeout?: number): Promise<string> {
 }
 
 function requestPath(config: InternalAxiosRequestConfig): string {
-  return new URL(config.url ?? "", config.baseURL ?? API_BASE).pathname;
+  return new URL(
+    config.url ?? "",
+    config.baseURL || API_BASE || PATH_PARSE_ORIGIN,
+  ).pathname;
 }
 
 function setRequestHeader(
@@ -91,13 +99,19 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
+export function isKioskPath(pathname: string): boolean {
+  return pathname === "/kiosk" || pathname.startsWith("/kiosk/");
+}
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401 && typeof window !== "undefined") {
       setCsrfToken(null);
       queryClient.clear();
-      if (!window.location.pathname.startsWith("/sign-in")) {
+      // A wall kiosk has no keyboard: it reports the signed-out state itself.
+      const { pathname } = window.location;
+      if (!pathname.startsWith("/sign-in") && !isKioskPath(pathname)) {
         const next = `${window.location.pathname}${window.location.search}`;
         const url = new URL("/sign-in", window.location.origin);
         if (next !== "/") url.searchParams.set("redirect_url", next);

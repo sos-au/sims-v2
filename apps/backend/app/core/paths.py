@@ -37,6 +37,16 @@ def resolve_data_dir(
     return root / APP_NAME
 
 
+def resolve_env_files(*, app_dir: Path, data_dir: Path, frozen: bool) -> tuple[Path, ...]:
+    """Dotenv files in load order; a later file overrides an earlier one."""
+    if not frozen:
+        return (app_dir / ".env",)
+    # The launcher copies a state's sims-config.env from beside the executable
+    # into the data directory on every start, so it survives an app upgrade
+    # that replaces the package. A local .env stays the operator's override.
+    return (data_dir / "sims-config.env", data_dir / ".env")
+
+
 def application_dir() -> Path:
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
@@ -52,7 +62,7 @@ DATA_DIR = resolve_data_dir(
     platform=sys.platform,
     home=Path.home(),
 )
-ENV_FILE = DATA_DIR / ".env" if FROZEN else APP_DIR / ".env"
+ENV_FILES = resolve_env_files(app_dir=APP_DIR, data_dir=DATA_DIR, frozen=FROZEN)
 LOCAL_DIR = DATA_DIR
 MEDIA_DIR = DATA_DIR / "media"
 UPLOADS_DIR = MEDIA_DIR

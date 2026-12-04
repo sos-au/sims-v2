@@ -35,7 +35,7 @@ const baseSangat = {
   first_name: "Aditi",
   last_name: "Shah",
   middle_name: null,
-  title: null,
+  title: "MS",
   gender: "F",
   mobile: "+61491570001",
   alt_phone: null,
@@ -178,7 +178,7 @@ describe("Sangat edit form", () => {
   });
 
   it("does not assign family until save changes", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     updateMutate.mockResolvedValue({});
     assignMutate.mockResolvedValue({});
     renderEditPage();
@@ -204,6 +204,26 @@ describe("Sangat edit form", () => {
         family_id: "family-2",
       });
     });
+  });
+
+  it("labels the join-family and new-family choices in order", () => {
+    renderEditPage();
+
+    const joinLabel = screen.getByText("Join another family");
+    const newLabel = screen.getByText(
+      "Or select a suburb to assign this sangat member to a new family.",
+    );
+    const search = screen.getByRole("combobox", {
+      name: "Find existing family",
+    });
+    const suburb = screen.getByPlaceholderText(
+      "Suburb for new one-person household",
+    );
+
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(joinLabel.compareDocumentPosition(search) & follows).toBeTruthy();
+    expect(search.compareDocumentPosition(newLabel) & follows).toBeTruthy();
+    expect(newLabel.compareDocumentPosition(suburb) & follows).toBeTruthy();
   });
 
   it("shows household suburb and postcode as read-only family fields", () => {
@@ -264,7 +284,7 @@ describe("Sangat edit form", () => {
   });
 
   it("does not upload phone-tree form until save changes", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     updateMutate.mockResolvedValue({});
     uploadPhoneTree.mockResolvedValue({});
     useSangat.mockReturnValue({
@@ -296,7 +316,7 @@ describe("Sangat edit form", () => {
   });
 
   it("stages phone-tree removal until save changes", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     updateMutate.mockResolvedValue({});
     deletePhoneTree.mockResolvedValue({ deleted: true });
     useSangat.mockReturnValue({

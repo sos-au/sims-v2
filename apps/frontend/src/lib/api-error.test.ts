@@ -48,6 +48,24 @@ describe("normalizeApiError", () => {
     );
   });
 
+  it("offers no refresh for a no active seva refusal", () => {
+    const error = {
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          detail: {
+            code: "NO_ACTIVE_SEVA",
+            message: "Please see the admin office.",
+          },
+        },
+      },
+    };
+    const normalized = normalizeApiError(error, context);
+    expect(normalized.description).toBe("Please see the admin office.");
+    expect(normalized.action).toBeUndefined();
+  });
+
   it("classifies conflicts, missing records, and server failures", () => {
     expect(
       normalizeApiError(axiosError("Already processed", 409), context),

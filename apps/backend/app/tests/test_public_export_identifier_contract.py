@@ -24,7 +24,6 @@ from app.models.centre import Centre
 from app.models.database_centre import DatabaseCentre
 from app.models.family import Family, FamilySangat
 from app.models.file import File
-from app.models.id_card import IdCard
 from app.models.rotation import (
     CycleStatus,
     ProposalAction,
@@ -42,19 +41,19 @@ from app.models.user import Role as RoleModel
 from app.models.user import User, UserCentreRole
 from app.models.waitlist import WaitlistEntry, WaitlistStatus, WaitlistType
 from app.storage import get_storage
+from app.tests.card_helpers import give_card
 from app.tests.export_assertions import assert_no_uuid_in_download
 
 API = "/api/v1"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
 
-DOWNLOAD_ENDPOINTS = {
+PUBLIC_DOWNLOAD_ENDPOINTS = {
     "attendance_dashboard",
     "attendance_register",
     "audit_csv",
     "audit_json",
     "family_list",
-    "id_card_list",
     "id_card_paper",
     "id_card_badgy",
     "allocation_report",
@@ -83,7 +82,6 @@ EXPECTED_DOWNLOAD_ROUTES = {
     "audit_csv": ("GET", f"{API}/audit-log/export"),
     "audit_json": ("GET", f"{API}/audit-log/export"),
     "family_list": ("GET", f"{API}/families/export"),
-    "id_card_list": ("GET", f"{API}/id-cards/export"),
     "id_card_paper": ("POST", f"{API}/id-cards/paper-print"),
     "id_card_badgy": ("POST", f"{API}/id-cards/badgy-print"),
     "allocation_report": ("GET", f"{API}/reports/allocation/export"),
@@ -103,6 +101,11 @@ EXPECTED_DOWNLOAD_ROUTES = {
     "sevadar_profile_bulk": ("POST", f"{API}/sevadars/bulk/profile-export"),
     "sevadar_list": ("GET", f"{API}/sevadars/export"),
     "sevadar_profile": ("GET", f"{API}/sevadars/{{sevadar_id}}/profile/export"),
+    # The protected roster pack has a separate real-download test of its UUID-bearing metadata.
+    "tour_availability_pack": (
+        "GET",
+        f"{API}/tour-eoi/allocation/{{destination}}/{{event_id}}/spreadsheet",
+    ),
     "waitlist": ("GET", f"{API}/waitlist/export"),
 }
 
@@ -372,13 +375,7 @@ def _matrix_fixture(authz_client, session: Session) -> MatrixFixture:
         )
     )
     authz_client.set_user(user)
-    card_response = authz_client.post(
-        f"{API}/id-cards",
-        json={"sevadar_id": sevadar.id},
-    )
-    assert card_response.status_code == 201, card_response.text
-    card = session.get(IdCard, card_response.json()["id"])
-    assert card is not None
+    card = give_card(session, sevadar, centre.id)
     # Keep the active credential unbound so print tests cover first materialisation.
     card.qr_credential_id = None
     session.add(card)
@@ -422,10 +419,6 @@ def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
         ),
         "family_list": ExportCase(
             lambda c: c.get(f"{API}/families/export", params=report_params), (centre, person)
-        ),
-        "id_card_list": ExportCase(
-            lambda c: c.get(f"{API}/id-cards/export", params=report_params),
-            (*first_last, centre, public_ref),
         ),
         "id_card_paper": ExportCase(
             lambda c: c.post(
@@ -539,7 +532,7 @@ def _cases(f: MatrixFixture) -> dict[str, ExportCase]:
     }
 
 
-@pytest.mark.parametrize("endpoint", sorted(DOWNLOAD_ENDPOINTS))
+@pytest.mark.parametrize("endpoint", sorted(PUBLIC_DOWNLOAD_ENDPOINTS))
 def test_download_endpoint_public_identifiers(endpoint, authz_client, session: Session) -> None:
     fixture = _matrix_fixture(authz_client, session)
     case = _cases(fixture)[endpoint]
@@ -604,4 +597,4 @@ def _openapi_download_operations() -> set[tuple[str, str]]:
 def test_download_endpoint_inventory_is_complete() -> None:
     expected_routes = set(EXPECTED_DOWNLOAD_ROUTES.values())
     assert _openapi_download_operations() == expected_routes
-    assert set(DOWNLOAD_ENDPOINTS) == set(EXPECTED_DOWNLOAD_ROUTES)
+    assert PUBLIC_DOWNLOAD_ENDPOINTS | {"tour_availability_pack"} == set(EXPECTED_DOWNLOAD_ROUTES)

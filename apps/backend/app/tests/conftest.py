@@ -7,6 +7,8 @@ Integration tests use a migrated disposable SQLite file.
 from __future__ import annotations
 
 import os
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -124,6 +126,22 @@ def use_project_test_media(monkeypatch: pytest.MonkeyPatch):
         get_storage.cache_clear()
 
 
+@pytest.fixture(scope="session")
+def _tour_eoi_lock_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return tmp_path_factory.mktemp("tour-eoi-lock")
+
+
+@pytest.fixture(autouse=True)
+def isolate_tour_eoi_sync_lock(monkeypatch: pytest.MonkeyPatch, _tour_eoi_lock_dir: Path):
+    """Keep the cross-process tour EOI run lock in this run's temp dir: never
+    beside a real database or in a temp dir another test run may share."""
+    from app.services import tour_eoi_sync
+
+    monkeypatch.setattr(
+        tour_eoi_sync, "lock_path", lambda: _tour_eoi_lock_dir / tour_eoi_sync.LOCK_FILE_NAME
+    )
+
+
 def _reject_integration_marker(request: pytest.FixtureRequest, fixture_name: str) -> None:
     if request.node.get_closest_marker("integration"):
         raise pytest.UsageError(
@@ -204,11 +222,26 @@ def _run_migrations(db_url: str, revision: str = "head") -> None:
             os.environ["DB_URL"] = previous_db_url
 
 
+@pytest.fixture(scope="session")
+def migrated_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    # Running every migration per test dominated suite time. Migrate once from
+    # empty per session (per worker under xdist) and hand each test its own copy.
+    template = tmp_path_factory.mktemp("migrated-template") / "template.db"
+    _run_migrations(_sqlite_url(template))
+    return template
+
+
 @pytest.fixture
-def migrated_engine(tmp_path: Path):
+def migrated_engine(tmp_path: Path, migrated_template: Path):
     db_path = tmp_path / "sims-integration.db"
     db_url = _sqlite_url(db_path)
-    _run_migrations(db_url)
+    # The backup API copies committed pages even while the template is in WAL
+    # mode, where a raw file copy could miss pages still in the -wal sidecar.
+    with (
+        closing(sqlite3.connect(migrated_template)) as source,
+        closing(sqlite3.connect(db_path)) as target,
+    ):
+        source.backup(target)
     eng = create_engine(db_url, connect_args=engine_connect_args(db_url))
     event.listen(eng, "connect", configure_sqlite_connection)
     try:

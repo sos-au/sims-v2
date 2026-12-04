@@ -61,7 +61,7 @@ def _make_sevadar(
     mobile: str | None = None,
     alt_phone: str | None = None,
     simsv1_sevadar_id: int | None = None,
-    simsv1_card_id: str | None = None,
+    card_id: str | None = None,
 ) -> Sevadar:
     sangat = Sangat(
         centre_id=centre_id,
@@ -79,7 +79,7 @@ def _make_sevadar(
         status=SevadarStatus.ACTIVE,
         birth_year=1985,
         simsv1_sevadar_id=simsv1_sevadar_id,
-        simsv1_card_id=simsv1_card_id,
+        card_id=card_id,
     )
     session.add(sevadar)
     session.commit()
@@ -160,7 +160,7 @@ def test_list_search_matches_simsv1_number_and_card_id(authz_client, session: Se
         centre.id,
         "Simsv1",
         simsv1_sevadar_id=42,
-        simsv1_card_id="342",
+        card_id="342",
     )
     other = _make_sevadar(session, centre.id, "Other")
 
@@ -187,7 +187,7 @@ def test_export_search_matches_alt_phone(authz_client, session: Session) -> None
 
     rows = list(csv.reader(io.StringIO(resp.content.decode("utf-8"))))
     data_rows = [r for r in rows if r and not str(r[0]).startswith("#")]
-    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "SIMSv1_Sevadar_ID")
+    header_idx = next(i for i, r in enumerate(data_rows) if r and r[0] == "SIMS v1 Sevadar ID")
     body_rows = data_rows[header_idx + 1 :]
 
     # The trailing id column masks an unallocated human reference, so the row is

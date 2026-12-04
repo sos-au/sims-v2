@@ -1,804 +1,499 @@
 "use client";
 
 import * as React from "react";
-import { feedback } from "@/lib/feedback";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { useAcceptClearReview } from "@/components/attendance-import/accept-clear-review";
+import {
+  type CountFilter,
+  CountsStrip,
+} from "@/components/attendance-import/counts-strip";
+import {
+  CONTRACTOR_VIEW_TEXT,
+  EMPTY_QUEUE_TEXT,
+  NO_ACCESS_TEXT,
+  NO_HOME_CENTRE_TEXT,
+  type PersonGroup,
+  newMatchesText,
+  skippedText,
+} from "@/components/attendance-import/import-copy";
+import {
+  type ImportNotice,
+  LastActionBar,
+} from "@/components/attendance-import/last-action-bar";
+import {
+  DEFAULT_TABLE_FILTERS,
+  type TableFilters,
+} from "@/components/attendance-import/people-filters";
+import { PeopleTable } from "@/components/attendance-import/people-table";
+import { PersonCard } from "@/components/attendance-import/person-card";
+import { RecentActions } from "@/components/attendance-import/recent-actions";
+import { UploadDialog } from "@/components/attendance-import/upload-dialog";
 import { normalizeApiError } from "@/lib/api-error";
-import { Badge, Field } from "@/components/primitives";
-import { Can } from "@/components/can";
-import { useCentre } from "@/components/centre-context";
-import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  type CsvImportInput,
-  type IntakeCandidate,
-  type IntakeRecord,
-  type IntakeState,
-  useAttendanceIntakeRecords,
-  useCreateAttendanceImport,
-  useDecideAttendanceRecord,
-  usePublishAttendanceRecord,
-  useTransitionTemporaryCard,
+  type ActionResult,
+  IMPORT_PEOPLE_PAGE_SIZE,
+  type ImportPeopleView,
+  useImportPeople,
+  useImportPerson,
+  useImportSummary,
+  useRunMatching,
 } from "@/lib/attendance-intake-api";
-import {
-  useIssueTemporaryCard,
-  useTemporarySubjects,
-} from "@/lib/temporary-subjects-api";
-import { formatDisplayDateTime } from "@/lib/utils";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { useImportCan } from "@/lib/hooks/use-import-can";
 
-const STATES: Array<IntakeState | "ALL"> = [
-  "ALL",
-  "RECEIVED",
-  "INVALID",
-  "SUGGESTIONS_READY",
-  "UNMATCHED",
-  "NEEDS_INFORMATION",
-  "MATCHED",
-  "TEMPORARY_SUBJECT",
-  "PUBLISHED",
-  "NOT_A_MATCH",
-  "REJECTED",
-  "SUPERSEDED",
-  "WITHDRAWN",
-];
-
-const CSV_TEMPLATE = [
-  "ID,first name,last name,phone number,center location,checkin time,checkout time,email address,vaccination status,visitor status,company name,signed declaration",
-  "001,Alex,Sample,0491 570 006,Example Centre,01/01/2025 09:00,01/01/2025 09:30,,Unspecified,SEVADAR,Example Company,TRUE",
-].join("\n");
-
-function stateLabel(state: string): string {
-  return state.replaceAll("_", " ").toLowerCase();
+export default function AttendanceImportPage() {
+  const { user, canInCentre, isLoading } = useCurrentUser();
+  if (isLoading) return <div className="page fade-in empty">Loading…</div>;
+  const centreId = user?.database_centre_id ?? null;
+  const refusal =
+    user && centreId === null
+      ? NO_HOME_CENTRE_TEXT
+      : !canInCentre("attendance_import.read", centreId)
+        ? NO_ACCESS_TEXT
+        : null;
+  if (refusal) {
+    return (
+      <div className="page fade-in field-sheet attendance-import-page">
+        <p role="alert" className="import-message">
+          {refusal}
+        </p>
+      </div>
+    );
+  }
+  return <ImportScreen />;
 }
 
-function badgeKind(state: IntakeState): "gray" | "ok" | "warn" | "danger" {
-  if (state === "PUBLISHED" || state === "MATCHED") return "ok";
-  if (state === "INVALID" || state === "REJECTED" || state === "NOT_A_MATCH")
-    return "danger";
-  if (state === "NEEDS_INFORMATION" || state === "UNMATCHED") return "warn";
-  return "gray";
-}
-
-function displayName(record: IntakeRecord): string {
+function TitleBar({
+  centreName,
+  children,
+}: {
+  centreName: string | null;
+  children: React.ReactNode;
+}) {
   return (
-    [record.raw_first_name, record.raw_last_name].filter(Boolean).join(" ") ||
-    "Unnamed row"
+    <div className="attendance-titlebar import-titlebar">
+      <h1>Attendance Import</h1>
+      <div className="import-titlebar__side">
+        {centreName && (
+          <div className="attendance-title-meta">
+            <span>Centre</span>
+            <strong>{centreName}</strong>
+          </div>
+        )}
+        {children}
+      </div>
+    </div>
   );
 }
 
-export default function AttendanceIntakePage() {
-  const { centreId, centre } = useCentre();
-  const { canInCentre } = useCurrentUser();
-  const canWrite = canInCentre("attendance.write", centreId);
-  const [state, setState] = React.useState<IntakeState | "ALL">(
-    "SUGGESTIONS_READY",
-  );
-  const [selectedId, setSelectedId] = React.useState<string | null>(null);
-  const [search, setSearch] = React.useState("");
-  const [importFile, setImportFile] = React.useState<File | null>(null);
-  const [temporaryEventId, setTemporaryEventId] = React.useState("");
-  const [temporarySessionKey, setTemporarySessionKey] = React.useState("");
-  const deferredSearch = React.useDeferredValue(search.trim());
-  const [sourceRevision, setSourceRevision] = React.useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
-  const {
-    data: records = [],
-    isLoading,
-    hasNextPage,
-    fetchNextPage,
-    isFetchingNextPage,
-  } = useAttendanceIntakeRecords(centreId, state, deferredSearch);
-  const { data: temporarySubjects } = useTemporarySubjects(
-    centreId ?? undefined,
-  );
-  const createImport = useCreateAttendanceImport();
-  const decide = useDecideAttendanceRecord();
-  const publish = usePublishAttendanceRecord();
+/** What the last action bar shows beside the server action list. */
+function useImportNotice() {
+  const [notice, setNotice] = React.useState<ImportNotice | null>(null);
 
-  function clearAllFilters() {
-    setSearch("");
-    setState("SUGGESTIONS_READY");
-    setSelectedId(null);
+  // Skipped rows exist only in the reply, so they ride beside their action.
+  const showResult = React.useCallback((result: ActionResult) => {
+    const skipped = result.skipped ?? [];
+    setNotice(
+      skipped.length > 0
+        ? {
+            text: skippedText(skipped),
+            actionId: result.action_id ?? null,
+            tone: "warning",
+          }
+        : null,
+    );
+  }, []);
+
+  return { notice, setNotice, showResult };
+}
+
+type Mode = "guided" | "contractor" | "table";
+
+/**
+ * The main area. Operators (match or delete) start on the guided card; every
+ * other reader only ever sees the people table (spec 10.13).
+ */
+function useMainView(operator: boolean) {
+  const [chosen, setChosen] = React.useState<Mode>("guided");
+  const [filters, setFilters] = React.useState<TableFilters>(
+    DEFAULT_TABLE_FILTERS,
+  );
+  // A count opens a fresh table: new filters, first page, nothing ticked.
+  const [tableKey, setTableKey] = React.useState(0);
+  const [opened, setOpened] = React.useState<string | null>(null);
+  const [moved, setMoved] = React.useState(false);
+  const go = (mode: Mode, person: string | null = null) => {
+    setChosen(mode);
+    setOpened(person);
+    setMoved(true);
+  };
+  return {
+    mode: operator ? chosen : ("table" as Mode),
+    filters,
+    setFilters,
+    tableKey,
+    opened,
+    moved,
+    closeOpened: React.useCallback(() => setOpened(null), []),
+    openTable: (filter: CountFilter) => {
+      setFilters({ ...DEFAULT_TABLE_FILTERS, ...filter });
+      setTableKey((key) => key + 1);
+      go("table");
+    },
+    go,
+  };
+}
+
+type MainView = ReturnType<typeof useMainView>;
+
+function ImportScreen() {
+  const can = useImportCan();
+  const operator =
+    can("attendance_import.match") || can("attendance_import.delete");
+  const summary = useImportSummary();
+  const { notice, setNotice, showResult } = useImportNotice();
+  const view = useMainView(operator);
+
+  return (
+    <div className="page fade-in field-sheet attendance-import-page">
+      <TitleBar centreName={summary.data?.centre_name ?? null}>
+        <UploadDialog
+          onUploaded={(text) => setNotice({ text, actionId: null })}
+        />
+      </TitleBar>
+      <CountsStrip
+        summary={summary.data}
+        onOpenTable={view.openTable}
+        onShowContractors={operator ? () => view.go("contractor") : undefined}
+      />
+      <LastActionBar notice={notice} onUndone={showResult} />
+      {operator && (
+        <SecondaryControls
+          view={view}
+          bulkPeople={summary.data?.bulk_people ?? 0}
+          onActed={showResult}
+          onChecked={(people) =>
+            setNotice({ text: newMatchesText(people), actionId: null })
+          }
+        />
+      )}
+      <MainArea view={view} onActed={showResult} />
+    </div>
+  );
+}
+
+function MainArea({
+  view,
+  onActed,
+}: {
+  view: MainView;
+  onActed: (result: ActionResult) => void;
+}) {
+  if (view.mode === "table") {
+    return (
+      <PeopleTable
+        key={view.tableKey}
+        filters={view.filters}
+        onFiltersChange={view.setFilters}
+        onActed={onActed}
+        onOpen={(personKey) => view.go("guided", personKey)}
+        autoFocus={view.moved}
+      />
+    );
   }
+  const contractor = view.mode === "contractor";
+  return (
+    <>
+      {contractor && (
+        <p className="import-view-note">
+          <span>{CONTRACTOR_VIEW_TEXT}</span>
+          <button
+            type="button"
+            className="import-link-button"
+            onClick={() => view.go("guided")}
+          >
+            Back to review
+          </button>
+        </p>
+      )}
+      <GuidedReview
+        key={view.mode}
+        view={contractor ? "contractor" : "review"}
+        openedKey={view.opened}
+        onOpenedDone={view.closeOpened}
+        autoFocus={view.moved}
+        onActed={onActed}
+      />
+    </>
+  );
+}
 
-  const effectiveSelectedId = records.some((record) => record.id === selectedId)
-    ? selectedId
-    : null;
-  const selected =
-    records.find((record) => record.id === effectiveSelectedId) ??
-    records[0] ??
-    null;
-  const visibleRecords = records;
-
-  function importCsv() {
-    if (!centreId || !importFile) {
-      feedback.error("Choose attendance CSV file first");
-      return;
+/**
+ * When the card changes under the operator (match, skip, delete), the control
+ * they used is gone and focus falls to the page; put it on the new question.
+ * A card shown after a change of view takes focus at once.
+ */
+function useFocusOnChange(
+  key: string | null,
+  autoFocus: boolean,
+  heading: React.RefObject<HTMLHeadingElement | null>,
+  empty: React.RefObject<HTMLParagraphElement | null>,
+) {
+  const previous = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (key === null) return;
+    const first = previous.current === null;
+    const changed = !first && previous.current !== key;
+    previous.current = key;
+    const active = document.activeElement;
+    const lost = !active || active === document.body;
+    if ((changed && lost) || (first && autoFocus)) {
+      (heading.current ?? empty.current)?.focus();
     }
-    const body: CsvImportInput = {
-      centre_id: centreId,
-      source_revision: sourceRevision.trim(),
-      file: importFile,
-    };
-    createImport.mutate(body, {
-      onSuccess: () => feedback.success("CSV staged for review"),
-      onError: (error) =>
-        feedback.errorFrom(error, {
-          title: "Could not stage CSV",
-          description: "Try again.",
-        }),
-    });
-  }
+  }, [key, autoFocus, heading, empty]);
+}
 
-  function downloadTemplate() {
-    const blob = new Blob([CSV_TEMPLATE], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "attendance-import-template.csv";
-    link.click();
-    URL.revokeObjectURL(url);
-  }
+type Current = { person: PersonGroup; wrapped: boolean } | null;
 
-  function decideRecord(
-    decision:
-      | "MATCHED"
-      | "TEMPORARY_SUBJECT"
-      | "NEEDS_INFORMATION"
-      | "NOT_A_MATCH"
-      | "REJECTED"
-      | "UNDO",
-    candidate?: IntakeCandidate,
-    reason?: string,
-  ) {
-    if (!selected) return;
-    const trimmedReason = reason?.trim();
-    if (
-      (decision === "NOT_A_MATCH" || decision === "REJECTED") &&
-      !trimmedReason
-    ) {
-      feedback.error("Enter a reason before closing this row");
-      return;
+/** The first person not skipped in this session; once all are skipped, the earliest skip. */
+function pickPerson(
+  pages: Array<PersonGroup[] | undefined>,
+  skipped: string[],
+): Current {
+  for (const items of pages) {
+    const next = items?.find((item) => !skipped.includes(item.person_key));
+    if (next) return { person: next, wrapped: false };
+  }
+  const first = pages[0] ?? [];
+  for (const key of skipped) {
+    const again = first.find((item) => item.person_key === key);
+    if (again) return { person: again, wrapped: true };
+  }
+  return first[0] ? { person: first[0], wrapped: true } : null;
+}
+
+type GuidedProps = {
+  view: ImportPeopleView;
+  /** A person opened from the list view goes first, outside the queue order. */
+  openedKey: string | null;
+  onOpenedDone: () => void;
+  autoFocus: boolean;
+  onActed: (result: ActionResult) => void;
+};
+
+/** The person opened from the list view; null once they have left the queue. */
+function useOpenedPerson(openedKey: string | null, onOpenedDone: () => void) {
+  const opened = useImportPerson(openedKey);
+  const gone = !!openedKey && opened.data === null;
+  React.useEffect(() => {
+    if (gone) onOpenedDone();
+  }, [gone, onOpenedDone]);
+  return {
+    person: openedKey ? (opened.data ?? null) : null,
+    loading: !!openedKey && opened.isLoading,
+  };
+}
+
+/** Skip only reorders this session; matched and deleted people leave the queue on the server. */
+function useQueue(view: ImportPeopleView) {
+  const [skipped, setSkipped] = React.useState<string[]>([]);
+  const [decided, setDecided] = React.useState(0);
+  // Skipped people sit at the front of the server order.
+  const deepOffset =
+    Math.floor(skipped.length / IMPORT_PEOPLE_PAGE_SIZE) *
+    IMPORT_PEOPLE_PAGE_SIZE;
+  const first = useImportPeople(view, 0);
+  const deep = useImportPeople(view, deepOffset);
+  const pick = pickPerson([first.data?.items, deep.data?.items], skipped);
+  const total = (first.data?.total ?? 0) + decided;
+  return {
+    first,
+    pick,
+    total,
+    position: (current: NonNullable<Current>) => {
+      const key = current.person.person_key;
+      const passed = current.wrapped ? skipped.indexOf(key) : skipped.length;
+      return Math.min(decided + Math.max(passed, 0) + 1, total);
+    },
+    skip: (key: string) =>
+      setSkipped((keys) => [...keys.filter((k) => k !== key), key]),
+    decide: (key: string) => {
+      setDecided((count) => count + 1);
+      setSkipped((keys) => keys.filter((k) => k !== key));
+    },
+  };
+}
+
+function QueueStatus({ loading }: { loading: boolean }) {
+  if (loading) {
+    return (
+      <div
+        className="import-person import-person--loading"
+        role="status"
+        aria-label="Loading the people to review"
+      />
+    );
+  }
+  return (
+    <p className="import-message" role="alert">
+      The people to review could not be loaded. Check the connection, then
+      refresh the page.
+    </p>
+  );
+}
+
+/** The card on screen: a person opened from the list goes back to the queue order after it. */
+function CurrentCard({
+  view,
+  person,
+  queue,
+  fromList,
+  heading,
+  onOpenedDone,
+  onActed,
+}: Pick<GuidedProps, "view" | "onOpenedDone" | "onActed"> & {
+  person: PersonGroup;
+  queue: ReturnType<typeof useQueue>;
+  fromList: boolean;
+  heading: React.RefObject<HTMLHeadingElement | null>;
+}) {
+  const done = (result: ActionResult) => {
+    if (result.action_id && !result.skipped?.length) {
+      if (fromList) onOpenedDone();
+      else queue.decide(person.person_key);
     }
-    decide.mutate(
+    onActed(result);
+  };
+  const counted = !fromList && queue.pick !== null;
+  return (
+    <PersonCard
+      key={person.person_key}
+      person={person}
+      headingRef={heading}
+      position={counted && queue.pick ? queue.position(queue.pick) : undefined}
+      total={counted ? queue.total : undefined}
+      contractor={
+        view === "contractor" || person.tagged_count >= person.row_count
+      }
+      onSkip={() => (fromList ? onOpenedDone() : queue.skip(person.person_key))}
+      onActed={done}
+    />
+  );
+}
+
+function GuidedReview(props: GuidedProps) {
+  const { view, openedKey, onOpenedDone, autoFocus } = props;
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  const empty = React.useRef<HTMLParagraphElement>(null);
+  const queue = useQueue(view);
+  const opened = useOpenedPerson(openedKey, onOpenedDone);
+  const person = opened.person ?? queue.pick?.person ?? null;
+  const loading = queue.first.isLoading || opened.loading;
+  useFocusOnChange(
+    !loading && !queue.first.isError ? (person?.person_key ?? "empty") : null,
+    autoFocus,
+    heading,
+    empty,
+  );
+
+  if (loading) return <QueueStatus loading />;
+  if (queue.first.isError) return <QueueStatus loading={false} />;
+  if (!person) {
+    return (
+      <p ref={empty} tabIndex={-1} className="import-message import-empty">
+        {EMPTY_QUEUE_TEXT}
+      </p>
+    );
+  }
+  return (
+    <CurrentCard
+      {...props}
+      key={person.person_key}
+      person={person}
+      queue={queue}
+      fromList={opened.person !== null}
+      heading={heading}
+    />
+  );
+}
+
+function SecondaryControls({
+  view,
+  bulkPeople,
+  onActed,
+  onChecked,
+}: {
+  view: MainView;
+  bulkPeople: number;
+  onActed: (result: ActionResult) => void;
+  onChecked: (people: number) => void;
+}) {
+  const listed = view.mode === "table";
+  const clear = useAcceptClearReview({ bulkPeople, onActed });
+  return (
+    <>
+      <div className="import-secondary">
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => view.go(listed ? "guided" : "table")}
+        >
+          {listed ? "Guided view" : "List view"}
+        </button>
+        {clear.button}
+        <CheckForMatches onChecked={onChecked} />
+        <RecentActions onUndone={onActed} />
+      </div>
+      {clear.panel}
+    </>
+  );
+}
+
+function CheckForMatches({
+  onChecked,
+}: {
+  onChecked: (people: number) => void;
+}) {
+  const can = useImportCan();
+  const run = useRunMatching();
+  const [problem, setProblem] = React.useState<string | null>(null);
+  if (!can("attendance_import.match")) return null;
+
+  function check() {
+    setProblem(null);
+    run.mutate(
+      {},
       {
-        recordId: selected.id,
-        expectedRowVersion: selected.row_version,
-        decision,
-        targetKind:
-          candidate?.target_kind ??
-          (decision === "TEMPORARY_SUBJECT" ? "TEMPORARY" : undefined),
-        targetId: candidate?.target_id,
-        reason:
-          trimmedReason ??
-          (decision === "NEEDS_INFORMATION"
-            ? "Needs operator information"
-            : undefined),
-      },
-      {
-        onSuccess: () => feedback.success("Decision saved"),
-        onError: (error) =>
-          feedback.errorFrom(error, {
-            title: "Could not save decision",
-            description: "The record may have changed. Refresh review.",
-          }),
+        onSuccess: (result) => onChecked(result.people_newly_suggested),
+        onError: (caught) =>
+          setProblem(
+            normalizeApiError(caught, {
+              title: "Matching was not checked",
+              description:
+                "The server did not answer. Check the connection, then try again.",
+            }).description,
+          ),
       },
     );
   }
 
   return (
-    <div className="page fade-in field-sheet attendance-import-page">
-      <div className="attendance-titlebar">
-        <div>
-          <h1>Attendance Import</h1>
-          <p>
-            Import source rows, review matches and publish trusted attendance.
-          </p>
-        </div>
-        <div className="attendance-title-meta">
-          <span>Centre</span>
-          <strong>{centre?.name ?? "No centre selected"}</strong>
-          <span>Source rows retained for audit</span>
-        </div>
-      </div>
-
-      <div className="attendance-tools import-tools">
-        <p>
-          Use supplied CSV export. Check-out may be blank or absent; other
-          source fields stay attached to the imported row.
-        </p>
-        <span className="import-limit">10,000 rows · 25 MiB maximum</span>
-      </div>
-
-      <section className="attendance-entry import-stage">
-        <div className="attendance-entry-head">
-          <div>
-            <h2>Stage CSV file</h2>
-            <p>Choose a file and identify its source revision before review.</p>
-          </div>
-        </div>
-        <div className="import-stage-body">
-          <div className="import-stage-fields">
-            <Field label="Source revision">
-              <input
-                value={sourceRevision}
-                onChange={(event) => setSourceRevision(event.target.value)}
-              />
-            </Field>
-            <label className="btn btn-ghost import-file-button">
-              {importFile ? importFile.name : "Choose CSV file"}
-              <input
-                type="file"
-                accept="text/csv,.csv"
-                aria-label="Attendance CSV file"
-                hidden
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) setImportFile(file);
-                }}
-              />
-            </label>
-          </div>
-          <p className="import-columns">
-            Required: ID, first name, last name, phone number and check-in time.
-            Check-out is optional. Centre, email and other export columns are
-            retained when supplied.
-          </p>
-        </div>
-        <div className="attendance-entry-foot import-stage-foot">
-          <button
-            className="btn btn-ghost"
-            onClick={downloadTemplate}
-            type="button"
-          >
-            Download CSV template
-          </button>
-          <button
-            className="btn btn-primary"
-            onClick={importCsv}
-            disabled={
-              !canWrite || !centreId || !importFile || createImport.isPending
-            }
-            style={{ marginTop: 12 }}
-          >
-            {createImport.isPending ? "Staging…" : "Stage CSV import"}
-          </button>
-        </div>
-      </section>
-
-      <section className="import-support">
-        <div>
-          <h2>Temporary cards</h2>
-          <p>
-            Provisional cards remain centre-scoped and can be returned or
-            revoked.
-          </p>
-        </div>
-        <div className="import-stage-fields">
-          <Field label="Temporary event ID">
-            <input
-              value={temporaryEventId}
-              onChange={(event) => setTemporaryEventId(event.target.value)}
-            />
-          </Field>
-          <Field label="Temporary session key">
-            <input
-              value={temporarySessionKey}
-              onChange={(event) => setTemporarySessionKey(event.target.value)}
-            />
-          </Field>
-        </div>
-        <div className="import-support-list">
-          {(temporarySubjects?.items ?? []).slice(0, 6).map((subject) => (
-            <TemporarySubjectRow
-              key={subject.id}
-              centreId={centreId}
-              subject={subject}
-              eventId={temporaryEventId}
-              sessionKey={temporarySessionKey}
-            />
-          ))}
-          {!temporarySubjects?.items?.length && (
-            <span className="faint">No temporary subjects.</span>
-          )}
-        </div>
-      </section>
-
-      <section className="attendance-history import-review">
-        <div className="attendance-history-head">
-          <div>
-            <h2>Review imported rows</h2>
-            <p>Resolve match suggestions before publishing attendance.</p>
-          </div>
-          <span className="import-count">{visibleRecords.length} rows</span>
-        </div>
-        <div className="import-review-toolbar">
-          <div className="searchbar">
-            <input
-              aria-label="Search imported rows"
-              placeholder="Search name or source row"
-              value={search}
-              disabled={!canWrite}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
-          <Select
-            value={state}
-            onValueChange={(value) => {
-              if (value) setState(value as IntakeState | "ALL");
-            }}
-          >
-            <SelectTrigger
-              aria-label="Review state"
-              className="import-status-trigger"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent
-              align="start"
-              alignItemWithTrigger={false}
-              className="import-status-content"
-              side="bottom"
-            >
-              {STATES.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {item === "ALL" ? "All review states" : stateLabel(item)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={clearAllFilters}
-          >
-            Clear All
-          </button>
-        </div>
-        <div className="intake-layout">
-          <div className="intake-list">
-            {isLoading && (
-              <div className="card-pad faint">Loading intake rows…</div>
-            )}
-            {!isLoading && visibleRecords.length === 0 && (
-              <div className="card-pad faint">
-                No rows in this review state.
-              </div>
-            )}
-            {visibleRecords.map((record) => (
-              <button
-                key={record.id}
-                className={`intake-row ${record.id === selected?.id ? "selected" : ""}`}
-                onClick={() => setSelectedId(record.id)}
-              >
-                <span>
-                  <strong>{displayName(record)}</strong>
-                  <small>{record.source_row_reference}</small>
-                </span>
-                <Badge kind={badgeKind(record.state)}>
-                  {stateLabel(record.state)}
-                </Badge>
-              </button>
-            ))}
-            {hasNextPage && (
-              <div
-                className="row"
-                style={{
-                  justifyContent: "space-between",
-                  gap: 10,
-                  flexWrap: "wrap",
-                  padding: "12px 16px",
-                }}
-              >
-                <button
-                  className="btn btn-ghost"
-                  type="button"
-                  onClick={() => {
-                    void fetchNextPage();
-                  }}
-                  disabled={isFetchingNextPage}
-                >
-                  {isFetchingNextPage ? "Loading more rows…" : "Load more rows"}
-                </button>
-                <span className="faint">
-                  {records.length} rows loaded. Continue to reach older rows.
-                </span>
-              </div>
-            )}
-          </div>
-          <div className="intake-review card-pad">
-            {selected ? (
-              <ReviewPanel
-                key={selected.id}
-                record={selected}
-                onDecision={decideRecord}
-                onPublish={() =>
-                  publish.mutate(selected.id, {
-                    onSuccess: () => feedback.success("Attendance published"),
-                    onError: (error) =>
-                      feedback.errorFrom(error, {
-                        title: "Could not publish attendance",
-                        description: "Try again.",
-                      }),
-                  })
-                }
-                publishing={publish.isPending}
-                deciding={decide.isPending}
-              />
-            ) : (
-              <span className="faint">Select row to review.</span>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <Can permission="attendance.write" centreId={centreId}>
-        <p className="faint" style={{ marginTop: 10 }}>
-          Decisions are durable, centre-scoped and version-checked.
-        </p>
-      </Can>
-    </div>
-  );
-}
-
-function ReviewPanel({
-  record,
-  onDecision,
-  onPublish,
-  publishing,
-  deciding,
-}: {
-  record: IntakeRecord;
-  onDecision: (
-    decision:
-      | "MATCHED"
-      | "TEMPORARY_SUBJECT"
-      | "NEEDS_INFORMATION"
-      | "NOT_A_MATCH"
-      | "REJECTED"
-      | "UNDO",
-    candidate?: IntakeCandidate,
-    reason?: string,
-  ) => void;
-  onPublish: () => void;
-  publishing: boolean;
-  deciding: boolean;
-}) {
-  const [notAMatchReason, setNotAMatchReason] = React.useState("");
-  const [showNotAMatchReason, setShowNotAMatchReason] = React.useState(false);
-  const [reasonDecision, setReasonDecision] = React.useState<
-    "NOT_A_MATCH" | "REJECTED"
-  >("NOT_A_MATCH");
-  const isEditable = ["RECEIVED", "UNMATCHED", "SUGGESTIONS_READY"].includes(
-    record.state,
-  );
-  const canReopen = [
-    "MATCHED",
-    "TEMPORARY_SUBJECT",
-    "NEEDS_INFORMATION",
-    "NOT_A_MATCH",
-    "REJECTED",
-  ].includes(record.state);
-
-  return (
-    <div className="col" style={{ gap: 16 }}>
-      <div className="row" style={{ justifyContent: "space-between", gap: 12 }}>
-        <div>
-          <h3 className="import-review-name">{displayName(record)}</h3>
-        </div>
-        <Badge kind={badgeKind(record.state)}>{stateLabel(record.state)}</Badge>
-      </div>
-      <div className="row" style={{ gap: 18, flexWrap: "wrap" }}>
-        <span>
-          <strong>Mobile</strong>
-          <br />
-          {record.raw_mobile || "Not supplied"}
-        </span>
-        <span>
-          <strong>Email</strong>
-          <br />
-          {record.raw_email || "Not supplied"}
-        </span>
-        <span>
-          <strong>Check-in</strong>
-          <br />
-          {record.event_time
-            ? (formatDisplayDateTime(record.event_time) ?? "Not supplied")
-            : "Not supplied"}
-        </span>
-        <span>
-          <strong>Check-out</strong>
-          <br />
-          {record.event_end_time
-            ? (formatDisplayDateTime(record.event_end_time) ?? "Not supplied")
-            : "Not supplied"}
-        </span>
-      </div>
-      {record.validation_warnings.map((warning) => (
-        <div key={warning} className="notice notice-warn">
-          {warning}
-        </div>
-      ))}
-      <div>
-        <h3 className="import-review-subheading">Candidate matches</h3>
-        <div className="col" style={{ gap: 8, marginTop: 8 }}>
-          {record.candidates.map((candidate) => (
-            <div
-              className="candidate-row"
-              key={`${candidate.target_kind}-${candidate.target_id}`}
-            >
-              <span>
-                <strong>{Math.round(candidate.score * 100)}%</strong>{" "}
-                {candidate.target_kind.toLowerCase()}
-                <small>{candidate.signals.join(" · ")}</small>
-              </span>
-              <Can permission="attendance.write" centreId={record.centre_id}>
-                {isEditable && (
-                  <button
-                    className="btn btn-ghost"
-                    disabled={deciding}
-                    onClick={() =>
-                      onDecision(
-                        candidate.target_kind === "TEMPORARY"
-                          ? "TEMPORARY_SUBJECT"
-                          : "MATCHED",
-                        candidate,
-                      )
-                    }
-                  >
-                    {candidate.target_kind === "TEMPORARY"
-                      ? "Use temporary"
-                      : "Match"}
-                  </button>
-                )}
-              </Can>
-            </div>
-          ))}
-          {!record.candidates.length && (
-            <span className="faint">No candidate meets threshold.</span>
-          )}
-        </div>
-      </div>
-      <Can permission="attendance.write" centreId={record.centre_id}>
-        {isEditable && (
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <button
-              className="btn btn-primary"
-              disabled={deciding}
-              onClick={() => onDecision("TEMPORARY_SUBJECT")}
-            >
-              Create temporary subject
-            </button>
-            <button
-              className="btn btn-ghost"
-              disabled={deciding}
-              onClick={() => onDecision("NEEDS_INFORMATION")}
-            >
-              Needs information
-            </button>
-            <button
-              className="btn btn-ghost"
-              type="button"
-              disabled={deciding}
-              onClick={() => {
-                setReasonDecision("NOT_A_MATCH");
-                setShowNotAMatchReason(true);
-              }}
-            >
-              Not a match
-            </button>
-            <button
-              className="btn btn-ghost"
-              type="button"
-              disabled={deciding}
-              onClick={() => {
-                setReasonDecision("REJECTED");
-                setShowNotAMatchReason(true);
-              }}
-            >
-              Reject row
-            </button>
-          </div>
-        )}
-        {canReopen && (
-          <button
-            className="btn btn-ghost"
-            onClick={() =>
-              onDecision("UNDO", undefined, "Reopened for further review")
-            }
-            disabled={deciding || publishing}
-          >
-            Reopen review
-          </button>
-        )}
-        {(record.state === "MATCHED" ||
-          record.state === "TEMPORARY_SUBJECT") && (
-          <button
-            className="btn btn-primary"
-            onClick={onPublish}
-            disabled={publishing || deciding}
-          >
-            {publishing ? "Publishing…" : "Publish attendance"}
-          </button>
-        )}
-      </Can>
-      {isEditable && showNotAMatchReason && (
-        <Can permission="attendance.write" centreId={record.centre_id}>
-          <div className="col" style={{ gap: 8, maxWidth: 560 }}>
-            <label
-              htmlFor="not-a-match-reason"
-              style={{
-                color: "var(--field-ink)",
-                fontSize: 12.5,
-                fontWeight: 700,
-              }}
-            >
-              {reasonDecision === "REJECTED"
-                ? "Reason for rejecting this row"
-                : "Reason for not matching this row"}
-            </label>
-            <textarea
-              id="not-a-match-reason"
-              value={notAMatchReason}
-              onChange={(event) => setNotAMatchReason(event.target.value)}
-              maxLength={500}
-              required
-              aria-required="true"
-              aria-describedby="not-a-match-reason-help"
-              rows={3}
-            />
-            <span
-              id="not-a-match-reason-help"
-              className="faint"
-              style={{ fontSize: 11.5 }}
-            >
-              Required. Explain why this row is not a match.{" "}
-              {notAMatchReason.length}/500
-            </span>
-            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              <button
-                className="btn btn-primary"
-                type="button"
-                onClick={() =>
-                  onDecision(reasonDecision, undefined, notAMatchReason)
-                }
-                disabled={!notAMatchReason.trim() || deciding}
-              >
-                {deciding
-                  ? "Saving…"
-                  : reasonDecision === "REJECTED"
-                    ? "Confirm rejection"
-                    : "Confirm not a match"}
-              </button>
-              <button
-                className="btn btn-ghost"
-                type="button"
-                onClick={() => {
-                  setNotAMatchReason("");
-                  setShowNotAMatchReason(false);
-                  setReasonDecision("NOT_A_MATCH");
-                }}
-                disabled={deciding}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </Can>
+    <>
+      <button
+        type="button"
+        className="btn btn-ghost"
+        disabled={run.isPending}
+        onClick={check}
+      >
+        {run.isPending ? "Checking for new matches…" : "Check for new matches"}
+      </button>
+      {problem && (
+        <InlineFeedback
+          variant="error"
+          title="Matching was not checked"
+          description={problem}
+        />
       )}
-    </div>
-  );
-}
-
-function TemporarySubjectRow({
-  centreId,
-  subject,
-  eventId,
-  sessionKey,
-}: {
-  centreId: string | null;
-  eventId: string;
-  sessionKey: string;
-  subject: {
-    id: string;
-    first_name?: string | null;
-    last_name?: string | null;
-    active_card_code?: string | null;
-    active_card_assignment_id?: string | null;
-  };
-}) {
-  const issue = useIssueTemporaryCard(subject.id);
-  const transition = useTransitionTemporaryCard();
-  const issueKeys = React.useRef(new Map<string, string>());
-  const issueScope = `${subject.id}:${centreId ?? ""}:${eventId.trim()}:${sessionKey.trim()}`;
-  const name =
-    [subject.first_name, subject.last_name].filter(Boolean).join(" ") ||
-    "Unnamed subject";
-  return (
-    <div className="candidate-row">
-      <span>
-        <strong>{name}</strong>
-        <small>
-          {subject.active_card_code
-            ? `Card ${subject.active_card_code}`
-            : "No card"}
-        </small>
-      </span>
-      <Can permission="attendance.write" centreId={centreId}>
-        {!subject.active_card_code && (
-          <button
-            className="btn btn-ghost"
-            disabled={issue.isPending || !eventId.trim() || !sessionKey.trim()}
-            onClick={() => {
-              if (!centreId) return;
-              const idempotencyKey =
-                issueKeys.current.get(issueScope) ?? crypto.randomUUID();
-              issueKeys.current.set(issueScope, idempotencyKey);
-              issue.mutate(
-                {
-                  centre_id: centreId,
-                  event_id: eventId.trim(),
-                  session_key: sessionKey.trim(),
-                  idempotency_key: idempotencyKey,
-                },
-                {
-                  onSuccess: (data) => {
-                    issueKeys.current.delete(issueScope);
-                    feedback.success(`Card ${data.display_code} issued`);
-                  },
-                  onError: (error) => {
-                    const normalized = normalizeApiError(error, {
-                      title: "Could not issue card",
-                      description: "Try again.",
-                    });
-                    if (normalized.status === 409) {
-                      issueKeys.current.delete(issueScope);
-                    }
-                    feedback.error({
-                      title: normalized.title,
-                      description: normalized.description,
-                    });
-                  },
-                },
-              );
-            }}
-          >
-            Issue
-          </button>
-        )}
-        {subject.active_card_assignment_id && (
-          <button
-            className="btn btn-ghost"
-            disabled={transition.isPending}
-            onClick={() =>
-              centreId &&
-              transition.mutate(
-                {
-                  assignmentId: subject.active_card_assignment_id!,
-                  centreId,
-                  transition: "RETURN",
-                },
-                {
-                  onSuccess: () => feedback.success("Card returned"),
-                  onError: (error) =>
-                    feedback.errorFrom(error, {
-                      title: "Could not return card",
-                      description: "Try again.",
-                    }),
-                },
-              )
-            }
-          >
-            Return
-          </button>
-        )}
-      </Can>
-    </div>
+    </>
   );
 }

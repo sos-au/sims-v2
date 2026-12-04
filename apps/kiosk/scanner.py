@@ -13,6 +13,7 @@ import logging
 import logging.handlers
 import socket
 import glob
+from urllib.parse import urlsplit, urlunsplit
 from config import home_url, api_base_url, cookie_domain, username, password, reload_interval, load_interval, zoom_level, shift, internal_ip, log_file_path
 
 # Configure logging to both console and file with WatchedFileHandler
@@ -27,8 +28,27 @@ logging.getLogger().setLevel(logging.INFO)
 
 
 SESSION_REFRESH_INTERVAL = 1800  # re-authenticate every 30 minutes
+KIOSK_PAGE_LIMIT_SECONDS = 60
 
 _last_auth_time = 0
+
+
+def kiosk_check_in_url(data):
+    """Open a SIMS card scan on the kiosk check-in page; leave other scans as they are."""
+    parts = urlsplit(data)
+    if parts.scheme not in ("http", "https") or parts.path != "/check-in":
+        return data
+    return urlunsplit(parts._replace(path="/kiosk/check-in"))
+
+
+def should_return_home(now, last_scan_time, last_change_time, idle_seconds):
+    """Wait idle_seconds after the last scan or screen change, so a result
+    shown late still gets its full time; never hold a page past the limit."""
+    idle_since = max(last_scan_time, last_change_time)
+    return (
+        now - idle_since >= idle_seconds
+        or now - last_scan_time >= KIOSK_PAGE_LIMIT_SECONDS
+    )
 
 
 def api_login(driver):
@@ -131,6 +151,7 @@ def prevent_back_gesture(driver):
 def capture_output_from_2d_scanner():
     last_scan_time = time.time()
     last_load_time = 0  # Initialize last_load_time
+    last_change_time = 0  # Last time the page content changed
     last_page_source = None  # Initialize last_page_source
     driver = None  # Initialize driver variable
     ser = None  # Initialize serial port variable
@@ -213,7 +234,11 @@ def capture_output_from_2d_scanner():
                         ensure_session(driver)
 
                         try:
-                            driver.execute_script(f"window.open('{data}', '_self');")
+                            # Passed as an argument so a quote in the scan cannot break the script.
+                            driver.execute_script(
+                                "window.open(arguments[0], '_self');",
+                                kiosk_check_in_url(data),
+                            )
                             prevent_back_gesture(driver)  # Add CSS to prevent back navigation after opening new URL
                             prevent_text_selection(driver)  # Add CSS to prevent text selection after new URL
 
@@ -244,8 +269,10 @@ def capture_output_from_2d_scanner():
                         last_load_time = time.time()
                         logging.info(f"Reloaded home URL after {reload_interval} seconds of inactivity.")
 
-                    # Check if it's been load_interval seconds since the last scan
-                    if time.time() - last_scan_time >= load_interval:
+                    # Check if it's been load_interval seconds since the last scan or screen change
+                    if should_return_home(
+                        time.time(), last_scan_time, last_change_time, load_interval
+                    ):
                         # Load home URL after load_interval seconds of inactivity
                         if driver.current_url != home_url:
                             ensure_session(driver)
@@ -265,6 +292,7 @@ def capture_output_from_2d_scanner():
                         prevent_back_gesture(driver)  # Add CSS to prevent back navigation after page source change
                         prevent_text_selection(driver)  # Add CSS to prevent text selection after page change
                         last_page_source = page_source
+                        last_change_time = time.time()
 
                 except SerialException as e:
                     logging.error("Serial port error: %s", e)

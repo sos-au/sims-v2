@@ -8,6 +8,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import type {
+  AllocationDemandPeopleResponse,
+  CurrentUser,
   AllocationReportResponse,
   ReportEvent,
   SevaDemandCreate,
@@ -18,6 +20,8 @@ import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { centreScopeEnabled, centreScopeParams } from "@/lib/centre-scope";
 import { queryKeys } from "@/lib/query-keys";
+import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { isNationalTourPlanner } from "@/lib/tour-allocation";
 
 export type {
   AllocationReportResponse,
@@ -28,6 +32,35 @@ export type {
   SevaDemandRow,
   SevaDemandUpdate,
 } from "@/lib/api-types";
+
+export function useAllocationDemandPeople(demandId: string, basis: string) {
+  const { user } = useCurrentUser();
+  return useQuery({
+    // Names are permission-scoped and are not kept after the row closes.
+    queryKey: [
+      ...queryKeys.allocation.reportAll,
+      "people",
+      demandId,
+      basis,
+      user?.id,
+      user?.is_national,
+      user?.national_permissions,
+      user?.permissions_by_centre,
+      user?.roles,
+    ],
+    enabled: !!user,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) =>
+      (
+        await api.get<AllocationDemandPeopleResponse>(
+          `/api/v1/reports/allocation/demands/${encodeURIComponent(demandId)}/people`,
+          { signal },
+        )
+      ).data,
+  });
+}
 
 export interface AllocationFilters {
   centreId: string | null;
@@ -50,7 +83,24 @@ function filterParams(p: AllocationFilters) {
   };
 }
 
+function permissionScope(user: CurrentUser, permission: string) {
+  return user.national_permissions.includes(permission)
+    ? "national"
+    : Object.keys(user.permissions_by_centre)
+        .filter((id) => user.permissions_by_centre[id].includes(permission))
+        .sort();
+}
+
 export function useAllocationReport(p: AllocationFilters, enabled = true) {
+  const { user } = useCurrentUser();
+  // Responses are permission-dependent, even with identical event filters.
+  // Never reuse a planner's counts or a previous reader's centre scope.
+  const view = user && {
+    userId: user.id,
+    tourPlanner: isNationalTourPlanner(user),
+    readScope: permissionScope(user, "reports.allocation.read"),
+    peopleScope: permissionScope(user, "sevadar.read"),
+  };
   return useQuery({
     queryKey: queryKeys.allocation.report(
       p.centreId,
@@ -59,13 +109,17 @@ export function useAllocationReport(p: AllocationFilters, enabled = true) {
       p.areaId ?? "",
       p.subAreaId ?? "",
       p.limit ?? 1000,
+      view,
     ),
-    enabled: enabled && centreScopeEnabled(p.centreId, p.allCentres ?? false),
+    enabled:
+      !!user &&
+      enabled &&
+      centreScopeEnabled(p.centreId, p.allCentres ?? false),
     staleTime: CACHE_POLICY.operational,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const { data } = await api.get<AllocationReportResponse>(
         "/api/v1/reports/allocation",
-        { params: filterParams(p) },
+        { params: filterParams(p), signal },
       );
       return data;
     },
@@ -144,6 +198,7 @@ export function useCreateSevaDemand(centreId: string | null) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.allocation.demand(centreId) });
       qc.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
+      qc.invalidateQueries({ queryKey: queryKeys.tourEoi.startedAllocations });
     },
   });
 }
@@ -167,6 +222,7 @@ export function useUpdateSevaDemand(centreId: string | null) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.allocation.demand(centreId) });
       qc.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
+      qc.invalidateQueries({ queryKey: queryKeys.tourEoi.startedAllocations });
     },
   });
 }
@@ -180,6 +236,7 @@ export function useSoftDeleteSevaDemand(centreId: string | null) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.allocation.demand(centreId) });
       qc.invalidateQueries({ queryKey: queryKeys.allocation.reportAll });
+      qc.invalidateQueries({ queryKey: queryKeys.tourEoi.startedAllocations });
     },
   });
 }

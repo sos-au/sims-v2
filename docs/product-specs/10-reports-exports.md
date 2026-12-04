@@ -62,9 +62,9 @@ allocated variance report and authorised CSV without mutating demand or assignme
   (`GET /api/v1/families/export`; permission `family.export`). **Waitlist CSV (EXP-04)**
   on `/waitlist` (`GET /api/v1/waitlist/export`; permission `waitlist.export`). **Seva
   assignment CSV (EXP-05)** on `/sevadars` (`GET /api/v1/seva/export`; permission
-  `seva.export`; distinct from RPT-04). **ID-card register CSV (EXP-06)** on
-  `/id-cards` (`GET /api/v1/id-cards/export`; permission `id_cards.export`; distinct
-  from Paper Print PDF). **Attendance register CSV (RPT-08)** on `/attendance`
+  `seva.export`; distinct from RPT-04).
+  The ID-card register CSV (EXP-06) was removed by the owner on 2026-11-09.
+  **Attendance register CSV (RPT-08)** on `/attendance`
   (`GET /api/v1/attendance/register/export`; permission `attendance.export`;
   distinct from dashboard month-bucket CSV and RPT-01). Demand planning lives
   at `/allocation` (Spec 06). Sidebar **Reports** lands on the `/reports` hub
@@ -80,7 +80,7 @@ allocated variance report and authorised CSV without mutating demand or assignme
   required before retirement. RPT-01 closed 2026-08-06; RPT-04 closed 2026-08-06;
   RPT-08 closed 2026-08-06; EXP-01 closed 2026-08-06; EXP-02 closed 2026-08-06;
   EXP-03 closed 2026-08-06; EXP-04 closed 2026-08-06; EXP-05 closed 2026-08-06;
-  EXP-06 closed 2026-08-06. EXP-08 deferred pending Product-named list surfaces.
+  EXP-06 removed by the owner on 2026-11-09. EXP-08 deferred pending Product-named list surfaces.
 - Specified but not implemented: remaining catalogue gaps in
   [v1 catalogue inventory](#v1-catalogue-inventory-plan-step-1), server-generated
   PDF records (Decision 013) and criteria-driven alerts.
@@ -130,7 +130,7 @@ retirement and missing; **Retired** = Decision 028 (do not rebuild);
 | EXP-03 | Family changelist CSV | `/sangat` Households + `GET /api/v1/families/export` (`family_list.csv`) | **Shipped** (2026-08-06) | Suburb search filter; columns Family ID, Suburb, State, Postcode, Centre, Sangat/Sevadar counts, Members, Comments. Provenance + TOTP; `family.export`. |
 | EXP-04 | Waitlist changelist CSV | `/waitlist` + `GET /api/v1/waitlist/export` (`waitlist_list.csv`) | **Shipped** (2026-08-06) | List-aligned filters (default excludes REMOVED). Columns Queue #, Entry/Sangat IDs, names, gender, birth year, suburb, centre, status, Wednesday/available, transport, caller, contact tries, added, rotation cycle, notes. Provenance + TOTP; `waitlist.export`. |
 | EXP-05 | Seva assignment changelist CSV (`SevaAdmin`) | `/sevadars` + `GET /api/v1/seva/export` (`seva_assignment_list.csv`) | **Shipped** (2026-08-06) | Distinct from RPT-04: ACTIVE/CLOSED/INACTIVE (soft-deleted excluded); no cert columns. Columns Seva/Sevadar/Legacy IDs, names, Centre, Category, Area, Sub-area, Role, Status, Start/End, Event, Comments. Filters: centre, category, status, role, seva area, event, search. Provenance + TOTP; `seva.export`. |
-| EXP-06 | ID-card register changelist CSV (`Sevadar_IDCardAdmin`) | `/id-cards` + `GET /api/v1/id-cards/export` (`id_card_list.csv`) | **Shipped** (2026-08-06) | List-aligned filters (centre, status, expires_before, q, sevadar). Columns Card ID/Code, Sevadar/Legacy IDs, names, Centre, Status, Issued/Expires, Is Expired, handover fields, replace links, Comments. Soft-deleted persons excluded. Provenance + TOTP; `id_cards.export`. Distinct from Paper Print PDF. |
+| EXP-06 | ID-card register changelist CSV | None. Removed. | **Removed** (owner, 2026-11-09) | The owner does not need a CSV export of ID cards. The ID Cards screen and the profile ID section cover the need. The route, the permission and the audit actions are gone. |
 | EXP-07 | Sevadar Availability changelist CSV | Runtime removed | Retired | Decision 028 / Plan 24 — do not rebuild |
 | EXP-08 | Certificates / documents / other `CustomModelAdmin` lists | No generic list CSV | Deferred | No Product-named centre-wide certificate/document list UI; compliance CSV covers WWCC ops. Bound feature exports as Product names them. |
 
@@ -160,7 +160,7 @@ PAR-018 RECORD persistence remains Plan 08 Pkg 3.
 CSV (RPT-01), seva report CSV (RPT-04), **attendance register CSV (RPT-08)**,
 **sevadar list CSV (EXP-01)**, **sangat person list CSV (EXP-02)**, **family list
 CSV (EXP-03)**, **waitlist CSV (EXP-04)**, **seva assignment CSV (EXP-05)**,
-**ID-card register CSV (EXP-06)**, attendance dashboard CSV, sangat-attendance,
+attendance dashboard CSV, sangat-attendance,
 allocation, compliance CSVs (+ rotation/audit as non-parity). **Gaps:** EXP-08
 deferred (no Product-named certificate/document list UI; compliance CSV covers
 WWCC ops).

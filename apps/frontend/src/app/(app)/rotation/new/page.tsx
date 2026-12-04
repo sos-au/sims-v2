@@ -66,7 +66,7 @@ export default function NewRotationPage() {
   const [step, setStep] = React.useState(0);
   const [categoryId, setCategoryId] = React.useState("");
   const [year, setYear] = React.useState<number | null>(null);
-  const defaultYear = Number(getTodayIsoDate(centre?.timezone).slice(0, 4));
+  const defaultYear = Number(getTodayIsoDate().slice(0, 4));
   const selectedYear = year ?? defaultYear;
   const [cycle, setCycle] = React.useState<{ id: string; name: string } | null>(
     null,
@@ -178,7 +178,7 @@ export default function NewRotationPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · New rotation</div>
-          <h1 className="title">Create a rotation</h1>
+          <h1 className="title">Create a Rotation</h1>
           <p className="subtitle">
             Pick a category, add the sevadars, bring in waitlist sangat people,
             then start.

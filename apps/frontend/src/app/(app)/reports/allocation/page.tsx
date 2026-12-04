@@ -13,10 +13,12 @@ import * as React from "react";
 import Link from "next/link";
 import { feedback } from "@/lib/feedback";
 import { Can } from "@/components/can";
+import { AllocatedCount } from "@/components/allocation/allocated-count";
 import { Icon } from "@/components/icon";
 import { Badge, Field, Stat, inputStyle } from "@/components/primitives";
 import type { BadgeKind } from "@/components/primitives";
 import { useCentre } from "@/components/centre-context";
+import { centreScopeEnabled } from "@/lib/centre-scope";
 import { useSevaAreaFullTree } from "@/lib/areas-api";
 import {
   downloadAllocationCsv,
@@ -113,7 +115,7 @@ export default function AllocationReportPage() {
   if (!canRead) {
     return (
       <div className="page fade-in">
-        <h1 className="title">Allocation report</h1>
+        <h1 className="title">Allocation Report</h1>
         <p className="subtitle">
           You need <code>reports.allocation.read</code> to view this report.
         </p>
@@ -121,8 +123,12 @@ export default function AllocationReportPage() {
     );
   }
 
-  const summary = data?.summary;
-  const allRows = data?.rows ?? [];
+  const report =
+    centreScopeEnabled(centreId, isAllCentres) && !isLoading && !isError
+      ? data
+      : undefined;
+  const summary = report?.summary;
+  const allRows = report?.rows ?? [];
   const q = search.trim().toLowerCase();
   const rows = q
     ? allRows.filter((row) => {
@@ -139,9 +145,9 @@ export default function AllocationReportPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{centre?.name ?? "…"} · Reports</div>
-          <h1 className="title">Allocation report</h1>
+          <h1 className="title">Allocation Report</h1>
           <p className="subtitle">
-            Demand versus distinct active sevadars.{" "}
+            Required and allocated places by event and seva area.{" "}
             <Link href="/allocation">Edit demand</Link>
           </p>
         </div>
@@ -150,7 +156,7 @@ export default function AllocationReportPage() {
             type="button"
             className="btn btn-ghost"
             onClick={onExport}
-            disabled={exporting || isLoading}
+            disabled={exporting || !report}
           >
             <Icon name="download" style={{ width: 14, height: 14 }} />
             {exporting ? "Exporting…" : "Download CSV"}
@@ -214,9 +220,11 @@ export default function AllocationReportPage() {
           >
             Clear All
           </button>
-          <span className="muted list-toolbar-results">
-            {rows.length.toLocaleString()} results
-          </span>
+          {report && (
+            <span className="muted list-toolbar-results">
+              {rows.length.toLocaleString()} results
+            </span>
+          )}
         </div>
 
         {moreOpen && (
@@ -268,7 +276,11 @@ export default function AllocationReportPage() {
       </div>
 
       {isError && (
-        <div className="empty card card-pad" style={{ marginBottom: 16 }}>
+        <div
+          role="alert"
+          className="empty card card-pad"
+          style={{ marginBottom: 16 }}
+        >
           Could not load report.{" "}
           <button
             type="button"
@@ -279,15 +291,32 @@ export default function AllocationReportPage() {
           </button>
         </div>
       )}
-      {isLoading && <div className="empty card card-pad">Loading report…</div>}
-      {!isLoading && !isError && rows.length === 0 && (
+      {isLoading && (
+        <div role="status" className="empty card card-pad">
+          Loading report…
+        </div>
+      )}
+      {!isLoading && !isError && !report && (
         <div className="empty card card-pad">
-          No active demand rows for the current filters.
+          Allocation report unavailable for this centre selection.
+        </div>
+      )}
+      {report && rows.length === 0 && (
+        <div className="empty card card-pad">
+          {q && allRows.length > 0
+            ? "No event or area matches your search."
+            : "No active demand rows for the current filters."}
         </div>
       )}
 
-      {summary && (
+      {summary && summary.row_count > 0 && (
         <>
+          <p className="muted">
+            {allRows.some((r) => r.allocation_source === "tour_planner") &&
+              "Planned placements are saved in the Tour EOI planner, not live seva assignments. "}
+            {allRows.some((r) => r.allocation_source !== "tour_planner") &&
+              "Live seva counts distinct sevadars with active assignments."}
+          </p>
           <div
             className="row"
             style={{ gap: 12, flexWrap: "wrap", marginBottom: 16 }}
@@ -334,7 +363,9 @@ export default function AllocationReportPage() {
                 <tbody>
                   {rows.map((row) => (
                     <tr
-                      key={`${row.event_id}:${row.seva_area_id}`}
+                      key={
+                        row.demand_id ?? `${row.event_id}:${row.seva_area_id}`
+                      }
                       style={{ cursor: "default" }}
                     >
                       <td style={{ fontWeight: 600 }}>{row.event_name}</td>
@@ -342,7 +373,9 @@ export default function AllocationReportPage() {
                         {row.sub_area_name ?? row.seva_area_name}
                       </td>
                       <td>{row.required_count}</td>
-                      <td>{row.allocated}</td>
+                      <td>
+                        <AllocatedCount row={row} />
+                      </td>
                       <td>
                         <Badge kind={statusBadgeKind(row.status)}>
                           {row.status}
@@ -356,7 +389,8 @@ export default function AllocationReportPage() {
           )}
           <p className="faint" style={{ fontSize: 12, marginTop: 8 }}>
             Summary · {summary.row_count} row
-            {summary.row_count === 1 ? "" : "s"} (filters apply before totals)
+            {summary.row_count === 1 ? "" : "s"}. Text search narrows the list,
+            not these totals.
           </p>
         </>
       )}

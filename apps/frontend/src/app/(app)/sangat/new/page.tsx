@@ -12,12 +12,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { SuburbInput } from "@/components/suburb-input";
+import { FamilySearchCombobox } from "@/components/families/family-search-combobox";
 import { DuplicateReviewDialog } from "@/components/sangat/duplicate-review-dialog";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { BirthYearSelect } from "@/components/birth-year-select";
 import {
   useCreateSangat,
-  useFamilies,
   uploadFamilyPhoneTree,
   type SangatCreate,
 } from "@/lib/sangat-api";
@@ -28,7 +28,6 @@ import {
 } from "@/lib/duplicate-matching-api";
 import { queryKeys } from "@/lib/query-keys";
 import { getApiErrorDetail } from "@/lib/api-error";
-import { familyOptionLabel } from "@/lib/family-utils";
 import type {
   ContactPreference,
   FamilyItem,
@@ -76,8 +75,13 @@ function Field({
   );
 }
 
+const familyChoiceLabelStyle: React.CSSProperties = {
+  fontSize: 12.5,
+  fontWeight: 700,
+  color: "var(--ink-soft)",
+};
+
 type FamilyMode = "existing" | "new";
-const FAMILY_OPTION_LIMIT = 50;
 const PHONE_TREE_ACCEPT = ".pdf,.doc,.docx,.jpg,.jpeg,.png";
 
 export default function AddSangatPage() {
@@ -111,36 +115,9 @@ export default function AddSangatPage() {
   );
   const phoneTreeInputRef = React.useRef<HTMLInputElement>(null);
   const [isUploadingPhoneTree, setIsUploadingPhoneTree] = React.useState(false);
-  const [familySearchInput, setFamilySearchInput] = React.useState("");
-  const [familySearch, setFamilySearch] = React.useState("");
   const [selectedFamily, setSelectedFamily] = React.useState<FamilyItem | null>(
     null,
   );
-  React.useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      setFamilySearch(familySearchInput.trim());
-    }, 250);
-    return () => window.clearTimeout(timeout);
-  }, [familySearchInput]);
-  const {
-    data: families = [],
-    isFetching: familiesFetching,
-    isError: familyLookupError,
-    refetch: retryFamilyLookup,
-  } = useFamilies({
-    centreId,
-    search: familySearch,
-    limit: FAMILY_OPTION_LIMIT,
-  });
-  const familyLookupPending =
-    familySearchInput.trim() !== familySearch || familiesFetching;
-  const familyOptions =
-    selectedFamily?.centre_id === centreId &&
-    !families.some((family) => family.id === selectedFamily.id)
-      ? [selectedFamily, ...families]
-      : families;
-  const familySelectDisabled =
-    familyLookupError || (familyLookupPending && familyOptions.length === 0);
 
   type SangatCreateForm = Omit<
     SangatCreate,
@@ -223,21 +200,19 @@ export default function AddSangatPage() {
 
   const canSave =
     !!centreId &&
+    !!form.title &&
     !!(form.first_name ?? "").trim() &&
     !!(form.last_name ?? "").trim() &&
     !!form.gender &&
     (!form.waitlist.on_waitlist ||
       (form.waitlist.birth_year != null &&
         !!form.waitlist.current_occupation?.trim())) &&
-    (familyMode === "new"
-      ? !!(form.new_suburb ?? "").trim()
-      : !familyLookupError && !!familyId);
+    (familyMode === "new" ? !!(form.new_suburb ?? "").trim() : !!familyId);
 
   const onSave = () => {
     setSubmitError(null);
     if (!centreId) return feedback.error("Select a centre first");
-    if (familyMode === "existing" && familyLookupError)
-      return feedback.error("Family lookup must recover before saving");
+    if (!form.title) return feedback.error("Title is required");
     if (!(form.first_name ?? "").trim())
       return feedback.error("First name is required");
     if (!(form.last_name ?? "").trim())
@@ -264,6 +239,7 @@ export default function AddSangatPage() {
       alt_phone: form.alt_phone,
       title: form.title,
       middle_name: form.middle_name,
+      preferred_name: form.preferred_name,
       contact_preference: form.contact_preference,
       comments: form.comments,
       duplicate_field_decisions: {},
@@ -364,18 +340,6 @@ export default function AddSangatPage() {
             the family.
           </p>
         </div>
-        <button
-          className="btn btn-primary"
-          disabled={!canSave || create.isPending || isUploadingPhoneTree}
-          onClick={onSave}
-        >
-          <Icon name="check" />
-          {isUploadingPhoneTree
-            ? "Uploading form…"
-            : create.isPending
-              ? "Saving…"
-              : "Save"}
-        </button>
       </div>
       {submitError && (
         <InlineFeedback
@@ -445,7 +409,7 @@ export default function AddSangatPage() {
         style={{ gap: 18, padding: 22, maxWidth: 720, marginTop: 8 }}
       >
         <div className="task8-form-grid">
-          <Field label="Title">
+          <Field label="Title" required>
             <select
               style={inputStyle}
               value={form.title ?? ""}
@@ -563,100 +527,47 @@ export default function AddSangatPage() {
           }}
         >
           <div style={{ fontSize: 13, fontWeight: 700 }}>Household</div>
-          <Field label="Find existing family">
-            <input
-              style={inputStyle}
-              maxLength={100}
-              aria-label="Find existing family"
-              value={familySearchInput}
-              onChange={(e) => {
-                setFamilySearchInput(e.target.value);
-                if (form.family_mode === "existing") {
-                  set("family_mode", "new");
-                  set("family_id", "");
-                  setSelectedFamily(null);
-                }
+          <div className="col" style={{ gap: 6 }}>
+            <span style={familyChoiceLabelStyle}>Join an existing family</span>
+            <FamilySearchCombobox
+              centreId={centreId}
+              value={familyId}
+              onChange={(id, family) => {
+                set("family_mode", "existing");
+                set("family_id", id);
+                set("new_suburb", "");
+                setSelectedFamily(family);
               }}
-              placeholder="Search suburb or member name"
+              pinnedFamilies={
+                selectedFamilyForCentre ? [selectedFamilyForCentre] : []
+              }
+              style={{ width: "100%", minWidth: 0 }}
             />
-          </Field>
-          {!familyLookupError && familySearch ? (
-            <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
-              {familyLookupPending
-                ? "Searching families…"
-                : `${families.length} famil${families.length === 1 ? "y" : "ies"} match — pick one below`}
-            </p>
-          ) : null}
-          {familyLookupError ? (
-            <div className="row" style={{ gap: 10, alignItems: "center" }}>
-              <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
-                Existing family lookup unavailable. You can continue with a new
-                family or retry before selecting an existing family.
-              </p>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => void retryFamilyLookup()}
-              >
-                Retry lookup
-              </button>
-            </div>
-          ) : null}
-          {!familyLookupError && families.length >= FAMILY_OPTION_LIMIT ? (
-            <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
-              Showing first {FAMILY_OPTION_LIMIT} families. Refine search for
-              more.
-            </p>
-          ) : null}
-          <Field label="Family" required>
-            <select
-              style={inputStyle}
-              aria-label="Family selection"
-              disabled={familySelectDisabled}
-              value={familyMode === "new" ? "__new__" : familyId}
-              onChange={(e) => {
-                if (e.target.value === "__new__") {
+          </div>
+          <div className="col" style={{ gap: 6 }}>
+            <span style={familyChoiceLabelStyle}>
+              Or select a suburb to assign this sangat member to a new family.
+            </span>
+            <SuburbInput
+              value={form.new_suburb}
+              onChange={(v) => {
+                set("new_suburb", v);
+                if (v.trim()) {
                   set("family_mode", "new");
                   set("family_id", "");
                   setSelectedFamily(null);
-                } else {
-                  set("family_mode", "existing");
-                  set("family_id", e.target.value);
-                  setSelectedFamily(
-                    families.find((family) => family.id === e.target.value) ??
-                      null,
-                  );
-                  setFamilySearchInput("");
-                  setFamilySearch("");
                 }
               }}
-            >
-              <option value="__new__">Create new one-person family…</option>
-              <option value="" disabled={familyMode === "existing"}>
-                Select an existing family…
-              </option>
-              {familyOptions.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {familyOptionLabel(f)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {familyMode === "new" ? (
-            <Field label="Suburb" required>
-              <SuburbInput
-                value={form.new_suburb}
-                onChange={(v) => set("new_suburb", v)}
-                state={centre?.state}
-                required
-                placeholder="Select a suburb"
-              />
-            </Field>
-          ) : (
+              state={centre?.state}
+              required={familyMode === "new"}
+              placeholder="Suburb for new one-person household"
+            />
+          </div>
+          {familyMode === "existing" ? (
             <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>
               Suburb comes from the selected family.
             </p>
-          )}
+          ) : null}
           <div className="phone-tree-pending" style={{ cursor: "default" }}>
             <span className="row" style={{ gap: 8 }}>
               <Icon name="file" style={{ width: 16, height: 16 }} />
@@ -717,7 +628,6 @@ export default function AddSangatPage() {
                 style={inputStyle}
                 value={form.waitlist.birth_year}
                 onChange={(birthYear) => setWaitlist({ birth_year: birthYear })}
-                timeZone={centre?.timezone}
               />
             </Field>
             <Field label="Current occupation" required>
@@ -731,6 +641,36 @@ export default function AddSangatPage() {
             </Field>
           </div>
         )}
+      </div>
+
+      {/* sticky footer */}
+      <div
+        className="row"
+        style={{
+          justifyContent: "flex-end",
+          gap: 10,
+          position: "sticky",
+          bottom: 0,
+          background: "var(--paper)",
+          padding: "14px 0",
+          borderTop: "1px solid var(--line)",
+        }}
+      >
+        <Link className="btn btn-ghost" href="/sangat">
+          Cancel
+        </Link>
+        <button
+          className="btn btn-primary"
+          disabled={!canSave || create.isPending || isUploadingPhoneTree}
+          onClick={onSave}
+        >
+          <Icon name="plus" />{" "}
+          {isUploadingPhoneTree
+            ? "Uploading form…"
+            : create.isPending
+              ? "Saving…"
+              : "Create Sangat Person"}
+        </button>
       </div>
       <DuplicateReviewDialog
         showEmail={false}

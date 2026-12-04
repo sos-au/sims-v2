@@ -1,8 +1,7 @@
 """Add language + sevadar_language tables (clean multi-select for sevadar languages).
 
 Replaces the legacy ENG/HIN/PUN checkboxes plus the messy ``other_languages``
-free-text with a single clean catalog. Seeded + migrated by
-scripts/migrate_languages.py.
+free-text with a single clean catalog. Seeded by the v1 migration tool.
 
 Revision ID: 0009_languages
 Revises: 0008_suburb

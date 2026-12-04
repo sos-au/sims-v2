@@ -19,6 +19,7 @@ from scripts.build_desktop import (
     validate_packaged_migrations,
     write_frontend_log_wrapper,
     write_launchers,
+    write_state_config_template,
 )
 from scripts.desktop_common import (
     TARGETS,
@@ -109,14 +110,64 @@ class DesktopReleaseTests(unittest.TestCase):
                         build_desktop, "download_node", return_value=Path("node")
                     ),
                     patch.object(build_desktop, "extract_node"),
-                    patch.object(build_desktop, "copy_tree"),
+                    patch.object(build_desktop, "copy_tree") as copy_tree,
                     patch.object(build_desktop, "validate_package_layout"),
                 ):
                     build(args)
                 self.assertTrue(args.output.is_absolute())
+                repo_root = Path(build_desktop.__file__).resolve().parents[1]
+                package_dir = args.output / build_desktop.package_name(
+                    "0.1.0", "macos-arm64", "development"
+                )
+                copy_tree.assert_any_call(
+                    repo_root / "apps/kiosk", package_dir / "kiosk"
+                )
+                self.assertEqual(
+                    (package_dir / "Readme.txt").read_bytes(),
+                    (repo_root / "packaging/desktop/Readme.txt").read_bytes(),
+                )
                 self.assertTrue(args.node_cache.is_absolute())
             finally:
                 os.chdir(previous)
+
+    def test_build_places_kiosk_and_readme_once_at_package_root(self):
+        import scripts.build_desktop as build_desktop
+
+        with tempfile.TemporaryDirectory() as temporary:
+            args = type("Args", (), {})()
+            args.source_sha = "a" * 40
+            args.version = "0.1.0"
+            args.target = "macos-arm64"
+            args.output = Path(temporary) / "dist"
+            args.node_cache = Path(temporary) / "node-cache"
+            args.channel = "development"
+            args.signing_status = "unsigned"
+            args.signer = ""
+            args.stage_only = True
+            args.include_docs = True
+            with (
+                patch.object(build_desktop, "validate_version"),
+                patch.object(build_desktop, "validate_source"),
+                patch.object(build_desktop, "validate_host"),
+                patch.object(build_desktop, "validate_sqlite_runtime", return_value="wal"),
+                patch.object(build_desktop, "source_migration_head", return_value="head"),
+                patch.object(build_desktop, "build_backend"),
+                patch.object(build_desktop, "validate_packaged_migrations"),
+                patch.object(build_desktop, "build_frontend"),
+                patch.object(build_desktop, "write_frontend_log_wrapper"),
+                patch.object(build_desktop, "download_node", return_value=Path("node")),
+                patch.object(build_desktop, "extract_node"),
+                patch.object(build_desktop, "validate_package_layout"),
+            ):
+                build(args)
+            package_dir = args.output / build_desktop.package_name(
+                "0.1.0", "macos-arm64", "development"
+            )
+            self.assertTrue((package_dir / "kiosk/scanner.py").is_file())
+            self.assertTrue((package_dir / "kiosk/config.py").is_file())
+            self.assertTrue((package_dir / "Readme.txt").is_file())
+            self.assertTrue((package_dir / "docs/UPGRADE.md").is_file())
+            self.assertFalse((package_dir / "docs/Readme.txt").exists())
 
     def test_build_rejects_wrong_node_version(self):
         root = Path(__file__).resolve().parents[2]
@@ -298,10 +349,22 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn("if not defined SIMS_DATA_DIR", start)
             self.assertIn('set "BIND_PORT=8000"', start)
             self.assertIn('set "PORT=%SIMS_FRONTEND_PORT%"', start)
-            self.assertIn('set "HOSTNAME=127.0.0.1"', start)
+            self.assertIn('set "HOSTNAME=0.0.0.0"', start)
+            # The card origin comes from sims-config.env, so a launcher value
+            # would override every state's configured origin.
+            self.assertNotIn("PUBLIC_APP_ORIGIN", start)
+            self.assertNotIn("ALLOWED_ORIGINS", start)
             self.assertIn(
-                "PUBLIC_APP_ORIGIN=http://localhost:%SIMS_FRONTEND_PORT%", start
+                'copy /Y "%~dp0backend\\sims-config.env" '
+                '"%SIMS_DATA_DIR%\\sims-config.env"',
+                start,
             )
+            # An all-comment template must not overwrite the data-folder copy.
+            self.assertLess(start.index("findstr"), start.index("copy /Y"))
+            self.assertLess(
+                start.index('mkdir "%SIMS_DATA_DIR%"'), start.index("sims-config.env")
+            )
+            self.assertLess(start.index("sims-config.env"), start.index("BACKEND_EXE"))
             self.assertIn(":assert_process", start)
             self.assertIn('start "" "http://localhost:', start)
             self.assertIn("--checkpoint", stop)
@@ -316,10 +379,17 @@ class DesktopReleaseTests(unittest.TestCase):
             self.assertIn("export BIND_PORT=8000", mac_start)
             self.assertIn("export SIMS_FRONTEND_PORT=3000", mac_start)
             self.assertIn('export PORT="$SIMS_FRONTEND_PORT"', mac_start)
-            self.assertIn("export HOSTNAME=127.0.0.1", mac_start)
+            self.assertIn("export HOSTNAME=0.0.0.0", mac_start)
+            self.assertNotIn("PUBLIC_APP_ORIGIN", mac_start)
+            self.assertNotIn("ALLOWED_ORIGINS", mac_start)
             self.assertIn(
-                'export PUBLIC_APP_ORIGIN="http://localhost:$SIMS_FRONTEND_PORT"',
+                'cp "$ROOT/backend/sims-config.env" "$SIMS_DATA_DIR/sims-config.env"',
                 mac_start,
+            )
+            self.assertLess(mac_start.index("grep -Eq"), mac_start.index('cp "$ROOT'))
+            self.assertLess(
+                mac_start.index('mkdir -p "$SIMS_DATA_DIR/logs"'),
+                mac_start.index("sims-config.env"),
             )
             self.assertIn("log-wrapper.js", start)
             self.assertIn("log-wrapper.js", mac_start)
@@ -390,11 +460,22 @@ class DesktopReleaseTests(unittest.TestCase):
 
             assert run.call_count == 4
 
+    def test_state_config_template_sets_nothing_until_edited(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            package = Path(temporary)
+            write_state_config_template(package)
+            template = (package / "backend/sims-config.env").read_text(encoding="ascii")
+            lines = [line for line in template.splitlines() if line.strip()]
+            self.assertTrue(all(line.startswith("#") for line in lines))
+            for key in ("PUBLIC_APP_ORIGIN=", "ALLOWED_ORIGINS=", "TRUSTED_PROXY_IPS="):
+                self.assertIn(f"# {key}", template)
+
     def test_package_layout_rejects_unexpected_top_level_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             package = Path(temporary)
             (package / "backend").mkdir()
             (package / "backend/sims-backend").write_text("binary", encoding="utf-8")
+            (package / "backend/sims-config.env").write_text("# template", encoding="utf-8")
             (package / "frontend").mkdir()
             (package / "frontend/server.js").write_text("server", encoding="utf-8")
             (package / "frontend/log-wrapper.js").write_text(
@@ -405,10 +486,24 @@ class DesktopReleaseTests(unittest.TestCase):
             (package / "start-sims.command").write_text("start", encoding="utf-8")
             (package / "stop-sims.command").write_text("stop", encoding="utf-8")
             (package / "release-metadata.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(
+                RuntimeError, "missing=\\['Readme.txt', 'kiosk'\\]"
+            ):
+                validate_package_layout(package, "macos-arm64", False)
+            (package / "Readme.txt").write_text("steps", encoding="utf-8")
+            (package / "kiosk").mkdir()
+            (package / "kiosk/config.py").write_text("config", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "scanner.py"):
+                validate_package_layout(package, "macos-arm64", False)
+            (package / "kiosk/scanner.py").write_text("scanner", encoding="utf-8")
             validate_package_layout(package, "macos-arm64", False)
             (package / "docs").mkdir()
             (package / "docs/UPGRADE.md").write_text("guide", encoding="utf-8")
             validate_package_layout(package, "macos-arm64", True)
+            (package / "backend/sims-config.env").unlink()
+            with self.assertRaisesRegex(RuntimeError, "sims-config.env"):
+                validate_package_layout(package, "macos-arm64", True)
+            (package / "backend/sims-config.env").write_text("# template", encoding="utf-8")
             (package / "temporary.log").write_text("unexpected", encoding="utf-8")
             with self.assertRaisesRegex(RuntimeError, "top-level entries differ"):
                 validate_package_layout(package, "macos-arm64", False)
@@ -427,6 +522,10 @@ class DesktopReleaseTests(unittest.TestCase):
             )
             (package / "node/bin").mkdir(parents=True)
             (package / "node/bin/node").write_text("node", encoding="utf-8")
+            (package / "kiosk").mkdir()
+            (package / "kiosk/config.py").write_text("config", encoding="utf-8")
+            (package / "kiosk/scanner.py").write_text("scanner", encoding="utf-8")
+            (package / "Readme.txt").write_text("steps", encoding="utf-8")
             (package / "start-sims.command").write_text("start", encoding="utf-8")
             (package / "stop-sims.command").write_text("stop", encoding="utf-8")
             for executable in (
@@ -504,7 +603,7 @@ class DesktopReleaseTests(unittest.TestCase):
                     "version": "0.1.0",
                     "target": {"name": "macos-arm64", **TARGETS["macos-arm64"]},
                     "created_at": created.isoformat().replace("+00:00", "Z"),
-                    "expires_at": (created + timedelta(days=7))
+                    "expires_at": (created + timedelta(days=1))
                     .isoformat()
                     .replace("+00:00", "Z"),
                     "package_root": package.name,

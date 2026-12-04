@@ -124,12 +124,7 @@ export default function AttendancePage() {
     router.replace(qs ? `/attendance?${qs}` : "/attendance", { scroll: false });
   }, [preset, customFrom, customTo, router]);
 
-  const { from, to } = presetRange(
-    preset,
-    customFrom,
-    customTo,
-    centre?.timezone,
-  );
+  const { from, to } = presetRange(preset, customFrom, customTo);
   const invalidRange =
     preset === "custom" && !!from && !!to && from.localeCompare(to) > 0;
 
@@ -200,7 +195,7 @@ export default function AttendancePage() {
     enabled: !invalidRange,
   });
 
-  const todayIso = getTodayIsoDate(centre?.timezone);
+  const todayIso = getTodayIsoDate();
   const { data: todayData } = useAttendanceDashboard({
     centreId,
     allCentres: isAllCentres,
@@ -379,8 +374,8 @@ export default function AttendancePage() {
         }}
       />
 
-      <Can permission="attendance.write" centreId={centreId}>
-        <ManualAttendance centreId={centreId} timeZone={centre?.timezone} />
+      <Can permission="attendance.manual" centreId={centreId}>
+        <ManualAttendance centreId={centreId} />
       </Can>
 
       <hr
@@ -397,7 +392,10 @@ export default function AttendancePage() {
           Search Attendance
         </h2>
         <div className="list-toolbar">
-          <div className="searchbar list-toolbar-search">
+          <div
+            className="searchbar list-toolbar-search"
+            style={{ maxWidth: 180 }}
+          >
             <Icon name="search" />
             <input
               placeholder="Search sevadar…"
@@ -451,13 +449,13 @@ export default function AttendancePage() {
               </option>
             ))}
           </select>
-          <div className="seg">
+          <div className="seg" style={{ fontSize: 12.5 }}>
             {PRESETS.map((p) => (
               <button
                 key={p.key}
                 className={preset === p.key ? "on" : ""}
                 onClick={() => setPreset(p.key)}
-                style={{ flex: "1 1 0" }}
+                style={{ flex: "1 1 0", padding: "0 8px" }}
               >
                 {p.label}
               </button>

@@ -1,0 +1,144 @@
+.setup {
+  width: min(100%, 42rem);
+  margin-inline: auto;
+  padding-block: clamp(0.5rem, 3vw, 2.75rem);
+  display: grid;
+  gap: 1.25rem;
+}
+.setup header {
+  display: grid;
+  gap: 0.4rem;
+}
+.eyebrow {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin: 0;
+}
+.form {
+  display: grid;
+  gap: 1.1rem;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.form h2,
+.started h2 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+.chooser,
+.started {
+  display: grid;
+  gap: 0.75rem;
+}
+.started {
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.started p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+.started [role="alert"] button {
+  margin-top: 0.6rem;
+}
+.plans {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.plans li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-block: 1rem;
+  border-top: 1px solid var(--line-strong);
+}
+.plans li:last-child {
+  padding-bottom: 0;
+}
+.plans li > div {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+.plans h3 {
+  margin: 0.2rem 0;
+  overflow-wrap: anywhere;
+  font-size: 1.1rem;
+}
+.plans li p {
+  font-size: 0.9rem;
+}
+.chooseButton {
+  justify-self: start;
+}
+.hint {
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  margin: -0.6rem 0 0;
+}
+.footer {
+  border-top: 1px solid var(--line-strong);
+  padding-top: 1rem;
+  display: flex;
+  justify-content: flex-end;
+}
+.footer button {
+  min-width: 7rem;
+}
+.boardHead,
+.links {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.boardHead h1 {
+  margin-top: 0.25rem;
+}
+.details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.details p {
+  margin-top: 0.6rem;
+}
+.importForm {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 0.8rem;
+}
+.importForm > p {
+  margin: 0;
+}
+.importForm small {
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.importForm button {
+  justify-self: start;
+}
+.importFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.8rem;
+}
+.importFields input {
+  min-width: 0;
+  width: 100%;
+}
+.importIssues {
+  max-height: 14rem;
+  overflow-y: auto;
+  padding-inline-start: 1.75rem;
+}
+.importForm h3 {
+  margin: 0;
+}
+.importForm form {
+  border-top: 1px solid var(--line-strong);
+  padding-top: 1rem;
+}

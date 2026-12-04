@@ -12,6 +12,7 @@ import api from "@/lib/api";
 import type { CurrentUser } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { queryKeys } from "@/lib/query-keys";
+import { isTourCoordinatorOnly } from "@/lib/tour-allocation";
 
 async function fetchMe(): Promise<CurrentUser> {
   const { data } = await api.get<CurrentUser>("/api/v1/users/me");
@@ -24,6 +25,7 @@ const ROLE_RANK = [
   "NATIONAL_VIEWER",
   "CENTRE_ADMIN",
   "COORDINATOR",
+  "TOUR_COORDINATOR",
   "VIEWER",
 ];
 
@@ -32,6 +34,7 @@ const ROLE_LABELS: Record<string, string> = {
   NATIONAL_VIEWER: "National viewer",
   CENTRE_ADMIN: "Centre admin",
   COORDINATOR: "Coordinator",
+  TOUR_COORDINATOR: "Tour Coordinator",
   VIEWER: "Viewer",
   DEV_SUPERUSER: "Developer",
 };
@@ -119,6 +122,12 @@ export function useCurrentUser() {
       me?.username ||
       me?.email ||
       "",
+    /** True when the only permission held is attendance.qr (QR check-in role). */
+    isQrOnly:
+      !!me &&
+      me.permissions.length > 0 &&
+      me.permissions.every((p) => p === "attendance.qr"),
+    isTourOnly: isTourCoordinatorOnly(me),
     /** True when the user has no effective permissions (pending role assignment). */
     hasNoAccess: !!me && me.permissions.length === 0,
     isLoading: query.isLoading,

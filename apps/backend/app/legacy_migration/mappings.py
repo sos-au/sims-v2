@@ -272,7 +272,8 @@ _LIMITED_DATA_PERMISSIONS = (
     "sevadar.read",
     "sevadar.write",
     "attendance.read",
-    "attendance.write",
+    "attendance.qr",
+    "attendance.manual",
     "sangat_attendance.read",
     "sangat_attendance.write",
     "event.read",
@@ -282,7 +283,14 @@ _APPROVED_CUSTOM_PERMISSIONS = {
     "Data Entry": ("DATA_ENTRY", _LIMITED_DATA_PERMISSIONS),
     "Checkin": (
         "CHECKIN",
-        ("centre.read", "sevadar.read", "attendance.read", "attendance.write", "event.read"),
+        (
+            "centre.read",
+            "sevadar.read",
+            "attendance.read",
+            "attendance.qr",
+            "attendance.manual",
+            "event.read",
+        ),
     ),
     "Seva Desk": ("SEVA_DESK", _LIMITED_DATA_PERMISSIONS),
     "ViewOnly": (
@@ -427,7 +435,7 @@ _REVIEWED_HANDLERS = {
         "phone",
     ),
     ("sevamgmt_sevadar", "status_id"): ("code_lookup:Status", "sevadar", "status"),
-    ("sevamgmt_sevadar", "qr_code"): ("qr_token", "qr_credential", "token_digest"),
+    ("sevamgmt_sevadar", "qr_code"): ("qr_token", "qr_credential", "id_qr_code"),
     ("sevamgmt_sevadar_languages", "codes_id"): (
         "language_lookup",
         "sevadar_language",
@@ -534,6 +542,26 @@ _REVIEWED_CODE_KEYS = frozenset(
         ("Language", "CHINESE"),
         ("Language", "BAHASA INDONESIA"),
         ("Language", "BHASA MALAY"),
+        ("Language", "LITTLE ENGLISH"),
+        ("Language", "BASIC SPANISH"),
+        ("Language", "FRENCH"),
+        ("Language", "GUJURATI"),
+        ("Language", "HARYANWI"),
+        ("Language", "HARIYANVI"),
+        ("Language", "JAPANEESE"),
+        ("Language", "KISWAHILI"),
+        ("Language", "PAHADI"),
+        ("Language", "KANGRI (HIMACHALI)"),
+        ("Language", "TAGLO"),
+        ("Language", "KANNADA"),
+        ("Language", "RUSSIAN"),
+        ("Language", "RUSSIAN (BEGINNER)"),
+        ("Language", "CZECH"),
+        ("Language", "SLOVAK"),
+        ("Language", "DUTCH"),
+        ("Language", "FINNISH"),
+        ("Language", "TURKISH"),
+        ("Language", "MALYALAM"),
         ("ContactRelationship", "PARENT"),
         ("ContactRelationship", "GUARDIAN"),
         ("ContactRelationship", "SPOUSE"),
@@ -561,6 +589,7 @@ _REVIEWED_CODE_KEYS = frozenset(
         ("Role", "SEVADAR"),
         ("Role", "HSEVADR"),
         ("Role", "2ND_INC"),
+        ("Role", "3rd_INC"),
         ("Role", "RELISVDR"),
         ("Role", "ASSI"),
         ("Role", "TREA"),
@@ -569,6 +598,9 @@ _REVIEWED_CODE_KEYS = frozenset(
         ("Role", "NATITRS"),
         ("Role", "CHAIR"),
         ("Role", "REPR"),
+        ("Role", "SECSEV"),
+        ("Role", "SECSEVB"),
+        ("Role", "SECSEVA"),
         ("Transport", "CAR"),
         ("Transport", "TRAIN"),
         ("Waitlist Status", "INTRSTD"),
@@ -644,6 +676,26 @@ _REVIEWED_CODE_DOMAINS = {
     ("Language", "CHINESE"): ("language.code",),
     ("Language", "BAHASA INDONESIA"): ("language.code",),
     ("Language", "BHASA MALAY"): ("language.code",),
+    ("Language", "LITTLE ENGLISH"): ("language.code",),
+    ("Language", "BASIC SPANISH"): ("language.code",),
+    ("Language", "FRENCH"): ("language.code",),
+    ("Language", "GUJURATI"): ("language.code",),
+    ("Language", "HARYANWI"): ("language.code",),
+    ("Language", "HARIYANVI"): ("language.code",),
+    ("Language", "JAPANEESE"): ("language.code",),
+    ("Language", "KISWAHILI"): ("language.code",),
+    ("Language", "PAHADI"): ("language.code",),
+    ("Language", "KANGRI (HIMACHALI)"): ("language.code",),
+    ("Language", "TAGLO"): ("language.code",),
+    ("Language", "KANNADA"): ("language.code",),
+    ("Language", "RUSSIAN"): ("language.code",),
+    ("Language", "RUSSIAN (BEGINNER)"): ("language.code",),
+    ("Language", "CZECH"): ("language.code",),
+    ("Language", "SLOVAK"): ("language.code",),
+    ("Language", "DUTCH"): ("language.code",),
+    ("Language", "FINNISH"): ("language.code",),
+    ("Language", "TURKISH"): ("language.code",),
+    ("Language", "MALYALAM"): ("language.code",),
     ("ContactRelationship", "PARENT"): ("emergency_contact.relationship",),
     ("ContactRelationship", "GUARDIAN"): ("emergency_contact.relationship",),
     ("ContactRelationship", "SPOUSE"): ("emergency_contact.relationship",),
@@ -667,6 +719,7 @@ _REVIEWED_CODE_DOMAINS = {
     ("Role", "SEVADAR"): ("seva.role",),
     ("Role", "HSEVADR"): ("seva.role",),
     ("Role", "2ND_INC"): ("seva.role",),
+    ("Role", "3rd_INC"): ("seva.role",),
     ("Role", "RELISVDR"): ("seva.role",),
     ("Role", "ASSI"): ("seva.role",),
     ("Role", "TREA"): ("seva.role",),
@@ -675,6 +728,9 @@ _REVIEWED_CODE_DOMAINS = {
     ("Role", "NATITRS"): ("seva.role",),
     ("Role", "CHAIR"): ("seva.role",),
     ("Role", "REPR"): ("seva.role",),
+    ("Role", "SECSEV"): ("seva.role",),
+    ("Role", "SECSEVB"): ("seva.role",),
+    ("Role", "SECSEVA"): ("seva.role",),
     ("Transport", "CAR"): ("waitlist_entry.transport_mode",),
     ("Transport", "TRAIN"): ("waitlist_entry.transport_mode",),
     ("Waitlist Status", "INTRSTD"): ("waitlist_entry.status",),
@@ -1251,6 +1307,12 @@ def _validate_decision_schema(item: Mapping[str, Any], index: int) -> None:
         raise MappingError(f"invalid attendance timestamp field at {index}")
 
 
+def _is_attendance_fold_decision(item: Mapping[str, Any]) -> bool:
+    # v1 attendance times are UTC, so the importer no longer asks fold questions;
+    # decision files from earlier runs can still hold their answers.
+    return item["resolution"] == "MIGRATE" and {"fold", "timestamp_field"} <= item.keys()
+
+
 def validate_decisions(
     decisions: Iterable[Mapping[str, Any]],
     identity: SourceIdentity,
@@ -1270,6 +1332,8 @@ def validate_decisions(
             raise MappingError("decision canonical source identity does not match current source")
         _validate_decision_schema(item, index)
         issue_id = item["issue_id"]
+        if issue_id not in issues and _is_attendance_fold_decision(item):
+            continue
         if issue_id not in issues:
             raise MappingError(f"unknown issue ID: {issue_id}")
         if issue_id in seen:
@@ -1279,14 +1343,6 @@ def validate_decisions(
         approved_role = item.get("approved_role")
         issue = issues[issue_id]
         issue_kind = getattr(issue, "kind", "")
-        if issue_kind.startswith("ATTENDANCE_AMBIGUOUS_"):
-            expected_field = issue_kind.removeprefix("ATTENDANCE_AMBIGUOUS_").lower()
-            if item.get("timestamp_field") != expected_field or "fold" not in item:
-                raise MappingError(
-                    "attendance ambiguity decisions require matching timestamp field and fold"
-                )
-            if item["resolution"] != "MIGRATE":
-                raise MappingError("attendance ambiguity decisions require MIGRATE resolution")
         if (
             issue_kind in {"identity_invalid", "identity_collision"}
             and item["resolution"] != "ARCHIVE"

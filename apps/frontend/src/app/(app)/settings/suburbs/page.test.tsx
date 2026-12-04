@@ -47,8 +47,14 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("SuburbsSettingsPage", () => {
+  it("has no kicker above the title", () => {
+    render(<SuburbsSettingsPage />);
+    const title = screen.getByRole("heading", { level: 1, name: "Suburbs" });
+    expect(title.previousElementSibling).toBeNull();
+  });
+
   it("renders the canonical catalogue and creates a state-scoped suburb", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<SuburbsSettingsPage />);
 
     expect(
@@ -70,7 +76,7 @@ describe("SuburbsSettingsPage", () => {
   });
 
   it("updates and confirms removal without using a modal", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     updateMutate.mockImplementation(
       (_body: unknown, options: { onSuccess?: () => void }) => {
         options.onSuccess?.();

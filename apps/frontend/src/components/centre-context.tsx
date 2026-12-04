@@ -14,6 +14,7 @@ import type { Centre } from "@/lib/api-types";
 import { CACHE_POLICY } from "@/lib/cache-policy";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { queryKeys } from "@/lib/query-keys";
+import { getDisplayTimeZone, setDisplayTimeZone } from "@/lib/utils";
 
 /** Persisted when the user picks "All" in the centre switcher. */
 export const ALL_CENTRES_STORAGE_VALUE = "__all__";
@@ -52,7 +53,9 @@ function readInitialSelection(): string | null {
 }
 
 export function CentreProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useCurrentUser();
+  const { user, isQrOnly, isTourOnly, isError: userError } = useCurrentUser();
+  // Set during render so every child formats in the database centre zone on its first paint.
+  setDisplayTimeZone(user?.database_centre_timezone);
   const {
     data: centres = [],
     isLoading,
@@ -62,6 +65,7 @@ export function CentreProvider({ children }: { children: React.ReactNode }) {
     queryKey: queryKeys.centres,
     queryFn: fetchCentres,
     staleTime: CACHE_POLICY.reference,
+    enabled: !!user && !userError && !isQrOnly && !isTourOnly,
   });
   const [selectedCentreId, setSelectedCentreId] = React.useState<string | null>(
     readInitialSelection,
@@ -117,4 +121,10 @@ export function useCentre() {
   const ctx = React.useContext(CentreContext);
   if (!ctx) throw new Error("useCentre must be used within CentreProvider");
   return ctx;
+}
+
+/** The database centre's IANA zone; every date and time on screen uses it. */
+export function useDisplayTimeZone(): string {
+  useCentre();
+  return getDisplayTimeZone();
 }

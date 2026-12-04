@@ -1,0 +1,262 @@
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  border-top: 1px solid var(--line-strong);
+  padding-top: 0.85rem;
+}
+.intro h3,
+.intro p {
+  margin: 0;
+}
+.intro p {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.dialog {
+  --gutter: clamp(0.75rem, 2vw, 1.25rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: calc(100% - 1rem);
+  max-width: 62rem;
+  max-height: calc(100dvh - 1rem);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--field-rule);
+  border-radius: var(--radius-lg);
+  background: var(--field-surface);
+  color: var(--field-ink);
+  box-shadow: var(--shadow-lg);
+}
+.heading {
+  flex: none;
+  gap: 0.25rem;
+  padding: 0.9rem 3rem 0.8rem var(--gutter);
+  border-bottom: 1px solid var(--field-rule);
+}
+.heading h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.heading p,
+.toolbar p {
+  margin: 0;
+  color: var(--field-ink-soft);
+  line-height: 1.4;
+}
+.results {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.results > :not(.scrollBody) {
+  flex: none;
+}
+.toolbar,
+.bulkBar,
+.footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem var(--gutter);
+}
+.toolbar {
+  align-items: end;
+}
+.toolbar > :first-child {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.toolbar label {
+  flex: 0 1 17rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.toolbar select:focus-visible {
+  box-shadow: 0 0 0 2px var(--field-teal);
+}
+.bulkBar {
+  justify-content: flex-start;
+  border-block: 1px solid var(--field-rule);
+  background: var(--surface-2);
+  font-size: 0.85rem;
+}
+.bulkBar label {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bulkBar input,
+.comparison input[type="checkbox"] {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: var(--field-teal-dark);
+}
+.rowCheck {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.5rem;
+  min-width: 1.5rem;
+  cursor: pointer;
+}
+
+.scrollBody {
+  flex: 1 1 auto;
+  /* Keep a row reachable even if enlarged controls must overflow the dialog. */
+  min-height: min(5.5rem, 24dvh);
+  overflow: auto;
+  scroll-padding-top: 2.5rem;
+}
+.comparison {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+  text-align: left;
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+.comparison th,
+.comparison td {
+  padding: 0.55rem 0.65rem;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.comparison th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--field-rule);
+  background: var(--field-teal-wash);
+  color: var(--field-teal-dark);
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+.comparison th:first-child {
+  width: 4rem;
+}
+.comparison th:last-child {
+  width: 34%;
+}
+.comparison :is(td, th):first-child {
+  text-align: center;
+}
+.comparison td {
+  border-bottom: 1px solid var(--line);
+}
+.selected {
+  background: var(--field-teal-wash);
+}
+.name,
+.status {
+  font-weight: 700;
+}
+.metadata,
+.reason {
+  display: block;
+  margin-top: 0.12rem;
+  color: var(--field-ink-soft);
+  font-size: 0.81rem;
+}
+.message,
+.results > p {
+  margin: 0;
+  padding: 0.75rem var(--gutter);
+}
+.results > [role="alert"] {
+  background: var(--danger-tint);
+}
+.footer {
+  border-top: 1px solid var(--field-rule);
+  background: var(--field-surface);
+}
+.pager {
+  flex: 1 1 18rem;
+  min-width: 0;
+  font-size: 0.85rem;
+  color: var(--field-ink-soft);
+}
+.pager > div,
+.pager > div > div {
+  flex-wrap: wrap;
+}
+.confirm {
+  margin-inline-start: auto;
+  max-width: 100%;
+  white-space: normal;
+}
+
+@media (max-width: 40rem) {
+  .scrollBody {
+    scroll-padding-top: 0;
+  }
+  .comparison,
+  .comparison tbody {
+    display: block;
+  }
+  /* Preserve the column headers for assistive technology. */
+  .comparison thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .comparison th {
+    position: static;
+  }
+  .comparison tbody {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.5rem var(--gutter);
+  }
+  .comparison tbody tr {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.65rem;
+    border: 1px solid var(--field-rule);
+    border-radius: var(--radius-sm);
+  }
+  .comparison td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .comparison td:first-child {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    text-align: left;
+  }
+  .comparison td:first-child:empty {
+    display: none;
+  }
+  .comparison td::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";
+    display: block;
+    color: var(--field-ink-soft);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .toolbar label,
+  .pager {
+    flex: 1 1 100%;
+  }
+}

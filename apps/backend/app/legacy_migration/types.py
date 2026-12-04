@@ -284,6 +284,7 @@ class StageResult:
     processed: int = 0
     issue_ids: tuple[str, ...] = ()
     error: str | None = None
+    counts: tuple[tuple[str, int], ...] = ()
 
     def __post_init__(self) -> None:
         if self.processed < 0:
@@ -292,7 +293,19 @@ class StageResult:
             raise ValueError("failed stages require an error")
         if self.status is not RunStatus.FAILED and self.error is not None:
             raise ValueError("only failed stages can carry an error")
+        counts = tuple(self.counts)
+        names = [name for name, _ in counts]
+        if len(set(names)) != len(names) or any(
+            not isinstance(name, str)
+            or not name
+            or isinstance(value, bool)
+            or not isinstance(value, int)
+            or value < 0
+            for name, value in counts
+        ):
+            raise ValueError("stage counts need unique names and whole numbers from 0")
         object.__setattr__(self, "issue_ids", tuple(self.issue_ids))
+        object.__setattr__(self, "counts", counts)
 
 
 def _atomic_write(path: Path, content: str, mode: int) -> None:

@@ -150,6 +150,7 @@ def validate_source(repo_root: Path, source_sha: str) -> None:
             "--",
             "apps/backend",
             "apps/frontend",
+            "apps/kiosk",
             "packaging",
             "packages",
             "scripts",
@@ -455,7 +456,9 @@ def validate_package_layout(package_dir: Path, target: str, include_docs: bool) 
     expected = {
         "backend",
         "frontend",
+        "kiosk",
         "node",
+        "Readme.txt",
         start_name,
         stop_name,
         "release-metadata.json",
@@ -470,8 +473,12 @@ def validate_package_layout(package_dir: Path, target: str, include_docs: bool) 
         )
     required_files = (
         package_dir / "backend" / executable,
+        package_dir / "backend" / "sims-config.env",
         package_dir / "frontend" / "server.js",
         package_dir / "frontend" / "log-wrapper.js",
+        package_dir / "kiosk" / "config.py",
+        package_dir / "kiosk" / "scanner.py",
+        package_dir / "Readme.txt",
         package_dir / "node" / ("node.exe" if TARGETS[target]["os"] == "windows" else "bin/node"),
         package_dir / start_name,
         package_dir / stop_name,
@@ -535,6 +542,45 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     )
 
 
+STATE_CONFIG_TEMPLATE = """\
+# SIMS state settings
+#
+# Each setting is one NAME=value line. Lines starting with # are comments.
+# To use a setting, delete the "# " in front of it and replace the example
+# value with this server's own address. Save as UTF-8 (not "UTF-8 with BOM"),
+# then run stop-sims and start-sims.
+#
+# start-sims copies this file into the SIMS data folder only when at least one
+# setting is in use. While every setting stays commented out, the copy already
+# in the data folder is kept, so a new package keeps your earlier values.
+#
+# Address printed in ID-card QR codes. Phones and kiosks that scan a card open
+# this address, so they must be able to reach it. Without it, cards point to
+# http://localhost:3000, which only this computer can open.
+# PUBLIC_APP_ORIGIN=http://192.168.1.50:3000
+#
+# Address other computers open SIMS at, exactly as their browser shows it,
+# including http:// or https:// and any port. Separate several addresses with
+# commas. Saves from any other address are refused. Without it, only
+# http://localhost:3000 can save.
+# ALLOWED_ORIGINS=http://192.168.1.50:3000
+#
+# Lets SIMS see each user's own computer address when requests arrive through
+# the web interface or a reverse proxy on this computer. Without it, a few
+# wrong passwords from one user can block sign-in for every user.
+# TRUSTED_PROXY_IPS=127.0.0.1
+"""
+
+
+def write_state_config_template(package_dir: Path) -> None:
+    # Every setting stays commented out: the launcher skips copying a file with
+    # no active setting, so an untouched template never replaces the values an
+    # operator already saved in the data folder.
+    config = package_dir / "backend" / "sims-config.env"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(STATE_CONFIG_TEMPLATE, encoding="ascii", newline="\r\n")
+
+
 def write_launchers(package_dir: Path, target: str) -> None:
     if TARGETS[target]["os"] == "windows":
         launcher = package_dir / "start-sims.cmd"
@@ -552,13 +598,17 @@ set "STORAGE_LOCAL_ROOT=%SIMS_DATA_DIR%\\media"
 set "APP_ENV=development"
 set "SECRET_KEY="
 if not exist "%SIMS_DATA_DIR%" mkdir "%SIMS_DATA_DIR%" >nul 2>&1
+if exist "%~dp0backend\\sims-config.env" findstr /R /C:"^ *[A-Z_a-z]" "%~dp0backend\\sims-config.env" >nul && (
+  copy /Y "%~dp0backend\\sims-config.env" "%SIMS_DATA_DIR%\\sims-config.env" >nul || (
+    echo SIMS could not copy backend\\sims-config.env into "%SIMS_DATA_DIR%".
+    exit /b 1
+  )
+)
 set "BIND_PORT=8000"
 set "SIMS_FRONTEND_PORT=3000"
 set "PORT=%SIMS_FRONTEND_PORT%"
-set "HOSTNAME=127.0.0.1"
+set "HOSTNAME=0.0.0.0"
 set "SIMS_FRONTEND_MANAGED=1"
-set "PUBLIC_APP_ORIGIN=http://localhost:%SIMS_FRONTEND_PORT%"
-set "ALLOWED_ORIGINS=http://localhost:%SIMS_FRONTEND_PORT%"
 set "SIMS_LOG_DIR=%SIMS_DATA_DIR%\\logs"
 if not exist "%SIMS_LOG_DIR%" mkdir "%SIMS_LOG_DIR%" >nul 2>&1
 set "BACKEND_EXE=%~dp0backend\\sims-backend.exe"
@@ -790,10 +840,8 @@ unset SECRET_KEY
 export BIND_PORT=8000
 export SIMS_FRONTEND_PORT=3000
 export PORT="$SIMS_FRONTEND_PORT"
-export HOSTNAME=127.0.0.1
+export HOSTNAME=0.0.0.0
 export SIMS_FRONTEND_MANAGED=1
-export PUBLIC_APP_ORIGIN="http://localhost:$SIMS_FRONTEND_PORT"
-export ALLOWED_ORIGINS="http://localhost:$SIMS_FRONTEND_PORT"
 export SIMS_FRONTEND_SERVER="$ROOT/frontend/server.js"
 export SIMS_FRONTEND_WRAPPER="$ROOT/frontend/log-wrapper.js"
 export SIMS_FRONTEND_LOG="$SIMS_DATA_DIR/logs/frontend.log"
@@ -825,6 +873,13 @@ EOF
   return 1
 }
 mkdir -p "$SIMS_DATA_DIR/logs"
+if [ -f "$ROOT/backend/sims-config.env" ] \\
+  && grep -Eq '^[[:space:]]*[A-Za-z_]' "$ROOT/backend/sims-config.env"; then
+  cp "$ROOT/backend/sims-config.env" "$SIMS_DATA_DIR/sims-config.env" || {
+    printf '%s\\n' "SIMS could not copy backend/sims-config.env into $SIMS_DATA_DIR." >&2
+    exit 1
+  }
+fi
 start_lock="$SIMS_DATA_DIR/.startup.lock"
 lock_owner_live() {
   [ -f "$start_lock/owner" ] || return 1
@@ -1052,6 +1107,8 @@ def build(args: argparse.Namespace) -> Path | None:
     )
     build_frontend(repo_root, package_dir, args.version, args.source_sha)
     write_frontend_log_wrapper(package_dir)
+    copy_tree(repo_root / "apps/kiosk", package_dir / "kiosk")
+    shutil.copyfile(repo_root / "packaging/desktop/Readme.txt", package_dir / "Readme.txt")
     extract_node(download_node(args.target, args.node_cache), args.target, package_dir / "node")
     write_package_metadata(
         package_dir,
@@ -1062,8 +1119,11 @@ def build(args: argparse.Namespace) -> Path | None:
         getattr(args, "include_docs", False),
     )
     write_launchers(package_dir, args.target)
+    write_state_config_template(package_dir)
     if getattr(args, "include_docs", False):
         copy_tree(repo_root / "packaging/desktop", package_dir / "docs")
+        # Readme.txt already sits at the package root for operators.
+        (package_dir / "docs" / "Readme.txt").unlink()
     validate_package_layout(package_dir, args.target, getattr(args, "include_docs", False))
     if args.stage_only:
         return None

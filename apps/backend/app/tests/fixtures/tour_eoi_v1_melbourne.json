@@ -1,0 +1,66 @@
+{
+  "location": "melbourne",
+  "total": 5,
+  "items": [
+    {
+      "id": "6f1c2a9e-2222-4b7e-9c55-6a0f3c1d2e02",
+      "form_id": "10000000-0000-0000-0000-000000000003",
+      "external_reference_id": "1188",
+      "initials": "S.K.",
+      "access_active": true,
+      "submitted_at": "2026-09-15T08:00:00Z",
+      "updated_at": "2026-09-15T08:00:00Z",
+      "availability": "yes",
+      "unavailable_dates": []
+    },
+    {
+      "id": "6f1c2a9e-1111-4b7e-9c55-6a0f3c1d2e01",
+      "form_id": "10000000-0000-0000-0000-000000000003",
+      "external_reference_id": "4521",
+      "initials": "R.K.",
+      "access_active": true,
+      "submitted_at": "2026-09-14T03:12:45.123456Z",
+      "updated_at": "2026-09-20T09:30:00Z",
+      "availability": "partial",
+      "unavailable_dates": [
+        "Saturday, 27 March 2027",
+        "Tour Week — 21–25 April 2027"
+      ]
+    },
+    {
+      "id": "6f1c2a9e-5555-4b7e-9c55-6a0f3c1d2e05",
+      "form_id": "10000000-0000-0000-0000-000000000003",
+      "external_reference_id": "5120",
+      "initials": "D.T.",
+      "access_active": false,
+      "submitted_at": "2026-09-01T05:45:30Z",
+      "updated_at": "2026-09-01T05:45:30Z",
+      "availability": "yes",
+      "unavailable_dates": []
+    },
+    {
+      "id": "6f1c2a9e-3333-4b7e-9c55-6a0f3c1d2e03",
+      "form_id": "10000000-0000-0000-0000-000000000003",
+      "external_reference_id": "2307",
+      "initials": "M.P.",
+      "access_active": true,
+      "submitted_at": "2026-08-02T01:00:00Z",
+      "updated_at": "2026-08-02T01:00:00Z",
+      "availability": "no",
+      "unavailable_dates": [
+        "Sunday, 28 March 2027"
+      ]
+    },
+    {
+      "id": "6f1c2a9e-4444-4b7e-9c55-6a0f3c1d2e04",
+      "form_id": "10000000-0000-0000-0000-000000000003",
+      "external_reference_id": "3050",
+      "initials": "A.N.",
+      "access_active": true,
+      "submitted_at": "2026-07-20T22:15:00Z",
+      "updated_at": "2026-07-20T22:15:00Z",
+      "availability": null,
+      "unavailable_dates": null
+    }
+  ]
+}

@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
 from app.api.deps import (
@@ -40,15 +40,16 @@ class SevadarAttendanceReportFilters(BaseModel):
     date_from: date | None = None
     date_to: date | None = None
     year: int | None = Field(default=None, ge=1900, le=2100)
-    quarter: int | None = Field(default=None, ge=1, le=4)
-    weekday: int | None = Field(
+    quarter: list[Annotated[int, Field(ge=1, le=4)]] | None = Field(default=None, max_length=4)
+    weekday: list[Annotated[int, Field(ge=1, le=7)]] | None = Field(
         default=None,
-        ge=1,
-        le=7,
-        description="ISO weekday: 1=Monday … 7=Sunday",
+        max_length=7,
+        description="ISO weekdays: 1=Monday … 7=Sunday",
     )
     weekend: bool | None = None
-    seva_area_id: str | None = None
+    event_type_id: str | None = Field(default=None, max_length=36)
+    category: str | None = Field(default=None, max_length=100)
+    seva_area_id: str | None = Field(default=None, max_length=36)
     limit: int = Field(default=2000, ge=1, le=10000)
 
 
@@ -62,9 +63,37 @@ def _build_kwargs(filters: SevadarAttendanceReportFilters) -> dict:
         "quarter": filters.quarter,
         "weekday": filters.weekday,
         "weekend": filters.weekend,
+        "event_type_id": filters.event_type_id,
+        "category": filters.category,
         "seva_area_id": filters.seva_area_id,
         "limit": filters.limit,
     }
+
+
+def _denied_scope(
+    db: SessionDep,
+    filters: SevadarAttendanceReportFilters,
+    *,
+    allowed_centres: set[str] | None,
+    date_from: date | None,
+    date_to: date | None,
+) -> dict:
+    return freeze_filter_scope(
+        db,
+        allowed_centres=allowed_centres,
+        centre_id=filters.centre_id,
+        date_from=date_from,
+        date_to=date_to,
+        search=filters.search,
+        year=filters.year,
+        quarter=filters.quarter,
+        weekday=filters.weekday,
+        weekend=filters.weekend,
+        event_type_id=filters.event_type_id,
+        category=filters.category,
+        seva_area_id=filters.seva_area_id,
+        limit=filters.limit,
+    )
 
 
 @router.get(
@@ -75,7 +104,7 @@ def get_sevadar_attendance_report(
     *,
     db: SessionDep,
     access: CurrentAccess,
-    filters: Annotated[SevadarAttendanceReportFilters, Depends()],
+    filters: Annotated[SevadarAttendanceReportFilters, Query()],
 ) -> SevadarAttendanceReportResponse:
     scoped = allowed_centre_ids_for_permission(access, "reports.attendance.read", filters.centre_id)
     allowed = None if scoped is None else set(scoped)
@@ -105,7 +134,7 @@ def export_sevadar_attendance_report(
     access: CurrentAccess,
     current_user: CurrentUser,
     auth_session: CurrentAuthSession,
-    filters: Annotated[SevadarAttendanceReportFilters, Depends()],
+    filters: Annotated[SevadarAttendanceReportFilters, Query()],
 ) -> Response:
     try:
         scoped = allowed_centre_ids_for_permission(
@@ -117,7 +146,6 @@ def export_sevadar_attendance_report(
                 date_from=filters.date_from,
                 date_to=filters.date_to,
                 year=filters.year,
-                quarter=filters.quarter,
             )
         except ValueError:
             start, end = filters.date_from, filters.date_to
@@ -134,19 +162,8 @@ def export_sevadar_attendance_report(
                 if filters.centre_id is not None and db.get(Centre, filters.centre_id) is not None
                 else None
             ),
-            filter_scope=freeze_filter_scope(
-                db,
-                allowed_centres=audit_centres,
-                centre_id=filters.centre_id,
-                date_from=start,
-                search=filters.search,
-                date_to=end,
-                year=filters.year,
-                quarter=filters.quarter,
-                weekday=filters.weekday,
-                weekend=filters.weekend,
-                seva_area_id=filters.seva_area_id,
-                limit=filters.limit,
+            filter_scope=_denied_scope(
+                db, filters, allowed_centres=audit_centres, date_from=start, date_to=end
             ),
             reason="reports.attendance.export",
         )
@@ -157,19 +174,12 @@ def export_sevadar_attendance_report(
             db,
             actor_id=current_user.id,
             centre_id=None,
-            filter_scope=freeze_filter_scope(
+            filter_scope=_denied_scope(
                 db,
+                filters,
                 allowed_centres={filters.centre_id},
-                centre_id=filters.centre_id,
                 date_from=filters.date_from,
-                search=filters.search,
                 date_to=filters.date_to,
-                year=filters.year,
-                quarter=filters.quarter,
-                weekday=filters.weekday,
-                weekend=filters.weekend,
-                seva_area_id=filters.seva_area_id,
-                limit=filters.limit,
             ),
             reason="invalid_centre",
         )
@@ -183,25 +193,17 @@ def export_sevadar_attendance_report(
             date_from=filters.date_from,
             date_to=filters.date_to,
             year=filters.year,
-            quarter=filters.quarter,
         )
         record_export_denied(
             db,
             actor_id=current_user.id,
             centre_id=filters.centre_id,
-            filter_scope=freeze_filter_scope(
+            filter_scope=_denied_scope(
                 db,
+                filters,
                 allowed_centres=None if scoped is None else set(scoped),
-                centre_id=filters.centre_id,
                 date_from=start,
                 date_to=end,
-                search=filters.search,
-                year=filters.year,
-                quarter=filters.quarter,
-                weekday=filters.weekday,
-                weekend=filters.weekend,
-                seva_area_id=filters.seva_area_id,
-                limit=filters.limit,
             ),
             reason="totp_assurance",
         )

@@ -18,6 +18,7 @@ from app.core.config import settings
 from app.models.id_card import IdCardOutputFormat
 from app.services.id_card_paper_pdf import return_address_for_centre
 from app.services.id_card_paper_print import (
+    BADGY_ACTION,
     ApprovedTemplate,
     PreparedPrintBatch,
     _next_batch_number,
@@ -213,8 +214,9 @@ def render_badgy_print(
         placeholder_sevadar_ids=placeholder_sevadar_ids,
         placeholder_reason=placeholder_reason,
         allow_placeholder=allow_placeholder,
+        action=BADGY_ACTION,
     )
-    batch_number = _next_batch_number(db, prepared.centre)
+    batch_number = _next_batch_number(db, prepared.centre, BADGY_ACTION)
     package_password = (
         secrets.token_urlsafe(18) if settings.BADGY_PACKAGE_PASSWORD_ENABLED else None
     )

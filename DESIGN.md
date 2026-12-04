@@ -131,6 +131,7 @@ rounded:
   lg: "12px"
   xl: "18px"
   pill: "20px"
+  id-card: "3.718% / 5.66%"
 spacing:
   xs: "6px"
   sm: "10px"
@@ -388,6 +389,10 @@ only large lift. Shadows use cool indigo-tinted black, never neutral black.
 - **Resting** (`--shadow-sm`): Cards, collapse control and selected segments.
 - **Overlay** (`--shadow`): Search results, popovers and dropdowns.
 - **Drawer** (`--shadow-lg`): Mobile sidebar only.
+- **Card object** (`--id-card-shadow`): The profile's ID card faces only, a
+  printed object lifted off the page: `0 1px 1px`, `0 2px 5px -1px` and
+  `0 10px 22px -8px` in `oklch(0.3 0.02 262)` at 0.05, 0.08 and 0.18. A card
+  that no longer works drops to the first two layers (`--id-card-shadow-flat`).
 - **Legacy action glow:** Existing `.btn-primary:hover` uses a restrained teal glow;
   this is a legacy action exception, not a new elevation tier.
 - **Focus ring** (`--indigo-ring`, `--field-ring` or section-register
@@ -408,6 +413,10 @@ The form language is gently curved, not playful: 8px small controls, 10px standa
 controls, 12px fields and 18px canonical cards. Pills are reserved for badges and
 counts. Borders carry structure; coloured side stripes and heavy corner effects do
 not.
+
+The profile's ID card faces use the CR80 card corner, 3.18 mm, written as
+`--id-card-radius: 3.718% / 5.66%` (`rounded.id-card`) so the corner stays circular
+at any card size. It is for the card drawing only, not for controls.
 
 The Field Sheet exception is intentionally flatter: its record panels have square
 corners, no shadow and a thin rule. This makes the attendance surface read like a
@@ -471,9 +480,10 @@ and an explicit message. Disabled fields reduce opacity and block interaction.
 
 ### Navigation
 
-The shell uses a dark 248px sidebar with 14px navigation labels, 19px icons and
-9px item corners. Hover uses the sidebar accent. Active navigation uses a light
-indigo wash, deep indigo text, heavier weight and a 3px marker. The topbar is a
+The shell uses a dark 248px sidebar with 14px navigation labels, 11.5px section
+labels and version text, 19px icons and 9px item corners. Hover uses the
+sidebar accent. Active navigation uses a light indigo wash, deep indigo text,
+heavier weight and a 3px marker. The topbar is a
 64px translucent surface with a 10px blur and bottom rule. On mobile the sidebar is
 an 82vw-or-less drawer with full labels and a dimmed backdrop.
 
@@ -486,6 +496,34 @@ make a plain `<tr>` interactive without link/button semantics. On narrow screens
 table scrolls inside its containing card rather than breaking columns. The canonical
 header uses `colors.ink-soft`; legacy `.tbl thead th` retains `colors.ink-mute` until
 that class is migrated.
+
+### Scroll Cue
+
+A table that can scroll sideways sits in `ScrollCue`
+(`apps/frontend/src/components/scroll-cue.tsx`): a `.scroll-cue` frame inside the
+card and a `.scroll-cue__viewport` that scrolls. A soft 28px inset shade in
+`oklch(0.3 0.02 262 / 0.42)` fades in on each edge that has more columns past it,
+over the header and the rows alike, and fades out at the ends. No shade shows when
+the table fits. Use it for every wide register instead of an unmarked
+`overflow-x: auto`. A column pinned with `position: sticky` (the Waiting approvals
+Decision column) takes `z-index: 4`, above the shade, so the shade never dims it.
+
+### ID Card Face
+
+The profile's card drawing. Each face is its own card: card-stock white
+(`colors.field-surface`), a 1px edge in `oklch(0.3 0.02 262 / 0.14)`, the CR80
+radius and the card-object shadow. Every position comes from `draw_card` in
+`apps/backend/app/services/id_card_paper_pdf.py`; do not add content to a face.
+A card that no longer works keeps its surface but greys its print.
+
+- **QR box:** while covered it is the Show QR code button. Once shown, nothing
+  sits on the code; Hide QR code is a 13px text button on the caption line under
+  the QR column. A card that was never printed shows a grey Not printed box with
+  nothing to press. A failure shows Try again in the danger tone.
+- **Labels:** 13px or larger; a small box uses the short word (Show, Loading).
+- **Motion:** the code resolves from `blur(6px)` to sharp in 360ms on
+  `--id-card-ease: cubic-bezier(0.16, 1, 0.3, 1)`; under reduced motion it is
+  instant.
 
 ### Field Sheet
 
@@ -502,9 +540,11 @@ action follows the final field, and export controls remain reachable on mobile.
 - **Do** use the UI primitives for new work and preserve their focus and disabled
   behaviour.
 - **Do** use tabular numerals wherever values are compared.
-- **Do** fix known contrast failures before using muted tokens for readable text:
-  `ink-mute` is 3.60:1 on paper, `ink-faint` is 2.26:1, and sidebar labels are
-  3.75:1. Use `ink-soft` for body-level text and darken tokens before reuse.
+- **Do** check muted tokens before reuse, and use `ink-soft` for body-level text.
+  Measured on surface, paper and field paper: `ink-mute` is 5.88:1, 5.56:1 and
+  5.41:1; `ink-faint` is 5.43:1, 5.14:1 and 4.99:1. On the sidebar ground the section
+  labels are 8.26:1, the version text 7.71:1 and the build suffix 5.33:1. All pass
+  4.5:1.
 - **Do** provide labels or icons alongside every status colour.
 - **Do** honour `prefers-reduced-motion` for shell, drawer and fade transitions.
 - **Do** keep primary actions visible in the first common desktop viewport.

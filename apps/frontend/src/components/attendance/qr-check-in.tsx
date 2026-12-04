@@ -4,7 +4,9 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import axios from "axios";
+import { XCircleIcon } from "lucide-react";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { serverMessage } from "@/components/id-cards/server-message";
 import {
   usePreviewQrCredential,
   useQrCheckIn,
@@ -17,7 +19,7 @@ import type {
   QrCheckInPreviewResponse,
 } from "@/lib/api-types";
 import { extractQrToken } from "@/lib/qr-checkin";
-import { normalizeApiError } from "@/lib/api-error";
+import { getApiErrorDetail, normalizeApiError } from "@/lib/api-error";
 import { formatDisplayTime } from "@/lib/utils";
 
 function apiDetail(error: unknown, fallback: string): string {
@@ -31,8 +33,116 @@ function apiStatus(error: unknown): number | undefined {
   return axios.isAxiosError(error) ? error.response?.status : undefined;
 }
 
-function formatRecordedAt(value: string | null | undefined, timeZone: string) {
-  return value ? (formatDisplayTime(value, timeZone) ?? value) : "Unknown";
+function formatRecordedAt(value: string | null | undefined) {
+  return value ? (formatDisplayTime(value) ?? value) : "Unknown";
+}
+
+const ACTIVE_SEVA_GATE = "ACTIVE_SEVA";
+const OFFICE_INSTRUCTION = "Please see the admin office.";
+export const KIOSK_RETURN_MS = 5000;
+const KIOSK_CHECK_IN_PATH = "/kiosk/check-in";
+const KIOSK_SIGNED_OUT = "This kiosk is not signed in to SIMS.";
+
+type Refusal = {
+  heading: string;
+  reasons: string[];
+  instruction: string;
+  centred?: boolean;
+};
+
+function isBlocking(gate: CheckInGateRead): boolean {
+  return gate.status === "BLOCKED" || gate.blocks_check_in;
+}
+
+// Server sentences carry their own instruction; the alert gives it once.
+function withoutInstruction(text: string): string {
+  const trimmed = text.trim();
+  const reason = trimmed.endsWith(OFFICE_INSTRUCTION)
+    ? trimmed.slice(0, -OFFICE_INSTRUCTION.length).trim()
+    : trimmed;
+  return /[.!?]$/.test(reason) ? reason : `${reason}.`;
+}
+
+function gateReason(gate: CheckInGateRead): string {
+  const reason = withoutInstruction(gate.detail);
+  return gate.code === ACTIVE_SEVA_GATE
+    ? reason
+    : `${gate.label.trim()}: ${reason}`;
+}
+
+function refusalFor(
+  preview: QrCheckInPreviewResponse,
+  blockedGates: CheckInGateRead[],
+  checkedIn: boolean,
+): Refusal | null {
+  if (preview.person_status === "Blocked") {
+    return {
+      heading: "ENTRY NOT ALLOWED",
+      reasons: ["DO NOT ENTER"],
+      instruction: "Please Turn Back",
+      centred: true,
+    };
+  }
+  const inactive = preview.person_status !== "Active";
+  if (!inactive && (checkedIn || blockedGates.length === 0)) return null;
+  const reasons = [
+    ...(inactive ? ["Sevadar not Active!"] : []),
+    ...blockedGates.map(gateReason),
+  ];
+  return {
+    heading: "Attendance not recorded",
+    reasons: Array.from(new Set(reasons)),
+    instruction: OFFICE_INSTRUCTION,
+  };
+}
+
+function serverRefusal(heading: string, message: string): Refusal {
+  return {
+    heading,
+    reasons: [withoutInstruction(message)],
+    instruction: OFFICE_INSTRUCTION,
+  };
+}
+
+// One box for every refusal, built to be read at a glance in daylight.
+// role="alert" reads the box's own text, so it takes no separate name.
+function RefusalAlert({ refusal }: { refusal: Refusal }) {
+  const instruction = (
+    <strong className="qr-check-in-alert-instruction">
+      {refusal.instruction}
+    </strong>
+  );
+  return (
+    <div className="qr-check-in-status" style={{ flexShrink: 0 }}>
+      <div
+        className={
+          refusal.centred ? "qr-check-in-alert is-centred" : "qr-check-in-alert"
+        }
+        role="alert"
+      >
+        <div className="qr-check-in-alert-band">
+          <XCircleIcon className="qr-check-in-alert-icon" aria-hidden="true" />
+          <h1 className="qr-check-in-alert-heading">{refusal.heading}</h1>
+        </div>
+        <div className="qr-check-in-alert-body">
+          {refusal.reasons.length === 1 ? (
+            <p>
+              {refusal.reasons[0]} {instruction}
+            </p>
+          ) : (
+            <>
+              <ul>
+                {refusal.reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+              <p>{instruction}</p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function GateRow({ gate }: { gate: CheckInGateRead }) {
@@ -90,16 +200,78 @@ type Outcome =
       record: AttendanceRecord;
     }
   | { kind: "cancelled"; action: "checkin" | "checkout" }
-  | { kind: "error"; message: string; retryable: boolean; notFound?: boolean };
+  | {
+      kind: "error";
+      message: string;
+      retryable: boolean;
+      notFound?: boolean;
+      refused?: boolean;
+      fromServer: boolean;
+    };
+
+// 404 and 410 are final answers: the server's sentence is shown as sent. So is
+// a refusal for no active seva: trying the same scan again cannot change it.
+function isNoActiveSeva(error: unknown): boolean {
+  const detail = getApiErrorDetail(error);
+  return (
+    typeof detail === "object" &&
+    detail !== null &&
+    (detail as { code?: unknown }).code === "NO_ACTIVE_SEVA"
+  );
+}
 
 function requestErrorOutcome(error: unknown, fallback: string): Outcome {
-  const notFound = apiStatus(error) === 404;
+  const status = apiStatus(error);
+  const notFound = status === 404 || status === 410;
+  const refused = isNoActiveSeva(error);
+  const message = notFound
+    ? serverMessage(error, fallback)
+    : apiDetail(error, fallback);
   return {
     kind: "error",
-    message: notFound ? "Sevadar not found" : apiDetail(error, fallback),
-    retryable: !notFound,
+    message,
+    retryable: !notFound && !refused,
     notFound,
+    refused,
+    fromServer: message !== fallback,
   };
+}
+
+// A wall kiosk has no keyboard, so it reports a lost session itself instead
+// of opening the sign-in page.
+function errorOutcome(
+  error: unknown,
+  fallback: string,
+  kioskMode: boolean,
+): Outcome {
+  if (kioskMode && apiStatus(error) === 401) {
+    return {
+      kind: "error",
+      message: KIOSK_SIGNED_OUT,
+      retryable: false,
+      refused: true,
+      fromServer: true,
+    };
+  }
+  return requestErrorOutcome(error, fallback);
+}
+
+// The kiosk keeps a result on screen long enough to read, then goes back to
+// the welcome screen. The timer dies with the card that started it.
+function useKioskReturn(active: boolean, onReturn?: () => void) {
+  const onReturnRef = React.useRef(onReturn);
+  React.useEffect(() => {
+    onReturnRef.current = onReturn;
+  }, [onReturn]);
+  const enabled = active && onReturn !== undefined;
+  React.useEffect(() => {
+    if (!enabled) return;
+    const timer = window.setTimeout(
+      () => onReturnRef.current?.(),
+      KIOSK_RETURN_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [enabled]);
 }
 
 const backLinkStyle: React.CSSProperties = {
@@ -113,22 +285,15 @@ const backLinkStyle: React.CSSProperties = {
   textUnderlineOffset: 3,
 };
 
-function BackToSims({
-  className,
-  kioskMode,
-}: { className?: string; kioskMode?: boolean } = {}) {
+function BackToSims({ className }: { className?: string } = {}) {
   return (
-    <Link
-      className={className}
-      href={kioskMode ? "/kiosk" : "/"}
-      style={backLinkStyle}
-    >
-      {kioskMode ? "Ready for next scan" : "Back to SIMS"}
+    <Link className={className} href="/" style={backLinkStyle}>
+      Back to SIMS
     </Link>
   );
 }
 
-function EmptyState({ kioskMode }: { kioskMode?: boolean }) {
+function EmptyState() {
   return (
     <div
       style={{
@@ -146,7 +311,7 @@ function EmptyState({ kioskMode }: { kioskMode?: boolean }) {
           Scan a sevadar card with your phone camera.
         </p>
       </div>
-      <BackToSims kioskMode={kioskMode} />
+      <BackToSims />
     </div>
   );
 }
@@ -174,11 +339,12 @@ function QrDetailsRegion({
 
 export function QrCheckIn({
   initialToken,
-  kioskMode,
+  onKioskReturn,
 }: {
   initialToken?: string;
-  kioskMode?: boolean;
+  onKioskReturn?: () => void;
 }) {
+  const kioskMode = onKioskReturn !== undefined;
   const [resolved, setResolved] =
     React.useState<QrCheckInPreviewResponse | null>(null);
   const [resolvedToken, setResolvedToken] = React.useState("");
@@ -216,11 +382,11 @@ export function QrCheckIn({
         .catch((requestError) => {
           if (previewGenerationRef.current !== requestGeneration) return;
           setOutcome(
-            requestErrorOutcome(requestError, "Could not load preview."),
+            errorOutcome(requestError, "Could not load preview.", kioskMode),
           );
         });
     },
-    [previewMutateAsync],
+    [previewMutateAsync, kioskMode],
   );
 
   const initialTokenValue = React.useMemo(
@@ -230,7 +396,11 @@ export function QrCheckIn({
 
   React.useEffect(() => {
     if (window.location.search || initialTokenValue) {
-      window.history.replaceState(null, "", "/check-in");
+      window.history.replaceState(
+        null,
+        "",
+        kioskMode ? KIOSK_CHECK_IN_PATH : "/check-in",
+      );
     }
     if (
       !initialTokenValue ||
@@ -240,12 +410,18 @@ export function QrCheckIn({
     }
     initialTokenHandled.current = initialTokenValue;
     resolveToken(initialTokenValue);
-  }, [initialTokenValue, resolveToken]);
+  }, [initialTokenValue, resolveToken, kioskMode]);
+
+  // With no card to show, the kiosk belongs on its welcome screen.
+  React.useEffect(() => {
+    if (!initialTokenValue) onKioskReturn?.();
+  }, [initialTokenValue, onKioskReturn]);
+
   const previewResponse =
     previewRequestToken && previewSucceeded ? (previewData ?? null) : null;
   const previewErrorOutcome =
     previewRequestToken && previewFailed
-      ? requestErrorOutcome(previewError, "Could not load preview.")
+      ? errorOutcome(previewError, "Could not load preview.", kioskMode)
       : null;
   const displayedResolved = resolved ?? previewResponse;
   const displayedOutcome = outcome ?? previewErrorOutcome;
@@ -282,7 +458,7 @@ export function QrCheckIn({
             return;
           }
           setOutcome(
-            requestErrorOutcome(requestError, "Could not record check-in."),
+            errorOutcome(requestError, "Could not record check-in.", kioskMode),
           );
         },
       },
@@ -315,7 +491,11 @@ export function QrCheckIn({
             return;
           }
           setOutcome(
-            requestErrorOutcome(requestError, "Could not record check-out."),
+            errorOutcome(
+              requestError,
+              "Could not record check-out.",
+              kioskMode,
+            ),
           );
         },
       },
@@ -362,11 +542,13 @@ export function QrCheckIn({
             outcome={displayedOutcome}
             preview={displayedResolved}
             onRetry={
-              displayedOutcome.kind === "error" && displayedOutcome.retryable
+              !kioskMode &&
+              displayedOutcome.kind === "error" &&
+              displayedOutcome.retryable
                 ? () => resolveToken()
                 : undefined
             }
-            kioskMode={kioskMode}
+            onKioskReturn={onKioskReturn}
           />
         ) : displayedResolved ? (
           <PreviewCard
@@ -375,14 +557,14 @@ export function QrCheckIn({
             onCheckOut={confirmCheckOut}
             onCancel={cancel}
             pending={checkIn.isPending || checkOut.isPending}
-            kioskMode={kioskMode}
+            onKioskReturn={onKioskReturn}
           />
         ) : previewPending && previewRequestToken ? (
           <div role="status" style={{ paddingTop: 10 }}>
             Loading preview…
           </div>
-        ) : (
-          <EmptyState kioskMode={kioskMode} />
+        ) : kioskMode ? null : (
+          <EmptyState />
         )}
       </section>
     </main>
@@ -395,30 +577,29 @@ function PreviewCard({
   onCheckOut,
   onCancel,
   pending,
-  kioskMode,
+  onKioskReturn,
 }: {
   preview: QrCheckInPreviewResponse;
   onCheckIn: () => void;
   onCheckOut: () => void;
   onCancel: () => void;
   pending: boolean;
-  kioskMode?: boolean;
+  onKioskReturn?: () => void;
 }) {
-  const blockedGate = preview.gates.find(
-    (gate) => gate.status === "BLOCKED" || gate.blocks_check_in,
-  );
-  const hardBlocked = preview.person_status === "Blocked";
-  const inactive = preview.person_status !== "Active";
   const checkedIn = preview.attendance_status === "CHECKED_IN";
-  const gateRefusesCheckIn = Boolean(blockedGate) && !checkedIn;
-  const refused = hardBlocked || inactive || gateRefusesCheckIn;
-  const heading = hardBlocked
-    ? "ENTRY NOT ALLOWED"
-    : refused
-      ? "Attendance not recorded"
-      : checkedIn
-        ? "Attendance check out"
-        : "Attendance check in";
+  // Check-out is never blocked, so a sevadar who is already in never sees the
+  // no-active-seva refusal ("Check-in not recorded") on the check-out screen.
+  const gates = checkedIn
+    ? preview.gates.filter((gate) => gate.code !== ACTIVE_SEVA_GATE)
+    : preview.gates;
+  const refusal = refusalFor(preview, gates.filter(isBlocking), checkedIn);
+  const refused = refusal !== null;
+  // A refusal already names every blocking rule, so the list keeps the rest.
+  const listedGates = gates.filter(
+    (gate) => gate.status !== "INFO" && !(refused && isBlocking(gate)),
+  );
+  // A refusal at scan is the end of this card's visit, like a result.
+  useKioskReturn(refused, onKioskReturn);
 
   return (
     <div
@@ -430,124 +611,142 @@ function PreviewCard({
         flexDirection: "column",
       }}
     >
-      <div
-        className="qr-check-in-status"
-        role="status"
-        style={{ flexShrink: 0 }}
-      >
-        <h1
-          className="qr-check-in-heading"
-          style={{
-            margin: 0,
-            color: hardBlocked ? "var(--danger)" : undefined,
-            fontSize: hardBlocked ? 26 : undefined,
-            lineHeight: 1.1,
-          }}
-        >
-          {heading}
-        </h1>
-        {hardBlocked ? (
-          <p
-            style={{
-              margin: "10px 0 0",
-              fontWeight: 800,
-              color: "var(--danger)",
-            }}
-          >
-            DO NOT ENTER
-            <br />
-            <span style={{ fontWeight: 600 }}>Please Turn Back</span>
-          </p>
-        ) : inactive ? (
-          <p style={{ margin: "10px 0 0", color: "var(--warn)" }}>
-            <strong>Sevadar not Active!</strong>
-            <br />
-            Please check with office
-          </p>
-        ) : blockedGate ? (
-          <p style={{ margin: "10px 0 0", color: "var(--danger)" }}>
-            <strong>{blockedGate.label}</strong>
-            <br />
-            {blockedGate.detail}
-            <br />
-            Please check with office
-          </p>
-        ) : null}
-        {!refused && checkedIn && (
-          <p
-            className="qr-check-in-status-detail faint"
-            style={{ margin: "10px 0 0" }}
-          >
-            Checked in at{" "}
-            {formatRecordedAt(
-              preview.attendance_started_at,
-              preview.centre_timezone,
-            )}
-          </p>
-        )}
-      </div>
-
-      <QrDetailsRegion
-        style={{
-          display: "flex",
-          flex: 1,
-          minHeight: 0,
-          flexDirection: "column",
-          paddingTop: 12,
-        }}
-      >
-        <PersonDetails preview={preview} />
-
-        {preview.gates.some((gate) => gate.status !== "INFO") && (
-          <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
-            {preview.gates
-              .filter((gate) => gate.status !== "INFO")
-              .map((gate) => (
-                <GateRow key={gate.code} gate={gate} />
-              ))}
-          </ul>
-        )}
-
-        {preview.pool_seva != null && (
-          <p
-            className="qr-check-in-pool-seva"
-            style={{ fontSize: 16, margin: "12px 0 0" }}
-          >
-            Pool seva: <strong>{preview.pool_seva}</strong>
-          </p>
-        )}
-      </QrDetailsRegion>
-
-      {!refused ? (
-        <div className="qr-check-in-actions">
-          <button
-            className="btn btn-primary qr-check-in-action"
-            type="button"
-            onClick={checkedIn ? onCheckOut : onCheckIn}
-            disabled={pending}
-          >
-            {pending
-              ? checkedIn
-                ? "Checking out…"
-                : "Checking in…"
-              : checkedIn
-                ? "Check out"
-                : "Check in"}
-          </button>
-          <button
-            className="btn btn-ghost qr-check-in-cancel"
-            type="button"
-            onClick={onCancel}
-            disabled={pending}
-          >
-            Cancel
-          </button>
-        </div>
+      {refusal ? (
+        <RefusalAlert refusal={refusal} />
       ) : (
-        <div style={{ flexShrink: 0, marginTop: 8, textAlign: "center" }}>
-          <BackToSims kioskMode={kioskMode} />
-        </div>
+        <PreviewStatus
+          checkedIn={checkedIn}
+          startedAt={preview.attendance_started_at}
+        />
       )}
+
+      <PreviewDetails preview={preview} listedGates={listedGates} />
+
+      <PreviewActions
+        refused={refused}
+        checkedIn={checkedIn}
+        pending={pending}
+        onConfirm={checkedIn ? onCheckOut : onCheckIn}
+        onCancel={onCancel}
+        kioskMode={onKioskReturn !== undefined}
+      />
+    </div>
+  );
+}
+
+function PreviewDetails({
+  preview,
+  listedGates,
+}: {
+  preview: QrCheckInPreviewResponse;
+  listedGates: CheckInGateRead[];
+}) {
+  return (
+    <QrDetailsRegion
+      style={{
+        display: "flex",
+        flex: 1,
+        minHeight: 0,
+        flexDirection: "column",
+        paddingTop: 12,
+      }}
+    >
+      <PersonDetails preview={preview} />
+
+      {listedGates.length > 0 && (
+        <ul style={{ listStyle: "none", padding: 0, margin: "14px 0 0" }}>
+          {listedGates.map((gate) => (
+            <GateRow key={gate.code} gate={gate} />
+          ))}
+        </ul>
+      )}
+
+      {preview.pool_seva != null && (
+        <p
+          className="qr-check-in-pool-seva"
+          style={{ fontSize: 16, margin: "12px 0 0" }}
+        >
+          Pool seva: <strong>{preview.pool_seva}</strong>
+        </p>
+      )}
+    </QrDetailsRegion>
+  );
+}
+
+function PreviewStatus({
+  checkedIn,
+  startedAt,
+}: {
+  checkedIn: boolean;
+  startedAt: QrCheckInPreviewResponse["attendance_started_at"];
+}) {
+  return (
+    <div className="qr-check-in-status" role="status" style={{ flexShrink: 0 }}>
+      <h1
+        className="qr-check-in-heading"
+        style={{ margin: 0, lineHeight: 1.1 }}
+      >
+        {checkedIn ? "Attendance check out" : "Attendance check in"}
+      </h1>
+      {checkedIn && (
+        <p
+          className="qr-check-in-status-detail faint"
+          style={{ margin: "10px 0 0" }}
+        >
+          Checked in at {formatRecordedAt(startedAt)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PreviewActions({
+  refused,
+  checkedIn,
+  pending,
+  onConfirm,
+  onCancel,
+  kioskMode,
+}: {
+  refused: boolean;
+  checkedIn: boolean;
+  pending: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  kioskMode: boolean;
+}) {
+  if (refused) {
+    if (kioskMode) return null;
+    return (
+      <div style={{ flexShrink: 0, marginTop: 8, textAlign: "center" }}>
+        <BackToSims />
+      </div>
+    );
+  }
+  return (
+    <div className="qr-check-in-actions">
+      <button
+        className="btn btn-primary qr-check-in-action"
+        type="button"
+        onClick={onConfirm}
+        disabled={pending}
+      >
+        {pending
+          ? checkedIn
+            ? "Checking out…"
+            : "Checking in…"
+          : checkedIn
+            ? "Check out"
+            : "Check in"}
+      </button>
+      <button
+        className="btn btn-ghost qr-check-in-cancel"
+        type="button"
+        onClick={onCancel}
+        disabled={pending}
+      >
+        Cancel
+      </button>
     </div>
   );
 }
@@ -590,27 +789,16 @@ function OutcomeCard({
   outcome,
   preview,
   onRetry,
-  kioskMode,
+  onKioskReturn,
 }: {
   outcome: Outcome;
   preview: QrCheckInPreviewResponse | null;
   onRetry?: () => void;
-  kioskMode?: boolean;
+  onKioskReturn?: () => void;
 }) {
-  const title =
-    outcome.kind === "success"
-      ? "Attendance recorded"
-      : outcome.kind === "cancelled"
-        ? "Attendance not recorded"
-        : outcome.notFound
-          ? "Attendance not recorded"
-          : "Attendance Error";
-  const message =
-    outcome.kind === "success"
-      ? `Checked ${outcome.action === "checkin" ? "in" : "out"}`
-      : outcome.kind === "cancelled"
-        ? `Check ${outcome.action === "checkin" ? "in" : "out"} cancelled`
-        : outcome.message;
+  const { title, message } = outcomeText(outcome);
+  const kioskMode = onKioskReturn !== undefined;
+  useKioskReturn(true, onKioskReturn);
 
   return (
     <div
@@ -622,65 +810,105 @@ function OutcomeCard({
         flexDirection: "column",
       }}
     >
-      {outcome.kind === "error" ? (
-        <div
-          className="qr-check-in-status"
-          style={{ flexShrink: 0, padding: "10px 0 0" }}
-        >
-          <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
-            {title}
-          </h1>
-          <InlineFeedback variant="error" description={message} />
-          <p
-            className="qr-check-in-status-detail"
-            style={{ margin: "6px 0 0" }}
-          >
-            Please check with office
-          </p>
-        </div>
-      ) : (
-        <div
-          className="qr-check-in-status"
-          role="status"
-          style={{
-            flexShrink: 0,
-            padding: "10px 0 0",
-            color:
-              outcome.kind === "success" ? "var(--ok)" : "var(--gold-tint-ink)",
-          }}
-        >
-          <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
-            {title}
-          </h1>
-          <p
-            className="qr-check-in-status-detail"
-            style={{ margin: "10px 0 0", whiteSpace: "pre-line" }}
-          >
-            {message}
-          </p>
-        </div>
-      )}
+      <OutcomeStatus outcome={outcome} title={title} message={message} />
       {preview && (
         <QrDetailsRegion style={{ flex: 1, minHeight: 0, paddingTop: 12 }}>
           <PersonDetails preview={preview} />
         </QrDetailsRegion>
       )}
-      <div className="qr-check-in-outcome-footer">
-        {onRetry && (
-          <div className="qr-check-in-outcome-actions">
-            <button
-              className="btn btn-primary qr-check-in-action"
-              type="button"
-              onClick={onRetry}
-            >
-              Retry
-            </button>
+      {!kioskMode && (
+        <div className="qr-check-in-outcome-footer">
+          {onRetry && (
+            <div className="qr-check-in-outcome-actions">
+              <button
+                className="btn btn-primary qr-check-in-action"
+                type="button"
+                onClick={onRetry}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          <div className="qr-check-in-outcome-navigation">
+            <BackToSims className="qr-check-in-back-link" />
           </div>
-        )}
-        <div className="qr-check-in-outcome-navigation">
-          <BackToSims className="qr-check-in-back-link" kioskMode={kioskMode} />
         </div>
+      )}
+    </div>
+  );
+}
+
+function outcomeText(outcome: Outcome): { title: string; message: string } {
+  const title =
+    outcome.kind === "success"
+      ? "Attendance recorded"
+      : outcome.kind === "cancelled"
+        ? "Attendance not recorded"
+        : outcome.notFound || outcome.refused
+          ? "Attendance not recorded"
+          : "Attendance Error";
+  const message =
+    outcome.kind === "success"
+      ? `Checked ${outcome.action === "checkin" ? "in" : "out"}`
+      : outcome.kind === "cancelled"
+        ? `Check ${outcome.action === "checkin" ? "in" : "out"} cancelled`
+        : outcome.message;
+  return { title, message };
+}
+
+function OutcomeStatus({
+  outcome,
+  title,
+  message,
+}: {
+  outcome: Outcome;
+  title: string;
+  message: string;
+}) {
+  if (outcome.kind === "error" && outcome.refused) {
+    return <RefusalAlert refusal={serverRefusal(title, message)} />;
+  }
+  if (outcome.kind === "error") {
+    return (
+      <div
+        className="qr-check-in-status"
+        style={{ flexShrink: 0, padding: "10px 0 0" }}
+      >
+        <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
+          {title}
+        </h1>
+        <InlineFeedback variant="error" description={message} />
+        {!outcome.fromServer && (
+          <p
+            className="qr-check-in-status-detail"
+            style={{ margin: "12px 0 0" }}
+          >
+            Please check with office
+          </p>
+        )}
       </div>
+    );
+  }
+  return (
+    <div
+      className="qr-check-in-status"
+      role="status"
+      style={{
+        flexShrink: 0,
+        padding: "10px 0 0",
+        color:
+          outcome.kind === "success" ? "var(--ok)" : "var(--gold-tint-ink)",
+      }}
+    >
+      <h1 className="qr-check-in-heading" style={{ margin: 0 }}>
+        {title}
+      </h1>
+      <p
+        className="qr-check-in-status-detail"
+        style={{ margin: "10px 0 0", whiteSpace: "pre-line" }}
+      >
+        {message}
+      </p>
     </div>
   );
 }

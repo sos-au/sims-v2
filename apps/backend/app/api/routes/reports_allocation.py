@@ -26,9 +26,22 @@ from app.services.allocation_report_export import (
     freeze_filter_scope,
     record_export_denied,
 )
+from app.services.allocation_report_people import AllocationDemandPeople, demand_people
 from app.services.export_presentation import public_export_headers
 
 router = APIRouter(prefix="/reports/allocation", tags=["reports-allocation"])
+
+
+@router.get("/demands/{demand_id}/people", response_model_exclude_unset=True)
+def get_allocation_demand_people(
+    demand_id: str,
+    db: SessionDep,
+    access: CurrentAccess,
+    response: Response,
+) -> AllocationDemandPeople:
+    allowed = allowed_centre_ids_for_permission(access, "reports.allocation.read")
+    response.headers["Cache-Control"] = "private, no-store"
+    return demand_people(db, demand_id, access, allowed)
 
 
 @router.get(
@@ -47,6 +60,7 @@ def get_allocation_report(
         return build_allocation_report(
             db,
             allowed_centres=allowed,
+            access=access,
             event_id=filters.event_id,
             category_id=filters.category_id,
             area_id=filters.area_id,

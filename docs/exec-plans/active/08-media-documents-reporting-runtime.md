@@ -88,7 +88,7 @@ retention.
 
 Prerequisite: Decisions 010/011, spec 18, Plan 01 context. Allowed current paths:
 `apps/backend/app/models/file.py`, `app/services/files.py`, `app/api/routes/files.py`,
-`scripts/import_sevadar_photos.py`, `apps/frontend/src/app/(app)/sevadars/[sevadarId]/page.tsx`;
+`apps/frontend/src/app/(app)/sevadars/[sevadarId]/page.tsx`;
 new `app/models/media_asset.py`, `app/services/headshots.py`,
 `src/components/sevadars/headshot-editor.tsx` + matching tests/migration. No-touch:
 auth, identifier/QR, audit-writer code. First red:
@@ -133,6 +133,8 @@ card), template-backed Paper Print PDF renderer (photo 800×1000 `card_print`
 derivative preference, 4:5 placement, opaque QR data),
 `GET /id-cards/print-candidates`, `POST /id-cards/paper-print` (streamed PDF;
 issues DRAFT cards + refreshes QR; does not mark `PRINTED`), UI `/id-cards/print`.
+Changed by Decision 040 (Plan 32): print uses the existing card row and issues a QR
+code only when the card has none, and the UI is the ID Cards screen.
 `GET/POST /id-cards/templates` stores centre-scoped template versions and a
 separate approval action activates them;
 Paper and Badgy output requests can reuse one batch snapshot. Tests:

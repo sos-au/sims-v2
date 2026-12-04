@@ -5,6 +5,9 @@ Date: 2026-07-27
 Owner: Lead developer
 Approvers: Tour Management, Attendance Operations, Product, Security, QA
 Related: Decisions 005, 016, 017, 018, 020, 022, 028 and 032
+Amended by: [Decision 038](038-tour-eoi-pull-sync.md) — the LAN application may
+make one read-only HTTPS call to the tour EOI integration API and mirror its
+submissions. The signed bundle import and the rest of this record stand.
 Accepted: 2026-08-02 by user approval; defaults remain in force pending package
 implementation evidence.
 

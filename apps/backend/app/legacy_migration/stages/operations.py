@@ -36,6 +36,10 @@ from app.models.waitlist import (
 _MAX_SOURCE_ROWS = 100_000
 _WAITLIST_TYPE_CODE = "SATSANG"
 _EVENT_TYPE_CODES = {"regs": "regular_seva", "mastr": "master_tour"}
+# v1 linked each check-in with no real seva to a bridge area with this Seva Area code.
+# The bridge is not seva: its area and seva rows are skipped, its check-ins are kept.
+ATTENDANCE_REGISTER_AREA_CODE = "ATTE"
+ATTENDANCE_REGISTER_REASON = "v1 Attendance Register bridge, not seva"
 
 
 def _canonical_event_code(value: Any) -> str:
@@ -102,6 +106,15 @@ def _rows(
             if count > _MAX_SOURCE_ROWS:
                 raise MappingError(f"source scan exceeds {_MAX_SOURCE_ROWS} rows: {table}")
             yield row
+
+
+def attendance_register_area_ids(source: sqlite3.Connection, *, batch_size: int) -> frozenset[Any]:
+    """Return the v1 area IDs of the Attendance Register bridge, found by Seva Area code only."""
+    return frozenset(
+        row["id"]
+        for row in _rows(source, "sevamgmt_seva_area_detail", '"id"', batch_size=batch_size)
+        if row["seva_area_id"] == ATTENDANCE_REGISTER_AREA_CODE
+    )
 
 
 def _bundle(context: MigrationContext, source: sqlite3.Connection) -> MappingBundle:
@@ -214,7 +227,8 @@ def _record(
     if context.ledger is not None:
         archive = (
             _archive(source_ref)
-            if disposition in {Disposition.TRANSFORMED, Disposition.ARCHIVED_EXCEPTION}
+            if disposition
+            in {Disposition.TRANSFORMED, Disposition.ARCHIVED_EXCEPTION, Disposition.SKIP}
             else None
         )
         context.ledger.add_entry(
@@ -554,6 +568,7 @@ def _area_nodes(
     issue_ids: list[str],
     *,
     batch_size: int,
+    register_area_ids: frozenset[Any],
 ) -> tuple[
     dict[Any, str],
     dict[Any, tuple[str, tuple[str, ...], tuple[str, ...]]],
@@ -608,6 +623,9 @@ def _area_nodes(
     ] = []
     for source_order, values in enumerate(rows):
         ref = _source_ref("sevamgmt_seva_area_detail", values)
+        if values["id"] in register_area_ids:
+            _record(context, ref, Disposition.SKIP, reason=ATTENDANCE_REGISTER_REASON)
+            continue
         centres = area_centres.get(values["id"], ())
         if not centres:
             issue = MigrationIssue(
@@ -844,6 +862,8 @@ def _decision_area(
     decision: Mapping[str, Any],
     event: Event | None,
     derived_area_ids: dict[tuple[str, str, str], str],
+    *,
+    register_area_ids: frozenset[Any],
 ) -> SevaArea | None:
     selected_area = decision.get("selected_area_id")
     if selected_area is None:
@@ -855,6 +875,11 @@ def _decision_area(
     else:
         selected_key = str(selected_area)
         selected_area_id = str(selected_area)
+    register_target_ids = {
+        str(context.target_id("sevamgmt_seva_area_detail", key)) for key in register_area_ids
+    }
+    if selected_key in register_area_ids or selected_area_id in register_target_ids:
+        return None
     area = session.get(SevaArea, selected_area_id)
     if (
         area is None
@@ -920,6 +945,7 @@ def _import_assignments(
     issue_ids: list[str],
     *,
     batch_size: int,
+    register_area_ids: frozenset[Any],
 ) -> int:
     processed = 0
     session = context.target_session
@@ -928,6 +954,10 @@ def _import_assignments(
     for row in _rows(source, "sevamgmt_seva", '"id"', batch_size=batch_size):
         values = dict(row)
         ref = _source_ref("sevamgmt_seva", values)
+        if values.get("assigned_team_id") in register_area_ids:
+            _record(context, ref, Disposition.SKIP, reason=ATTENDANCE_REGISTER_REASON)
+            processed += 1
+            continue
         archive = archived_areas.get(values.get("assigned_team_id"))
         dependent = tuple(
             ref_item
@@ -1031,6 +1061,7 @@ def _import_assignments(
                         decision,
                         event,
                         derived_area_ids,
+                        register_area_ids=register_area_ids,
                     )
                 selected_centre = decision.get("selected_centre_id") if decision else None
                 selected_target_centre = None
@@ -1065,11 +1096,6 @@ def _import_assignments(
         try:
             start_date = _source_date(values.get("start_date"))
             end_date = _source_date(values.get("end_date"))
-            assignment_date_exception = (
-                end_date is not None and start_date is not None and end_date < start_date
-            )
-            if assignment_date_exception:
-                end_date = start_date
             role = bundle.code("Role", str(values["role_id"]), "seva", "role")
             status = status_override or SevaStatus(
                 bundle.code("Status", str(values["status_id"]), "seva", "status")
@@ -1104,11 +1130,7 @@ def _import_assignments(
                 ref,
                 Disposition.MIGRATE,
                 target=target_id,
-                reason=(
-                    "assignment dates normalised by reviewed migration policy"
-                    if assignment_date_exception
-                    else "assignment joined by source IDs"
-                ),
+                reason="assignment joined by source IDs",
             )
             processed += 1
         except (MappingError, TypeError, ValueError) as error:
@@ -1146,7 +1168,6 @@ def _import_waitlist(
         values = dict(row)
         ref = _source_ref("sevamgmt_waitlist", values)
         try:
-            revised_by_sevadar_id = None
             raw_revised_by = values.get("revised_waitlist_by_id")
             if raw_revised_by is not None and str(raw_revised_by) != "":
                 raise MappingError(
@@ -1185,29 +1206,9 @@ def _import_waitlist(
                 if str(status) == WaitlistStatus.REMOVED.value
                 else None
             )
-            revised_by_sevadar_id = None
-            raw_revised_by = values.get("revised_waitlist_by_id")
-            if raw_revised_by is not None and str(raw_revised_by) != "":
-                revised_by_sevadar_id = str(
-                    context.target_id("sevamgmt_sevadar", int(raw_revised_by))
-                )
-                if session.get(Sevadar, revised_by_sevadar_id) is None:
-                    raise MappingError("waitlist revised actor source reference was not imported")
             original_waitlisted_at = _source_date(values.get("original_waitlist_on"), required=True)
             revised_waitlisted_at = _source_date(values.get("revised_waitlist_on"))
-            revised_date_exception = (
-                revised_waitlisted_at is not None and revised_waitlisted_at < original_waitlisted_at
-            )
-            if revised_date_exception:
-                revised_waitlisted_at = original_waitlisted_at
-            notes_parts: list[str] = []
-            if values.get("caller_comments"):
-                notes_parts.append(str(values["caller_comments"]))
-            if values.get("caller_attempts") is not None:
-                notes_parts.append(f"caller attempts: {values['caller_attempts']}")
-            if revised_by_sevadar_id is not None:
-                notes_parts.append(f"revised by sevadar: {revised_by_sevadar_id}")
-            notes = " | ".join(notes_parts) or None
+            notes = str(values["caller_comments"]) if values.get("caller_comments") else None
             target_id = str(context.target_id("sevamgmt_waitlist", values["id"]))
             entry = WaitlistEntry(
                 id=target_id,
@@ -1238,12 +1239,8 @@ def _import_waitlist(
                 Disposition.TRANSFORMED,
                 target=target_id,
                 reason=(
-                    "waitlist dates normalised by reviewed migration policy"
-                    if revised_date_exception
-                    else (
-                        "waitlist state and dates transformed; "
-                        "caller history retained in source archive"
-                    )
+                    "waitlist state and dates transformed; "
+                    "caller history retained in source archive"
                 ),
             )
             processed += 1
@@ -1274,12 +1271,14 @@ def migrate_operations(
             )
         with session.begin():
             processed += _import_events(context, source, bundle, issue_ids, batch_size=batch_size)
+        register_area_ids = attendance_register_area_ids(source, batch_size=batch_size)
         with session.begin():
             area_ids, archived_areas, _, area_count = _area_nodes(
                 context,
                 source,
                 issue_ids,
                 batch_size=batch_size,
+                register_area_ids=register_area_ids,
             )
             processed += area_count
         with session.begin():
@@ -1291,6 +1290,7 @@ def migrate_operations(
                 archived_areas,
                 issue_ids,
                 batch_size=batch_size,
+                register_area_ids=register_area_ids,
             )
         with session.begin():
             processed += _import_waitlist(context, source, bundle, issue_ids, batch_size=batch_size)
@@ -1421,7 +1421,10 @@ def sevadar_source_centre(source: sqlite3.Connection, sevadar_id: Any) -> Any:
 
 
 __all__ = [
+    "ATTENDANCE_REGISTER_AREA_CODE",
+    "ATTENDANCE_REGISTER_REASON",
     "AreaHierarchyError",
+    "attendance_register_area_ids",
     "event_source_centre",
     "migrate_operations",
     "operations_decision_issues",

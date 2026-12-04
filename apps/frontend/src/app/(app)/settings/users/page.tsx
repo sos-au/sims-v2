@@ -27,13 +27,20 @@ import {
 import type { UserDirectoryItem } from "@/lib/api-types";
 import { UserAccountDialog } from "@/components/settings/user-account-dialog";
 import { UserCreateDialog } from "@/components/settings/user-create-dialog";
+import { useAllRoleCatalogue } from "@/lib/roles-api";
 
 export default function UserManagementPage() {
   const PAGE_SIZE = 200;
-  const { can, user: currentUser, isLoading: meLoading } = useCurrentUser();
+  const {
+    can,
+    canInCentre,
+    user: currentUser,
+    isLoading: meLoading,
+  } = useCurrentUser();
   const canRead = can(["user.read", "user.write", "user.delete"]);
   const canWrite = can("user.write");
   const canCreate = canWrite;
+  const canAssign = can("role.assign");
   const canProvisionUnscoped =
     currentUser?.national_permissions?.includes("user.write") === true;
   const [search, setSearch] = React.useState("");
@@ -46,10 +53,41 @@ export default function UserManagementPage() {
     canWrite,
     provisioningCentreSearch.trim(),
   );
+  const allRoleCatalogue = useAllRoleCatalogue(canAssign);
   const [createOpen, setCreateOpen] = React.useState(false);
   const [selectedUser, setSelectedUser] =
     React.useState<UserDirectoryItem | null>(null);
   const writableCentres = provisioningCentres.data ?? [];
+
+  const nationalPermissionCodes = currentUser?.national_permissions ?? [];
+  const permissionsByCentre = currentUser?.permissions_by_centre ?? {};
+  const allCentres = provisioningCentres.data ?? [];
+  const assignableCentreIds = allCentres
+    .filter((centre) => canInCentre("role.assign", centre.id))
+    .map((centre) => centre.id);
+  const assignableRoles = (allRoleCatalogue.data?.roles ?? []).filter(
+    (role) => {
+      if (!role.is_active) return false;
+      if (role.is_national) {
+        return (
+          canInCentre("role.assign", null) &&
+          role.permission_codes.every((code) =>
+            nationalPermissionCodes.includes(code),
+          )
+        );
+      }
+      const candidateCentreIds = role.owner_centre_id
+        ? assignableCentreIds.filter((id) => id === role.owner_centre_id)
+        : assignableCentreIds;
+      return candidateCentreIds.some((centreId) => {
+        const ceiling = new Set([
+          ...nationalPermissionCodes,
+          ...(permissionsByCentre[centreId] ?? []),
+        ]);
+        return role.permission_codes.every((code) => ceiling.has(code));
+      });
+    },
+  );
   const rawUsers = users.data ?? [];
   const displayUsers = rawUsers.slice(0, PAGE_SIZE);
   const hasNextPage = rawUsers.length > PAGE_SIZE && page * PAGE_SIZE < 100_000;
@@ -73,7 +111,7 @@ export default function UserManagementPage() {
     <div className="page field-sheet field-sheet-list fade-in">
       <header className="page-head mb-6">
         <div>
-          <h1 className="title">User management</h1>
+          <h1 className="title">User Management</h1>
           <p className="subtitle">
             Create local accounts and recover access without changing centre
             roles.
@@ -131,7 +169,7 @@ export default function UserManagementPage() {
             <Table className="min-w-[720px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Person</TableHead>
+                  <TableHead>User</TableHead>
                   <TableHead>Username</TableHead>
                   <TableHead>Email</TableHead>
                   <TableHead>Status</TableHead>
@@ -244,6 +282,8 @@ export default function UserManagementPage() {
         isNational={canProvisionUnscoped}
         centreSearch={provisioningCentreSearch}
         onCentreSearch={setProvisioningCentreSearch}
+        assignableRoles={assignableRoles}
+        tourHostCentreIds={allRoleCatalogue.data?.tour_host_centre_ids}
       />
       {selectedUser && (
         <UserAccountDialog

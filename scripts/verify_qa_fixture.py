@@ -14,6 +14,7 @@ FORBIDDEN_SUFFIXES = ("-wal", "-shm", "-journal")
 FORBIDDEN_PARTS = {"uploads", ".local", "__pycache__"}
 MAX_COMPRESSED_BYTES = 20 * 1024 * 1024
 MAX_EXPANDED_BYTES = 50 * 1024 * 1024
+PUBLICATION_RETENTION = timedelta(days=1)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -77,8 +78,8 @@ def verify(args: argparse.Namespace) -> None:
 
     created_at = parse_time(envelope["created_at"])
     expires_at = parse_time(envelope["expires_at"])
-    if expires_at - created_at != timedelta(days=7):
-        raise RuntimeError("publication expiry is not exactly seven days")
+    if expires_at - created_at != PUBLICATION_RETENTION:
+        raise RuntimeError("publication expiry is not exactly one day")
 
 
 def parse_args() -> argparse.Namespace:

@@ -3,7 +3,7 @@
 /**
  * AuthGate — top-level guard for the (app) area. While /me loads it shows a
  * lightweight splash; a signed-in user with zero effective permissions (e.g. a
- * brand-new signup whose default VIEWER role has no centre scope) sees a
+ * newly created account that has not been given a role yet) sees a
  * "pending role assignment" screen instead of the app. Everyone else passes
  * through to the normal shell.
  */
@@ -11,7 +11,8 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { setCsrfToken } from "@/lib/api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import { landingPath } from "@/lib/landing-path";
+import { useImportCan } from "@/lib/hooks/use-import-can";
+import { isTourWorkspacePath, landingPath } from "@/lib/landing-path";
 
 function CenteredCard({ children }: { children: React.ReactNode }) {
   return (
@@ -24,14 +25,27 @@ function CenteredCard({ children }: { children: React.ReactNode }) {
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { isLoading, isError, hasNoAccess, fullName, can } = useCurrentUser();
-  const defaultPath = landingPath(can);
+  const {
+    isLoading,
+    isError,
+    hasNoAccess,
+    fullName,
+    can,
+    isQrOnly,
+    isTourOnly,
+  } = useCurrentUser();
+  const canImport = useImportCan();
+  const defaultPath = isTourOnly
+    ? "/tour-eoi"
+    : landingPath(can, isQrOnly, canImport);
+  const settled = !isLoading && !isError && !hasNoAccess;
   const needsLandingRedirect =
-    !isLoading &&
-    !isError &&
-    !hasNoAccess &&
-    pathname === "/sangat" &&
-    defaultPath !== "/sangat";
+    settled &&
+    (isQrOnly
+      ? pathname !== "/check-in"
+      : isTourOnly
+        ? !isTourWorkspacePath(pathname)
+        : pathname === "/sangat" && defaultPath !== "/sangat");
 
   React.useEffect(() => {
     if (!isError) return;

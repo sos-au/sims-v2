@@ -27,7 +27,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlmodel import Field, SQLModel, select
 
-from app.models.attendance import SevadarAttendance
+from app.models.attendance import AttendanceSource, SevadarAttendance
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
@@ -98,11 +98,13 @@ def assert_no_open_attendance_before_status_change(
             text("SELECT id FROM sevadar WHERE id = :sid FOR UPDATE"),
             {"sid": sevadar_id},
         )
+    # An open imported v1 row is history; staff cannot check it out live.
     open_attendance = db.exec(
         select(SevadarAttendance).where(
             SevadarAttendance.sevadar_id == sevadar_id,
             SevadarAttendance.end_time.is_(None),
             SevadarAttendance.deleted_at.is_(None),
+            SevadarAttendance.source != AttendanceSource.LEGACY,
         )
     ).first()
     if open_attendance is not None:
@@ -338,7 +340,9 @@ def list_seva_for_sevadar(db, sevadar_id: str) -> list[SevaRecord]:
     Excludes the Attendance Register admin artifact (same as seva history).
     """
     sevas = db.exec(
-        select(Seva).where(Seva.sevadar_id == sevadar_id).order_by(Seva.start_date.desc())
+        select(Seva)
+        .where(Seva.sevadar_id == sevadar_id, Seva.deleted_at.is_(None))
+        .order_by(Seva.start_date.desc())
     ).all()
     records: list[SevaRecord] = []
     for seva in sevas:
@@ -481,7 +485,7 @@ def bulk_finish_seva(
         for seva_id in seva_ids:
             try:
                 seva = db.get(Seva, seva_id)
-                if seva is None:
+                if seva is None or seva.deleted_at is not None:
                     raise HTTPException(
                         status_code=status.HTTP_404_NOT_FOUND,
                         detail="Seva not found.",
@@ -511,7 +515,7 @@ def bulk_finish_seva(
 def _apply_seva_update(db, seva_id: str, body: SevaUpdateBody, current_user_id: str) -> Seva:
     """Apply a patch to one seva row + audit entries. Does not commit."""
     seva = db.get(Seva, seva_id)
-    if seva is None:
+    if seva is None or seva.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva not found.")
 
     data = body.model_dump(exclude_unset=True)

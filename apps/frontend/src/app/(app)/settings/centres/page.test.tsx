@@ -95,6 +95,12 @@ afterEach(() => {
 });
 
 describe("CentresPage", () => {
+  it("has no kicker above the title", () => {
+    renderPage();
+    const title = screen.getByRole("heading", { level: 1, name: "Centres" });
+    expect(title.previousElementSibling).toBeNull();
+  });
+
   it("shows centre hierarchy and catalogue ownership", () => {
     renderPage();
 
@@ -107,7 +113,7 @@ describe("CentresPage", () => {
   });
 
   it("reports centre load failures with a retry action", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const refetch = vi.fn().mockResolvedValue({});
     useCentre.mockReturnValue({
       centres: [],
@@ -144,7 +150,7 @@ describe("CentresPage", () => {
   });
 
   it("saves a satellite parent change through the centre API", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
 
     await user.click(
@@ -173,7 +179,7 @@ describe("CentresPage", () => {
         data: { detail: [{ msg: "Centre name is already in use" }] },
       },
     });
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
 
     await user.type(screen.getByLabelText("Centre name"), "Brisbane");
@@ -188,7 +194,7 @@ describe("CentresPage", () => {
     );
   });
   it("requires a catalogue source when creating a new parent", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
 
     await user.click(screen.getByRole("button", { name: "Add centre" }));

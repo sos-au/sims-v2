@@ -74,7 +74,7 @@ class SevaAssignmentRow(SQLModel):
     sevadar_id: str
     sevadar_ref: str | None = None
     simsv1_sevadar_id: int | None = None
-    simsv1_card_id: str | None = None
+    card_id: str | None = None
     first_name: str | None = None
     last_name: str | None = None
     mobile: str | None = None
@@ -152,7 +152,7 @@ def list_seva_assignments(
                 sevadar_id=r.sevadar_id,
                 sevadar_ref=r.sevadar_ref,
                 simsv1_sevadar_id=r.simsv1_sevadar_id,
-                simsv1_card_id=r.simsv1_card_id,
+                card_id=r.card_id,
                 first_name=r.first_name,
                 last_name=r.last_name,
                 mobile=r.mobile,
@@ -355,7 +355,7 @@ def get_seva(
 ) -> SevaRecord:
     """Get one seva, enriched with resolved area names + event name."""
     seva = db.get(Seva, seva_id)
-    if seva is None:
+    if seva is None or seva.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva not found.")
     assert_centre_access(access, _seva_centre_id(db, seva_id))
     return seva_service._to_record(db, seva)
@@ -381,7 +381,7 @@ def update_seva(
     the enums; a blank comment clears the stored one.
     """
     seva = db.get(Seva, seva_id)
-    if seva is None:
+    if seva is None or seva.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva not found.")
     assert_centre_access(access, _seva_centre_id(db, seva_id))
     return seva_service.update_seva(db, seva_id, body, current_user.id)

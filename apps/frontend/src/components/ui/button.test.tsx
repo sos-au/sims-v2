@@ -6,7 +6,7 @@ import { Button } from "./button";
 
 describe("Button", () => {
   it("exposes its accessible name and click handler", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onClick = vi.fn();
 
     render(<Button onClick={onClick}>Save changes</Button>);

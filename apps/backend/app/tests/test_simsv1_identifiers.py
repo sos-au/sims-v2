@@ -14,7 +14,7 @@ def test_format_simsv1_card_id_uses_the_v1_state_prefix_map() -> None:
     assert format_simsv1_card_id(AustralianState.VIC, 42) == "342"
     assert format_simsv1_card_id("VIC", 42) == "342"
     assert format_simsv1_card_id("ACT", 42) == "2542"
-    assert format_simsv1_card_id("unknown", 42) == "9942"
+    assert format_simsv1_card_id("unknown", 42) is None
     assert format_simsv1_card_id(None, 42) is None
     assert format_simsv1_card_id("NSW", None) is None
 

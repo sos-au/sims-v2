@@ -36,9 +36,11 @@ export interface SevadarAttendanceReportSummary {
   date_from: string | null;
   date_to: string | null;
   year: number | null;
-  quarter: number | null;
-  weekday: number | null;
+  quarter: number[] | null;
+  weekday: number[] | null;
   weekend: boolean | null;
+  event_type_id: string | null;
+  category: string | null;
   seva_area_id: string | null;
 }
 
@@ -54,12 +56,16 @@ export interface AttendanceReportFilters {
   dateFrom?: string | null;
   dateTo?: string | null;
   year?: number | null;
-  quarter?: number | null;
-  weekday?: number | null;
-  weekend?: boolean | null;
+  quarter?: number[];
+  weekday?: number[];
+  eventTypeId?: string | null;
+  category?: string | null;
   sevaAreaId?: string | null;
   limit?: number;
 }
+
+// FastAPI reads a list from a repeated key (quarter=1&quarter=3), not quarter[]=.
+const REPEATED_PARAMS = { indexes: null } as const;
 
 function filterParams(p: AttendanceReportFilters) {
   return {
@@ -68,9 +74,10 @@ function filterParams(p: AttendanceReportFilters) {
     ...(p.dateFrom ? { date_from: p.dateFrom } : {}),
     ...(p.dateTo ? { date_to: p.dateTo } : {}),
     ...(p.year != null ? { year: p.year } : {}),
-    ...(p.quarter != null ? { quarter: p.quarter } : {}),
-    ...(p.weekday != null ? { weekday: p.weekday } : {}),
-    ...(p.weekend != null ? { weekend: p.weekend } : {}),
+    ...(p.quarter?.length ? { quarter: p.quarter } : {}),
+    ...(p.weekday?.length ? { weekday: p.weekday } : {}),
+    ...(p.eventTypeId ? { event_type_id: p.eventTypeId } : {}),
+    ...(p.category ? { category: p.category } : {}),
     ...(p.sevaAreaId ? { seva_area_id: p.sevaAreaId } : {}),
     limit: p.limit ?? 2000,
   };
@@ -87,9 +94,10 @@ export function useSevadarAttendanceReport(
       p.dateFrom ?? "",
       p.dateTo ?? "",
       p.year ?? "",
-      p.quarter ?? "",
-      p.weekday ?? "",
-      p.weekend ?? "",
+      (p.quarter ?? []).join(","),
+      (p.weekday ?? []).join(","),
+      p.eventTypeId ?? "",
+      p.category ?? "",
       p.sevaAreaId ?? "",
       p.limit ?? 2000,
     ),
@@ -98,7 +106,7 @@ export function useSevadarAttendanceReport(
     queryFn: async () => {
       const { data } = await api.get<SevadarAttendanceReportResponse>(
         "/api/v1/reports/attendance",
-        { params: filterParams(p) },
+        { params: filterParams(p), paramsSerializer: REPEATED_PARAMS },
       );
       return data;
     },
@@ -111,6 +119,7 @@ export async function downloadSevadarAttendanceCsv(
   await withTotpStepUp(async () => {
     const res = await api.get("/api/v1/reports/attendance/export", {
       params: filterParams(p),
+      paramsSerializer: REPEATED_PARAMS,
       responseType: "blob",
     });
     const cd: string = res.headers["content-disposition"] ?? "";

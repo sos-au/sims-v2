@@ -243,7 +243,9 @@ def verify_package_layout(
     expected = {
         "backend",
         "frontend",
+        "kiosk",
         "node",
+        "Readme.txt",
         start_name,
         stop_name,
         "release-metadata.json",
@@ -270,6 +272,9 @@ def verify_package_layout(
         f"{root_name}/backend/{executable}",
         f"{root_name}/frontend/server.js",
         f"{root_name}/frontend/log-wrapper.js",
+        f"{root_name}/kiosk/config.py",
+        f"{root_name}/kiosk/scanner.py",
+        f"{root_name}/Readme.txt",
         f"{root_name}/node/"
         + ("node.exe" if target["os"] == "windows" else "bin/node"),
         f"{root_name}/{start_name}",
@@ -398,8 +403,8 @@ def validate_manifest(
     created = parse_time(manifest["created_at"])
     expires = manifest.get("expires_at")
     if manifest["channel"] == "development":
-        if not expires or parse_time(expires) - created != timedelta(days=7):
-            raise ValueError("development artefact expiry must be exactly seven days")
+        if not expires or parse_time(expires) - created != timedelta(days=1):
+            raise ValueError("development artefact expiry must be exactly one day")
         if not allow_expired and parse_time(expires) <= datetime.now(UTC):
             raise ValueError("development artefact has expired")
         if manifest.get("label") != "UNSIGNED-TEST":

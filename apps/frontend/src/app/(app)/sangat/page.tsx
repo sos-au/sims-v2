@@ -7,7 +7,7 @@
  */
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
 import { Can } from "@/components/can";
@@ -68,7 +68,13 @@ const WAITLIST_OPTS = [
 export default function SangatPage() {
   const { centreId, centre, isAllCentres } = useCentre();
   const router = useRouter();
-  const [view, setView] = React.useState<View>("sangats");
+  const searchParams = useSearchParams();
+  // A household page links back with ?view=households so the operator lands
+  // on the tab they came from. window.location is not used: on a client-side
+  // navigation it still holds the previous URL while this page first renders.
+  const [view, setView] = React.useState<View>(() =>
+    searchParams?.get("view") === "households" ? "households" : "sangats",
+  );
   const [search, setSearch] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
   const [filter, setFilter] = React.useState<SangatFilter>("all");
@@ -299,7 +305,7 @@ export default function SangatPage() {
           )}
           <Can permission="sangat.write">
             <Link className="btn btn-primary" href="/sangat/new">
-              <Icon name="plus" /> Add sangat person
+              <Icon name="plus" /> Add Sangat Person
             </Link>
           </Can>
         </div>

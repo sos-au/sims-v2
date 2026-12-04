@@ -92,11 +92,10 @@ export default function CertificateTypesPage() {
   }
 
   return (
-    <div className="page fade-in field-sheet field-sheet-list">
+    <div className="page fade-in field-sheet field-sheet-list settings-list-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Settings</div>
-          <h1 className="title">Certificate types</h1>
+          <h1 className="title">Certificate Types</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
             What certificates & licenses sevadars can hold, and what each one
             requires

@@ -22,6 +22,8 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.sevadar import CertificateType
 from app.services import audit_service
+from app.services.code_labels import plain_code
+from app.services.display_time import database_today, export_date_or_blank
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import (
     UNAVAILABLE,
@@ -44,8 +46,8 @@ CSV_COLUMNS = (
     "Centre",
     "First name",
     "Last name",
-    "SIMSv1_Sevadar_ID",
-    "SIMSv1_Card_ID",
+    "SIMS v1 Sevadar ID",
+    "Card ID",
     "Status",
     "Certificate type name",
     "ID number",
@@ -62,7 +64,7 @@ class CertificateReportRow(SQLModel):
     last_name: str | None = None
     phone: str | None = None
     simsv1_sevadar_id: int | None = None
-    simsv1_card_id: str | None = None
+    card_id: str | None = None
     certificate_type_id: str | None = None
     certificate_type_name: str | None = None
     id_number: str | None = None
@@ -186,7 +188,9 @@ def build_certificate_report(
     else:
         centre_ids = _resolve_centres(allowed_centres, centre_id)
 
-    today = as_of or (centre_today(db, selected_centre_id) if selected_centre_id else date.today())
+    today = as_of or (
+        centre_today(db, selected_centre_id) if selected_centre_id else database_today(db)
+    )
     rows: list[CertificateReportRow] = []
     if centre_ids is None or len(centre_ids) > 0:
         params: dict[str, object] = {"lim": limit, "certificate_type_id": certificate_type_id}
@@ -202,7 +206,7 @@ def build_certificate_report(
             text(
                 "SELECT sd.id, sd.sangat_id, m.centre_id, m.first_name, m.last_name, "
                 "m.mobile, "
-                "sd.simsv1_sevadar_id, sd.simsv1_card_id, "
+                "sd.simsv1_sevadar_id, sd.card_id, "
                 "ct.id AS ct_id, ct.name, "
                 "sc.id AS sc_id, sc.id_number, sc.expiry_date "
                 "FROM sevadar sd "
@@ -244,7 +248,7 @@ def build_certificate_report(
                     last_name=row[4],
                     phone=row[5],
                     simsv1_sevadar_id=row[6],
-                    simsv1_card_id=row[7],
+                    card_id=row[7],
                     certificate_type_id=ct_id,
                     certificate_type_name=row[9],
                     id_number=row[11],
@@ -363,11 +367,11 @@ def render_certificate_report_csv(
                 row.first_name or "",
                 row.last_name or "",
                 row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else "",
-                row.simsv1_card_id or "",
-                row.status,
+                row.card_id or "",
+                plain_code("status", row.status),
                 row.certificate_type_name or "",
                 row.id_number or "",
-                row.expiry_date.isoformat() if row.expiry_date else "",
+                export_date_or_blank(row.expiry_date),
                 row.days_until_expiry if row.days_until_expiry is not None else "",
             ]
         )

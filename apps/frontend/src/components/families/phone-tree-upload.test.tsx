@@ -42,7 +42,7 @@ describe("PhoneTreeUpload", () => {
   });
 
   it("uploads selected file", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(
       <PhoneTreeUpload
         familyId="family-1"
@@ -76,7 +76,7 @@ describe("PhoneTreeUpload", () => {
   });
 
   it("stages selected file when deferSave is enabled", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onPendingFileChange = vi.fn();
     render(
       <PhoneTreeUpload
@@ -101,7 +101,7 @@ describe("PhoneTreeUpload", () => {
   });
 
   it("shows Replace form and Remove when a form is present", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(
       <PhoneTreeUpload
         familyId="family-1"

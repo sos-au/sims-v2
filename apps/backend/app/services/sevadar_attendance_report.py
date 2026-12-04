@@ -6,11 +6,9 @@ CSV columns match v1 ``sevadar_attendance_report.csv``.
 
 from __future__ import annotations
 
-import calendar
 import csv
 import hashlib
 import io
-import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -19,14 +17,20 @@ from typing import Any
 from sqlalchemy import text
 from sqlmodel import Session, SQLModel
 
-from app.core.sql import concat_expr, iso_weekday_expr
+from app.core.sql import concat_expr, iso_weekday_expr, quarter_expr
 from app.core.time import centre_today
 from app.models.base import new_uuid
 from app.services import audit_service
+from app.services.attendance_filters import (
+    EVENT_TYPE_CLAUSE,
+    SEVA_AREA_CLAUSE,
+    category_clause,
+)
+from app.services.code_labels import classification_text, plain_code
+from app.services.display_time import database_today, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import centre_name, centre_scope, seva_area_path
-from app.services.id_cards import display_card_code
-from app.services.identifiers import current_human_references
+from app.services.filter_description import filter_text
 from app.services.people_search import build_search_clauses
 
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
@@ -44,8 +48,7 @@ CSV_COLUMNS = (
     "Gender",
     "Attendance count",
     "Status",
-    "SIMSv1_Sevadar_ID",
-    "SIMSv1_Card_ID",
+    "SIMS v1 Sevadar ID",
     "Card ID",
     "Seva areas",
     "Seva sub areas",
@@ -68,7 +71,6 @@ class SevadarAttendanceReportRow(SQLModel):
     last_attended: date | None = None
     status: str
     simsv1_sevadar_id: int | None = None
-    simsv1_card_id: str | None = None
     card_id: str | None = None
     seva_areas: str
     seva_sub_areas: str
@@ -81,9 +83,11 @@ class SevadarAttendanceReportSummary(SQLModel):
     date_from: date | None = None
     date_to: date | None = None
     year: int | None = None
-    quarter: int | None = None
-    weekday: int | None = None
+    quarter: list[int] | None = None
+    weekday: list[int] | None = None
     weekend: bool | None = None
+    event_type_id: str | None = None
+    category: str | None = None
     seva_area_id: str | None = None
 
 
@@ -117,23 +121,17 @@ def resolve_date_bounds(
     date_from: date | None,
     date_to: date | None,
     year: int | None,
-    quarter: int | None,
 ) -> tuple[date | None, date | None]:
-    """Intersect explicit dates with optional year/quarter window."""
+    """Intersect explicit dates with an optional year window.
+
+    Quarters are not a window: several may be chosen, with or without a year,
+    so they filter by the quarter of each business day instead.
+    """
     window_from: date | None = None
     window_to: date | None = None
     if year is not None:
-        if quarter is not None:
-            if quarter < 1 or quarter > 4:
-                raise ValueError("quarter must be 1–4")
-            start_month = (quarter - 1) * 3 + 1
-            end_month = start_month + 2
-            window_from = date(year, start_month, 1)
-            last_day = calendar.monthrange(year, end_month)[1]
-            window_to = date(year, end_month, last_day)
-        else:
-            window_from = date(year, 1, 1)
-            window_to = date(year, 12, 31)
+        window_from = date(year, 1, 1)
+        window_to = date(year, 12, 31)
 
     start = date_from
     end = date_to
@@ -153,10 +151,12 @@ def freeze_filter_scope(
     date_from: date | None,
     date_to: date | None,
     year: int | None,
-    quarter: int | None,
-    weekday: int | None,
+    quarter: list[int] | None,
+    weekday: list[int] | None,
     weekend: bool | None,
     seva_area_id: str | None,
+    event_type_id: str | None = None,
+    category: str | None = None,
     search: str | None = None,
     limit: int,
     centre_id: str | None = None,
@@ -168,9 +168,11 @@ def freeze_filter_scope(
         "date_from": date_from.isoformat() if date_from else None,
         "date_to": date_to.isoformat() if date_to else None,
         "year": year,
-        "quarter": quarter,
-        "weekday": weekday,
+        "quarter": quarter or None,
+        "weekday": weekday or None,
         "weekend": weekend,
+        "event_type_id": event_type_id,
+        "category": category,
         "seva_area": seva_area_path(db, seva_area_id),
         "limit": limit,
     }
@@ -185,20 +187,35 @@ def build_sevadar_attendance_report(
     date_from: date | None = None,
     date_to: date | None = None,
     year: int | None = None,
-    quarter: int | None = None,
-    weekday: int | None = None,
+    quarter: list[int] | None = None,
+    weekday: list[int] | None = None,
     weekend: bool | None = None,
+    event_type_id: str | None = None,
+    category: str | None = None,
     seva_area_id: str | None = None,
     limit: int = 2000,
 ) -> SevadarAttendanceReportResponse:
-    if weekday is not None and (weekday < 1 or weekday > 7):
+    quarters = sorted(set(quarter or []))
+    weekdays = sorted(set(weekday or []))
+    if any(q < 1 or q > 4 for q in quarters):
+        raise ValueError("quarter must be 1–4")
+    if any(d < 1 or d > 7 for d in weekdays):
         raise ValueError("weekday must be ISO 1 (Monday) through 7 (Sunday)")
-    if weekend is True and weekday is not None:
+    if weekend is True and weekdays:
         raise ValueError("weekday and weekend filters are mutually exclusive")
 
-    start, end = resolve_date_bounds(
-        date_from=date_from, date_to=date_to, year=year, quarter=quarter
-    )
+    start, end = resolve_date_bounds(date_from=date_from, date_to=date_to, year=year)
+    summary_filters = {
+        "date_from": start,
+        "date_to": end,
+        "year": year,
+        "quarter": quarters or None,
+        "weekday": weekdays or None,
+        "weekend": weekend,
+        "event_type_id": event_type_id,
+        "category": category,
+        "seva_area_id": seva_area_id,
+    }
 
     where = [
         "att.deleted_at IS NULL",
@@ -222,13 +239,7 @@ def build_sevadar_attendance_report(
                     sevadar_count=0,
                     total_attendance_days=0,
                     limit_reached=False,
-                    date_from=start,
-                    date_to=end,
-                    year=year,
-                    quarter=quarter,
-                    weekday=weekday,
-                    weekend=weekend,
-                    seva_area_id=seva_area_id,
+                    **summary_filters,
                 ),
             )
         placeholders = []
@@ -250,13 +261,22 @@ def build_sevadar_attendance_report(
         params["date_to"] = end.isoformat()
 
     if seva_area_id is not None:
-        where.append("att.seva_area_id = :seva_area_id")
-        params["seva_area_id"] = seva_area_id
+        where.append(SEVA_AREA_CLAUSE)
+        params["area"] = seva_area_id
+    if event_type_id is not None:
+        where.append(EVENT_TYPE_CLAUSE)
+        params["event_type_id"] = event_type_id
+    if category is not None:
+        where.append(category_clause(with_event_type=event_type_id is not None))
+        params["cat"] = category
 
+    # Values are validated integers, so they are inlined rather than bound.
+    if quarters:
+        quarter_sql = quarter_expr("att.business_day", db)
+        where.append(f"{quarter_sql} IN ({', '.join(str(q) for q in quarters)})")
     iso_wd = iso_weekday_expr("att.business_day", db)
-    if weekday is not None:
-        where.append(f"{iso_wd} = :weekday")
-        params["weekday"] = weekday
+    if weekdays:
+        where.append(f"{iso_wd} IN ({', '.join(str(d) for d in weekdays)})")
     if weekend is True:
         where.append(f"{iso_wd} IN (6, 7)")
 
@@ -303,8 +323,7 @@ def build_sevadar_attendance_report(
             dc.last_attended AS last_attended,
             sv.status AS status,
             sv.simsv1_sevadar_id AS simsv1_sevadar_id,
-            sv.simsv1_card_id AS simsv1_card_id,
-            card.card_code AS card_id
+            sv.card_id AS card_id
         FROM day_counts dc
         JOIN sevadar sv ON sv.id = dc.sid
         JOIN sangat m ON m.id = sv.sangat_id
@@ -312,16 +331,15 @@ def build_sevadar_attendance_report(
             ON ec.sevadar_id = sv.id AND ec.is_primary = 1
         LEFT JOIN sangat_address addr
             ON addr.sangat_id = m.id AND addr.is_primary = 1
-        LEFT JOIN id_card card
-            ON card.active_key = sv.id
         ORDER BY sevadar_name
         LIMIT :lim
     """
-    params["as_of_year"] = centre_today(db, centre_id).year if centre_id else date.today().year
+    params["as_of_year"] = (
+        centre_today(db, centre_id).year if centre_id else database_today(db).year
+    )
     rows_raw = db.execute(text(sql), params).all()
 
     sevadar_ids = [r.sevadar_id for r in rows_raw]
-    sevadar_refs = current_human_references(db, entity_type="sevadar", entity_uuids=sevadar_ids)
     areas_by_sev = _active_seva_area_labels(db, sevadar_ids)
 
     rows: list[SevadarAttendanceReportRow] = []
@@ -347,16 +365,7 @@ def build_sevadar_attendance_report(
                 last_attended=r.last_attended,
                 status=str(r.status) if r.status is not None else "",
                 simsv1_sevadar_id=r.simsv1_sevadar_id,
-                simsv1_card_id=r.simsv1_card_id,
-                card_id=(
-                    display_card_code(
-                        r.card_id,
-                        human_reference=sevadar_refs.get(r.sevadar_id),
-                        simsv1_sevadar_id=r.simsv1_sevadar_id,
-                    )
-                    if r.card_id
-                    else None
-                ),
+                card_id=r.card_id,
                 seva_areas="; ".join(area_labels),
                 seva_sub_areas="; ".join(sub_labels),
             )
@@ -368,13 +377,7 @@ def build_sevadar_attendance_report(
             sevadar_count=len(rows),
             total_attendance_days=total_days,
             limit_reached=len(rows) >= limit,
-            date_from=start,
-            date_to=end,
-            year=year,
-            quarter=quarter,
-            weekday=weekday,
-            weekend=weekend,
-            seva_area_id=seva_area_id,
+            **summary_filters,
         ),
     )
 
@@ -437,15 +440,15 @@ def render_attendance_report_csv(
     report: SevadarAttendanceReportResponse,
     *,
     generation_id: str,
-    generated_at: datetime,
-    filter_scope: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
 ) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS sevadar attendance report"])
-    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
-    writer.writerow(["# classification", CLASSIFICATION])
-    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow(["# Generated", generated_label])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
+    writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(list(CSV_COLUMNS))
     for row in report.rows:
@@ -458,11 +461,10 @@ def render_attendance_report_csv(
                 csv_neutralise(row.suburb),
                 csv_neutralise(row.postcode),
                 row.age if row.age is not None else "",
-                csv_neutralise(row.gender),
+                csv_neutralise(plain_code("gender", row.gender)),
                 row.attendance_count,
-                csv_neutralise(row.status),
+                csv_neutralise(plain_code("status", row.status)),
                 csv_neutralise(row.simsv1_sevadar_id),
-                csv_neutralise(row.simsv1_card_id),
                 csv_neutralise(row.card_id),
                 csv_neutralise(row.seva_areas),
                 csv_neutralise(row.seva_sub_areas),
@@ -503,16 +505,16 @@ def build_sevadar_attendance_export(
     date_from: date | None = None,
     date_to: date | None = None,
     year: int | None = None,
-    quarter: int | None = None,
-    weekday: int | None = None,
+    quarter: list[int] | None = None,
+    weekday: list[int] | None = None,
     weekend: bool | None = None,
+    event_type_id: str | None = None,
+    category: str | None = None,
     seva_area_id: str | None = None,
     limit: int = 2000,
     centre_id_for_audit: str | None = None,
 ) -> SevadarAttendanceExportResult:
-    start, end = resolve_date_bounds(
-        date_from=date_from, date_to=date_to, year=year, quarter=quarter
-    )
+    start, end = resolve_date_bounds(date_from=date_from, date_to=date_to, year=year)
     filter_scope = freeze_filter_scope(
         db,
         allowed_centres=allowed_centres,
@@ -523,6 +525,8 @@ def build_sevadar_attendance_export(
         quarter=quarter,
         weekday=weekday,
         weekend=weekend,
+        event_type_id=event_type_id,
+        category=category,
         search=search,
         seva_area_id=seva_area_id,
         limit=limit,
@@ -538,6 +542,8 @@ def build_sevadar_attendance_export(
         quarter=quarter,
         weekday=weekday,
         weekend=weekend,
+        event_type_id=event_type_id,
+        category=category,
         seva_area_id=seva_area_id,
         limit=limit,
     )
@@ -547,8 +553,8 @@ def build_sevadar_attendance_export(
     body = render_attendance_report_csv(
         report,
         generation_id=generation_id,
-        generated_at=generated_at,
-        filter_scope=filter_scope,
+        generated_label=export_generated(db, generated_at),
+        filter_text=filter_text(db, filter_scope),
     )
     checksum = hashlib.sha256(body).hexdigest()
     stream_expires_at = generated_at + STREAM_TTL

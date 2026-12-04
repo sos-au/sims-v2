@@ -185,7 +185,7 @@ export default function RolesPage() {
     <div className="page field-sheet field-sheet-list settings-detail-page fade-in">
       <header className="page-head mb-6">
         <div>
-          <h1 className="title">Roles &amp; permissions</h1>
+          <h1 className="title">Roles &amp; Permissions</h1>
           <p className="subtitle settings-detail-intro max-w-2xl">
             Decide what people can do. Built-in roles are protected; custom
             roles make centre access easier to review.
@@ -424,7 +424,8 @@ export default function RolesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Person</TableHead>
+                  <TableHead>User</TableHead>
+                  <TableHead>Roles</TableHead>
                   <TableHead className="text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
@@ -432,7 +433,7 @@ export default function RolesPage() {
                 {usersLoading && (
                   <TableRow>
                     <TableCell
-                      colSpan={2}
+                      colSpan={3}
                       className="py-6 text-muted-foreground"
                     >
                       Loading people…
@@ -442,7 +443,7 @@ export default function RolesPage() {
                 {usersError && (
                   <TableRow>
                     <TableCell
-                      colSpan={2}
+                      colSpan={3}
                       className="py-6 text-destructive"
                       role="alert"
                     >
@@ -465,6 +466,25 @@ export default function RolesPage() {
                   displayUsers.map((user) => (
                     <TableRow key={user.id}>
                       <TableCell className="font-medium">{user.name}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          {(user.role_labels ?? []).length === 0 ? (
+                            <span className="text-sm text-muted-foreground">
+                              —
+                            </span>
+                          ) : (
+                            (user.role_labels ?? []).map((label) => (
+                              <Badge
+                                key={label}
+                                variant="secondary"
+                                className="text-xs"
+                              >
+                                {label}
+                              </Badge>
+                            ))
+                          )}
+                        </div>
+                      </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-2">
                           {can("audit.read") && (
@@ -498,7 +518,7 @@ export default function RolesPage() {
                 {!usersLoading && !usersError && displayUsers.length === 0 && (
                   <TableRow>
                     <TableCell
-                      colSpan={2}
+                      colSpan={3}
                       className="py-6 text-muted-foreground"
                     >
                       No matching people.
@@ -583,6 +603,7 @@ export default function RolesPage() {
           assignableRoles={assignableRoles}
           centres={centres}
           assignableCentreIds={assignableCentreIds}
+          tourHostCentreIds={allRoleCatalogue.data?.tour_host_centre_ids}
           isCurrentUser={assignmentUser.id === currentUser?.id}
         />
       )}

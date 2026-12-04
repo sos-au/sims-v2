@@ -290,6 +290,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Record an attendance reconciliation decision",
         ),
         _action(
+            "attendance.import.tag",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Mark or clear the likely contractor tag on an import row",
+        ),
+        _action(
             "attendance.import.publish",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Publish an intake record to attendance",
@@ -441,11 +446,69 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Tour cycle status transition",
         ),
         _action(
+            "tour_eoi.guest_review",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Link or unlink a guest Tour EOI after explicit identity review",
+        ),
+        _action(
+            "tour_eoi.settings_update",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Update national Tour EOI feed configuration",
+        ),
+        _action(
             "tour.eoi_key_rotate",
             event_class=AuditEventClass.SECURITY_DECISION,
             redaction_policy="security-v2",
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Rotate tour EOI source key id",
+        ),
+        _action(
+            "tour_allocation.contact_confirm",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Confirm an explicitly reviewed EOI contact to SIMS profile link",
+        ),
+        _action(
+            "tour_allocation.contacts_import",
+            event_class=AuditEventClass.SYSTEM_IMPORT,
+            description="Import contact details for submitted EOIs in one source location",
+        ),
+        _action(
+            "tour_allocation.apply",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Apply approved tour allocations to dated event seva",
+        ),
+        _action(
+            "tour_allocation.availability_export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Download the protected allocation availability workbook",
+        ),
+        _action(
+            "tour_allocation.availability_review",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Confirm a spreadsheet review of availability without changing seva",
+        ),
+        _action(
+            "tour_allocation.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Plan a Tour EOI assignment",
+        ),
+        _action(
+            "tour_allocation.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Revise a Tour EOI assignment",
+        ),
+        _action(
+            "tour_allocation.remove",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Remove a Tour EOI assignment",
+        ),
+        _action(
+            "tour_eoi.sync_manual",
+            event_class=AuditEventClass.SYSTEM_IMPORT,
+            description="Manual refresh of the tour EOI mirror from the tour-eoi service",
         ),
         _action(
             "mfa.enrol",
@@ -657,19 +720,6 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Denied seva assignment changelist CSV export attempt",
         ),
         _action(
-            "id_cards.export",
-            event_class=AuditEventClass.ACCESS_ACTIVITY,
-            retention_class=AuditRetentionClass.SECURITY_V1,
-            description="Successful ID-card register changelist CSV export",
-        ),
-        _action(
-            "id_cards.export.denied",
-            event_class=AuditEventClass.SECURITY_DECISION,
-            redaction_policy="security-v2",
-            retention_class=AuditRetentionClass.SECURITY_V1,
-            description="Denied ID-card register changelist CSV export attempt",
-        ),
-        _action(
             "reports.seva.export.failed",
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
@@ -686,6 +736,36 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             event_class=AuditEventClass.DOMAIN_CHANGE,
             retention_class=AuditRetentionClass.OPERATIONAL_V1,
             description="Physical ID card status transition",
+        ),
+        _action(
+            "id_card.comment",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Comment added to a physical ID card",
+        ),
+        _action(
+            "id_card.qr_reset",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Physical ID card closed and replaced by a QR code reset",
+        ),
+        _action(
+            "id_card.qr_reset_undo",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="QR code reset undone; newer ID card cancelled",
+        ),
+        _action(
+            "id_card.reinstate",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="Revoked ID card reinstated with its original QR code",
+        ),
+        _action(
+            "id_card.issue_new",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            retention_class=AuditRetentionClass.OPERATIONAL_V1,
+            description="New ID card issued after a revoked or returned card",
         ),
         _action(
             "id_card.revoke",
@@ -937,6 +1017,51 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Remove a household phone-tree form",
         ),
         _action(
+            "phone_tree.campaign.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create a phone-tree campaign and frozen caller allocation",
+        ),
+        _action(
+            "phone_tree.campaign.delete",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Permanently delete a phone-tree campaign and its results",
+        ),
+        _action(
+            "phone_tree.files.generate",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            description="Generate encrypted phone-tree caller and master workbooks",
+        ),
+        _action(
+            "phone_tree.results.upload",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Import returned phone-tree caller workbook results",
+        ),
+        _action(
+            "comms.audience.create",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Create a Comms Management audience",
+        ),
+        _action(
+            "comms.audience.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Change the settings of a Comms Management audience",
+        ),
+        _action(
+            "comms.list_entry.add",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Add an exclusion or inclusion entry to a Comms Management audience",
+        ),
+        _action(
+            "comms.list_entry.remove",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Remove an exclusion or inclusion entry from a Comms Management audience",
+        ),
+        _action(
+            "comms.preview",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            description="Preview a Comms Management audience",
+        ),
+        _action(
             "family.delete",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Delete an empty household",
@@ -975,6 +1100,31 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             "attendance.correct",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Correct sevadar attendance via superseding row",
+        ),
+        _action(
+            "attendance.review.submit",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Send a manual attendance entry for approval",
+        ),
+        _action(
+            "attendance.review.approve",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Approve a queued manual attendance entry and write the record",
+        ),
+        _action(
+            "attendance.review.reject",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Reject a queued manual attendance entry",
+        ),
+        _action(
+            "attendance.backdated.record_direct",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Approver saves own back-dated manual attendance",
+        ),
+        _action(
+            "attendance.review_settings.update",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Change manual attendance approval limits",
         ),
         _action(
             "sangat_attendance.create",
@@ -1227,6 +1377,16 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("user.role_grant", "user.role_grant.denied"),
     ),
     CoverageEntry(
+        site="app.api.routes.users:set_role_centres",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "user.role_grant",
+            "user.role_grant.denied",
+            "user.role_revoke",
+            "user.role_revoke.denied",
+        ),
+    ),
+    CoverageEntry(
         site="app.api.routes.users:revoke_role",
         status=CoverageStatus.COVERED,
         action_codes=("user.role_revoke", "user.role_revoke.denied"),
@@ -1390,9 +1550,65 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("tour.cycle_transition",),
     ),
     CoverageEntry(
+        site="app.api.routes.tour_allocation_guests:review_guest",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_eoi.guest_review",),
+    ),
+    CoverageEntry(
         site="app.api.routes.tour:upsert_eoi_source",
         status=CoverageStatus.COVERED,
         action_codes=("tour.eoi_key_rotate",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_contact_matches:confirm",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.contact_confirm",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation_contacts:import_contacts",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.contacts_import",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_event_seva:confirm",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.apply", "seva.create"),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation:add",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.create",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_availability:download",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.availability_export",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_availability:confirm",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.availability_review",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation:revise",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.update",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_allocation:remove",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_allocation.remove",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_eoi_settings:save_settings",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_eoi.settings_update",),
+    ),
+    CoverageEntry(
+        site="app.services.tour_eoi_sync:run_sync",
+        status=CoverageStatus.COVERED,
+        action_codes=("tour_eoi.sync_manual",),
+        note="Manual runs only (POST /tour-eoi/sync); scheduled runs are recorded as sync runs",
     ),
     CoverageEntry(
         site="app.services.mfa_totp:confirm_enrol",
@@ -1509,17 +1725,29 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         ),
     ),
     CoverageEntry(
-        site="app.services.id_card_list_export:build_id_card_list_export",
-        status=CoverageStatus.COVERED,
-        action_codes=(
-            "id_cards.export",
-            "id_cards.export.denied",
-        ),
-    ),
-    CoverageEntry(
-        site="app.services.id_cards:issue_id_card",
+        site="app.services.id_cards:create_initial_card",
         status=CoverageStatus.COVERED,
         action_codes=("id_card.issue",),
+    ),
+    CoverageEntry(
+        site="app.services.card_lifecycle:reset_card_qr",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.qr_reset",),
+    ),
+    CoverageEntry(
+        site="app.services.card_lifecycle:undo_card_qr_reset",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.qr_reset_undo",),
+    ),
+    CoverageEntry(
+        site="app.services.card_revocation:reinstate_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.reinstate",),
+    ),
+    CoverageEntry(
+        site="app.services.card_revocation:issue_new_card",
+        status=CoverageStatus.COVERED,
+        action_codes=("id_card.issue_new",),
     ),
     CoverageEntry(
         site="app.services.id_cards:transition_id_card",
@@ -1527,9 +1755,9 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("id_card.transition", "id_card.revoke"),
     ),
     CoverageEntry(
-        site="app.services.id_cards:replace_id_card",
+        site="app.services.card_comments:_write_comment",
         status=CoverageStatus.COVERED,
-        action_codes=("id_card.issue", "id_card.revoke"),
+        action_codes=("id_card.comment",),
     ),
     CoverageEntry(
         site="app.services.id_card_paper_print:render_paper_print",
@@ -1657,6 +1885,51 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("family.phone_tree_delete",),
     ),
     CoverageEntry(
+        site="app.api.routes.phone_tree:create_campaign",
+        status=CoverageStatus.COVERED,
+        action_codes=("phone_tree.campaign.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.phone_tree:delete_campaign",
+        status=CoverageStatus.COVERED,
+        action_codes=("phone_tree.campaign.delete",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.phone_tree:generate_campaign_files",
+        status=CoverageStatus.COVERED,
+        action_codes=("phone_tree.files.generate",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.phone_tree:upload_completed_files",
+        status=CoverageStatus.COVERED,
+        action_codes=("phone_tree.results.upload",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.comms:create_audience",
+        status=CoverageStatus.COVERED,
+        action_codes=("comms.audience.create",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.comms:update_audience",
+        status=CoverageStatus.COVERED,
+        action_codes=("comms.audience.update",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.comms:add_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("comms.list_entry.add",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.comms:remove_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("comms.list_entry.remove",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.comms:preview_audience",
+        status=CoverageStatus.COVERED,
+        action_codes=("comms.preview",),
+    ),
+    CoverageEntry(
         site="app.api.routes.sevadars:upload_sevadar_photo",
         status=CoverageStatus.COVERED,
         action_codes=("sevadar.photo_set",),
@@ -1756,9 +2029,49 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=("temp.attendance.check_in",),
     ),
     CoverageEntry(
-        site="app.api.routes.attendance:record_attendance",
+        site="app.services.attendance_write:insert_manual_attendance",
         status=CoverageStatus.COVERED,
         action_codes=("attendance.record",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_write:insert_qr_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.record",),
+    ),
+    CoverageEntry(
+        site="app.api.routes.attendance:record_attendance",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.record", "attendance.backdated.record_direct"),
+    ),
+    CoverageEntry(
+        site="app.api.routes.attendance:submit_attendance_review",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.submit",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:submit_review_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.submit",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:approve_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.approve",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:reject_entry",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review.reject",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:record_direct_backdated",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.backdated.record_direct",),
+    ),
+    CoverageEntry(
+        site="app.services.attendance_review:set_review_settings",
+        status=CoverageStatus.COVERED,
+        action_codes=("attendance.review_settings.update",),
     ),
     CoverageEntry(
         site="app.api.routes.attendance:checkout_attendance",

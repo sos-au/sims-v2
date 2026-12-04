@@ -96,7 +96,8 @@ Each module own models, migrations, services, selectors, API contracts, tests. `
 - Revocation checked synchronously every policy decision, denies next request, no grace period; signed URLs do same check before serving bytes. Record actor, reason, effective time. Fail closed if revocation state unavailable.
 - Permission codes explicit: `identity.manage`, `access.assign`,
   `centre.manage`, `community.write`, `sevadars.write`, `seva.write`,
-  `attendance.write`, `documents.write`, `waitlist.write`, `rotation.write`,
+  `attendance.qr`, `attendance.manual`, `attendance.import`, `attendance.edit`,
+  `attendance.approve`, `attendance.delete`, `attendance.export`, `documents.write`, `waitlist.write`, `rotation.write`,
   `community.read`, `sevadars.read`, `seva.read`, `attendance.read`,
   `documents.read`, `waitlist.read`, `rotation.read`, `reports.read`,
   `tour.read`, `tour.manage`, `eoi.reject`, `eoi.match.revise`, `eligibility.override`,
@@ -110,7 +111,7 @@ Each module own models, migrations, services, selectors, API contracts, tests. `
   | National Admin | All normal assignable codes, including access administration; excludes `eoi.match.revise`, `eligibility.override`, `allocation.override` and maintenance-principal powers | All assigned national scope |
   | National Viewer | `community.read`, `sevadars.read`, `seva.read`, `attendance.read`, `documents.read`, `waitlist.read`, `rotation.read`, `reports.read`, `tour.read`, `reports.export`, `audit.read` | All centres; sensitive fields excluded unless separately assigned |
   | Centre Admin | Centre-scoped read/write codes, identity/access assignment, `tour.manage`, `tour.cancel`, `eoi.reject`, `allocation.publish`; no review/eligibility/allocation override by default | Assigned centre plus active satellites inherited by topology policy; narrower/deny scope may override |
-  | Coordinator | `community.read`, `community.write`, `sevadars.read`, `sevadars.write`, `seva.read`, `seva.write`, `attendance.read`, `attendance.write`, `documents.read`, `documents.write`, `waitlist.read`, `waitlist.write`, `rotation.read`, `rotation.write`, `tour.read` | Assigned centre plus permitted inherited satellites and event scope |
+  | Coordinator | `community.read`, `community.write`, `sevadars.read`, `sevadars.write`, `seva.read`, `seva.write`, `attendance.read`, `attendance.qr`, `attendance.manual`, `documents.read`, `documents.write`, `waitlist.read`, `waitlist.write`, `rotation.read`, `rotation.write`, `tour.read` | Assigned centre plus permitted inherited satellites and event scope |
   | Viewer | `community.read`, `sevadars.read`, `seva.read`, `attendance.read`, `waitlist.read`, `rotation.read`, `tour.read` | Assigned centre only |
 
   Permissions + scope evaluated independently; role names do not bypass policy checks. Route-to-permission and role-to-scope matrix is executable QA fixture; each module read route declare matching `*.read` code, export routes need `reports.export`.

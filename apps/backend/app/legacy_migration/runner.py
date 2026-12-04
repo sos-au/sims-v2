@@ -14,7 +14,7 @@ import sys
 import tempfile
 import uuid
 from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -67,6 +67,7 @@ from app.legacy_migration.stages import (
     attendance_decision_issues,
     evidence_decision_issues,
     identity_decision_issues,
+    migrate_admin_log,
     migrate_archive,
     migrate_attendance,
     migrate_cards,
@@ -75,6 +76,7 @@ from app.legacy_migration.stages import (
     migrate_operations,
     migrate_people,
     migrate_reference,
+    migrate_references,
     migrate_sevadars,
     operations_decision_issues,
     reconcile_attendance,
@@ -99,6 +101,28 @@ from app.services.identifiers import SIMSV1_STATE_PREFIXES
 
 class TargetError(ValueError):
     """Raised when a destination is not a new run-owned target."""
+
+
+StageProgress = Callable[[StageResult, Mapping[str, int]], None]
+
+
+def _send_progress(
+    progress: StageProgress | None,
+    result: StageResult,
+    ledger: DispositionLedger,
+    before: dict[str, int],
+) -> dict[str, int]:
+    """Give the caller a finished stage with the row outcomes that stage recorded."""
+    if progress is None:
+        return before
+    after = ledger.disposition_counts()
+    recorded = {
+        outcome: count - before.get(outcome, 0)
+        for outcome, count in after.items()
+        if count != before.get(outcome, 0)
+    }
+    progress(result, recorded)
+    return after
 
 
 @dataclass(frozen=True, slots=True)
@@ -687,8 +711,7 @@ def _verify_sevadar_reconciliation(
         )
     duplicate_tokens = connection.execute(
         sa.text(
-            'SELECT "token_digest" FROM "qr_credential" '
-            'GROUP BY "token_digest" HAVING COUNT(*) <> 1'
+            'SELECT "id_qr_code" FROM "qr_credential" GROUP BY "id_qr_code" HAVING COUNT(*) <> 1'
         )
     ).fetchall()
     if duplicate_tokens:
@@ -702,7 +725,7 @@ def _verify_sevadar_reconciliation(
         rows = connection.execute(
             sa.text(
                 'SELECT s."id", s."simsv1_sevadar_id", g."centre_id", '
-                'q."sevadar_id", q."centre_id", q."token_digest", '
+                'q."sevadar_id", q."centre_id", q."id_qr_code", '
                 'q."status", q."kind" '
                 'FROM "sevadar" s '
                 'JOIN "sangat" g ON g."id" = s."sangat_id" '
@@ -875,12 +898,6 @@ def _assignment_projection_digest(
                 if row["end_date"] not in (None, "")
                 else None
             )
-            if (
-                expected_start_date is not None
-                and expected_end_date is not None
-                and expected_end_date < expected_start_date
-            ):
-                expected_end_date = expected_start_date
             expected = {
                 "id": str(source_to_target_id(source_system, "sevamgmt_seva", row["id"])),
                 "sevadar_id": str(
@@ -921,6 +938,7 @@ _ASSIGNMENT_DISPOSITIONS = (
     "MIGRATE",
     "TRANSFORMED",
     "ARCHIVED_EXCEPTION",
+    "SKIP",
     "QUARANTINED",
 )
 
@@ -962,6 +980,8 @@ def _report_counts(
     for result in stages:
         counts[f"stage:{result.stage}:processed"] = result.processed
         counts[f"stage:{result.stage}:issues"] = len(result.issue_ids)
+        for name, value in result.counts:
+            counts[f"stage:{result.stage}:{name}"] = value
     return counts
 
 
@@ -1076,15 +1096,26 @@ def _verify_cards_reconciliation(
             )
         ).scalar_one()
     )
+    draft_cards = int(
+        connection.execute(
+            sa.text("SELECT COUNT(*) FROM \"id_card\" WHERE status = 'DRAFT'")
+        ).scalar_one()
+    )
+    draft_events = int(
+        connection.execute(
+            sa.text("SELECT COUNT(*) FROM \"id_card_event\" WHERE event_type = 'ISSUED'")
+        ).scalar_one()
+    )
     invalid_cards = int(
         connection.execute(
             sa.text(
                 'SELECT COUNT(*) FROM "id_card" card '
                 'LEFT JOIN "qr_credential" qr ON qr.id = card.qr_credential_id '
-                "WHERE card.status NOT IN ('ACTIVE', 'PRINTED') "
+                "WHERE card.status NOT IN ('ACTIVE', 'PRINTED', 'DRAFT') "
                 "OR card.active_key IS NULL OR card.active_key <> card.sevadar_id "
-                "OR qr.id IS NULL OR qr.sevadar_id <> card.sevadar_id "
-                "OR qr.centre_id <> card.centre_id"
+                "OR (card.status <> 'DRAFT' AND qr.id IS NULL) "
+                "OR (qr.id IS NOT NULL AND (qr.sevadar_id <> card.sevadar_id "
+                "OR qr.centre_id <> card.centre_id))"
             )
         ).scalar_one()
     )
@@ -1093,7 +1124,7 @@ def _verify_cards_reconciliation(
             tuple(row)
             for row in connection.execute(
                 sa.text(
-                    "SELECT id, centre_id, sevadar_id, card_code, status, issued_at, "
+                    "SELECT id, centre_id, sevadar_id, status, issued_at, "
                     "qr_credential_id, replaced_by_id, replaces_id, handed_over_at, "
                     "handed_to, handover_details, comments, active_key "
                     'FROM "id_card" ORDER BY id'
@@ -1116,8 +1147,9 @@ def _verify_cards_reconciliation(
     ).hexdigest()
     ok = (
         len(records) == len(source_rows)
-        and target_events == dispositions.get("TRANSFORMED", 0)
-        and target_cards == expected_cards
+        and target_events == dispositions.get("TRANSFORMED", 0) + draft_events
+        and draft_events == draft_cards
+        and target_cards == expected_cards + draft_cards
         and invalid_links == 0
         and invalid_cards == 0
     )
@@ -1128,6 +1160,7 @@ def _verify_cards_reconciliation(
         "ledger_dispositions": dict(dispositions),
         "transformed_event_rows": dispositions.get("TRANSFORMED", 0),
         "target_event_rows": target_events,
+        "draft_card_rows": draft_cards,
         "expected_current_cards": expected_cards,
         "target_current_cards": target_cards,
         "invalid_event_links": invalid_links,
@@ -1303,6 +1336,7 @@ def _stage_sources(
         "attandancemgmt_sangat_attendance",
         "sevamgmt_seva_area_detail",
         "sevamgmt_seva",
+        "django_admin_log",
     )
     if include_retired:
         tables += (
@@ -1310,7 +1344,6 @@ def _stage_sources(
             "sevamgmt_skill",
             "sevamgmt_sevadar_skills",
             "configmgmt_dataimport",
-            "django_admin_log",
             "django_migrations",
         )
     for table in tables:
@@ -1624,6 +1657,7 @@ def run_migration(
     archive_destination: Path | None = None,
     passphrase_file: Path | None = None,
     publish: bool = True,
+    progress: StageProgress | None = None,
 ) -> MigrationResult:
     """Validate immutable inputs, migrate ordered stages and seal a fresh target."""
     if not isinstance(database_centre_code, str):
@@ -1803,12 +1837,14 @@ def run_migration(
                     "requested_code": database_centre_code,
                 }
                 _database_centre_state: str | None = None
+                ledger_outcomes = ledger.disposition_counts() if progress is not None else {}
                 for stage in STAGE_ORDER:
                     if stage == "archive" and archive_destination is None:
                         continue
                     if stage == "reference":
                         result = migrate_reference(context, source, batch_size=config.batch_size)
                         stage_results.append(result)
+                        ledger_outcomes = _send_progress(progress, result, ledger, ledger_outcomes)
                         if result.status is RunStatus.BLOCKED:
                             blocked = True
                             break
@@ -1826,6 +1862,7 @@ def run_migration(
                                 error=str(error),
                             )
                             stage_results.append(stopped)
+                            _send_progress(progress, stopped, ledger, ledger_outcomes)
                             break
                         continue
                     if stage == "sevadars" and _database_centre_state is None:
@@ -1862,6 +1899,8 @@ def run_migration(
                             database_centre_state=_database_centre_state,
                         )
                         if stage == "sevadars"
+                        else migrate_references(context)
+                        if stage == "references"
                         else migrate_cards(
                             context,
                             source,
@@ -1884,10 +1923,13 @@ def run_migration(
                             validated_decisions,
                             batch_size=config.batch_size,
                         )
+                        if stage == "attendance"
+                        else migrate_admin_log(context, source, batch_size=config.batch_size)
                     )
                     if stage == "archive" and result.status is RunStatus.SUCCEEDED:
                         archive_staged = True
                     stage_results.append(result)
+                    ledger_outcomes = _send_progress(progress, result, ledger, ledger_outcomes)
                     if result.status is RunStatus.BLOCKED:
                         blocked = True
                     if result.status is RunStatus.FAILED:

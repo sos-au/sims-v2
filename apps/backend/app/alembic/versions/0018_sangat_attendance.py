@@ -4,7 +4,7 @@ Sangat attendance (aggregate congregation headcount, not per-person) is
 recorded per Event — reusing the existing ``event``/``event_type`` tables
 (0001_initial_schema), which already carry a "Regular Satsang {Centre}" row
 per centre migrated from the legacy ``sevamgmt.Event`` table. Historical rows
-are backfilled separately by scripts/migrate_sangat_attendance.py.
+are imported by the v1 migration tool.
 
 Revision ID: 0018_sangat_attendance
 Revises: 0017_file_table

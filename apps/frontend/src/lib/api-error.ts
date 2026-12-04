@@ -117,8 +117,13 @@ function validationErrors(detail: unknown): {
 }
 
 function safeStringDetail(detail: unknown): string | null {
-  if (typeof detail !== "string") return null;
-  const value = detail.trim();
+  // Some routes answer with {code, message, ...}; the message is the text.
+  const text =
+    typeof detail === "object" && detail !== null && !Array.isArray(detail)
+      ? (detail as { message?: unknown }).message
+      : detail;
+  if (typeof text !== "string") return null;
+  const value = text.trim();
   if (!value) return null;
   if (
     /^(axioserror|request failed|internal server error|traceback|at\s)/i.test(
@@ -128,6 +133,14 @@ function safeStringDetail(detail: unknown): string | null {
     return null;
   }
   return value;
+}
+
+function isNoActiveSeva(detail: unknown): boolean {
+  return (
+    typeof detail === "object" &&
+    detail !== null &&
+    (detail as { code?: unknown }).code === "NO_ACTIVE_SEVA"
+  );
 }
 
 function isNetworkFailure(error: unknown, status?: number): boolean {
@@ -181,6 +194,15 @@ export function normalizeApiError(
   }
 
   if (status === 409) {
+    // Nothing to refresh: the sentence already says what to do.
+    if (isNoActiveSeva(detail)) {
+      return {
+        title: context.title,
+        description: explicitDetail ?? context.description,
+        status,
+        retryable: false,
+      };
+    }
     return {
       title: context.title,
       description: explicitDetail ?? "Refresh the record and try again.",

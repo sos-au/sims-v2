@@ -1,0 +1,46 @@
+.tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+.tools h3,
+.tools p {
+  margin: 0;
+}
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.tools [role="alert"],
+.tools [role="status"] {
+  flex-basis: 100%;
+}
+.dialog {
+  width: min(56rem, calc(100vw - 2rem));
+  max-width: min(56rem, calc(100vw - 2rem));
+  max-height: 85dvh;
+  overflow-y: auto;
+}
+.review {
+  overflow-x: auto;
+}
+.review th,
+.review td {
+  white-space: normal;
+  vertical-align: top;
+}
+.dates {
+  margin-block: 0.35rem;
+  padding-inline-start: 1.1rem;
+}
+.comment {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-block: 0.25rem;
+}
+.commentCell {
+  background: var(--surface-2);
+}

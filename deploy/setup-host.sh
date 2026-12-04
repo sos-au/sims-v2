@@ -14,6 +14,7 @@ SERVICE_UID=10001
 SERVICE_GID=10001
 LOCK_FD=9
 LOCK_DIR=""
+LOCK_SKIPPED=0
 
 error_trap() {
     local code=$?
@@ -589,7 +590,15 @@ PY
     write_journal_state recovered "" "" "$restart" "$backend_image"
 }
 
+# Take the exclusive operator lock. When another operation holds it, fail
+# unless the caller passes "skip", which sets LOCK_SKIPPED=1 and returns so a
+# scheduled caller can stand down quietly. SIMSCTL_LOCK_WAIT (whole seconds,
+# unset or 0 fails fast) lets an unattended caller wait for a short operation
+# to finish instead.
 acquire_lock() {
+    local when_busy=${1:-fail} wait=${SIMSCTL_LOCK_WAIT:-0} locked=1 deadline
+    LOCK_SKIPPED=0
+    [[ "$wait" =~ ^(0|[1-9][0-9]{0,4})$ ]] || fail "SIMSCTL_LOCK_WAIT must be whole seconds from 0 to 99999"
     validate_safe_path "$JOURNAL_PATH" SIMSCTL_JOURNAL_PATH
     validate_safe_path "$LOCK_PATH" SIMSCTL_LOCK_PATH
     mkdir -p "$(dirname -- "$LOCK_PATH")"
@@ -598,11 +607,24 @@ acquire_lock() {
     if [[ $(id -u) -eq 0 ]]; then chown 0:0 "$LOCK_PATH"; fi
     if command -v flock >/dev/null 2>&1; then
         exec 9>"$LOCK_PATH"
-        flock -n 9 || fail "another operation is running"
+        if [[ "$wait" -gt 0 ]]; then
+            flock -w "$wait" 9 || locked=0
+        else
+            flock -n 9 || locked=0
+        fi
     else
         LOCK_DIR="${LOCK_PATH}.d"
-        mkdir "$LOCK_DIR" 2>/dev/null || fail "another operation is running"
-        trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
+        deadline=$((SECONDS + wait))
+        until mkdir "$LOCK_DIR" 2>/dev/null; do
+            [[ "$SECONDS" -lt "$deadline" ]] || { locked=0; break; }
+            sleep 1
+        done
+        [[ "$locked" = 0 ]] || trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
+    fi
+    if [[ "$locked" = 0 ]]; then
+        [[ "$when_busy" = skip ]] || fail "another operation is running"
+        LOCK_SKIPPED=1
+        return 0
     fi
     if [[ -f "$ENV_FILE" ]]; then
         load_config
@@ -702,6 +724,7 @@ load_config() {
     [[ -f "$ENV_FILE" ]] || fail "missing deploy/.env; run deploy/setup-host.sh init"
     [[ $((8#$(stat_mode "$ENV_FILE") & 8#0077)) -eq 0 ]] || fail "deploy/.env mode is broader than 0600"
     local line key value required seen_keys=""
+    SIMS_ALLOW_TOUR_EOI_EGRESS=""  # Never inherit firewall permission from the shell.
     while IFS= read -r line || [[ -n "$line" ]]; do
         [[ -z "$line" || "$line" == \#* ]] && continue
         [[ "$line" =~ ^([A-Z][A-Z0-9_]*)=([^[:cntrl:]]*)$ ]] || fail "invalid .env line"
@@ -709,7 +732,10 @@ load_config() {
         case " $seen_keys " in *" $key "*) fail "duplicate .env key: $key";; esac
         seen_keys="$seen_keys $key"
         case "$key" in
-            SIMS_CANONICAL_HOST|SIMS_LEGACY_HOST|SIMS_EXPECTED_LAN_IP|SIMS_LAN_INTERFACE|SIMS_LAN_CIDRS|SIMS_ADMIN_CIDR|SIMS_ACME_EMAIL|SIMS_ACME_CA|SIMS_ACME_STORAGE_MODE|SIMS_CLOUDFLARE_API_TOKEN|SIMS_SECRET_KEY|SIMS_APP_REVISION|SIMS_APP_VERSION|SIMS_BUILD_ID|SIMS_DATA_DIR|SIMS_BACKUP_DIR|SIMS_BACKUP_PASSPHRASE_FILE|SIMS_BACKUP_RETENTION_COUNT|SIMS_UID|SIMS_GID|SIMS_COMPOSE_PROJECT|SIMS_COMPOSE_SUBNET|SIMS_CADDY_IP|SIMS_BACKEND_IP|SIMS_FRONTEND_IP|SIMS_CADDY_IMAGE|SIMS_MDNS_IMAGE|SIMS_FRONTEND_IMAGE|SIMS_BACKEND_IMAGE|SIMS_MAX_SOURCE_BYTES|SIMS_MAX_MEDIA_BYTES|SIMS_MAX_MEDIA_FILES|SIMS_MAX_BACKUP_BYTES|SIMS_MAX_BACKUP_FILES|SIMS_MIN_FREE_BYTES)
+            SIMS_ALLOW_TOUR_EOI_EGRESS)
+                case "$value" in true|false|"") SIMS_ALLOW_TOUR_EOI_EGRESS=$value ;; *) fail "invalid SIMS_ALLOW_TOUR_EOI_EGRESS" ;; esac
+                ;;
+            SIMS_CANONICAL_HOST|SIMS_LEGACY_HOST|SIMS_EXPECTED_LAN_IP|SIMS_LAN_INTERFACE|SIMS_LAN_CIDRS|SIMS_ADMIN_CIDR|SIMS_ACME_EMAIL|SIMS_ACME_CA|SIMS_ACME_STORAGE_MODE|SIMS_CLOUDFLARE_API_TOKEN|SIMS_SECRET_KEY|SIMS_APP_REVISION|SIMS_APP_VERSION|SIMS_BUILD_ID|SIMS_DATA_DIR|SIMS_BACKUP_DIR|SIMS_BACKUP_PASSPHRASE_FILE|SIMS_BACKUP_RETENTION_COUNT|SIMS_UID|SIMS_GID|SIMS_COMPOSE_PROJECT|SIMS_COMPOSE_SUBNET|SIMS_CADDY_IP|SIMS_BACKEND_IP|SIMS_FRONTEND_IP|SIMS_CADDY_IMAGE|SIMS_MDNS_IMAGE|SIMS_FRONTEND_IMAGE|SIMS_BACKEND_IMAGE|SIMS_MAX_SOURCE_BYTES|SIMS_MAX_MEDIA_BYTES|SIMS_MAX_MEDIA_FILES|SIMS_MAX_BACKUP_BYTES|SIMS_MAX_BACKUP_FILES|SIMS_MIN_FREE_BYTES|SIMS_TOUR_EOI_API_URL|SIMS_TOUR_EOI_API_KEY|SIMS_TOUR_EOI_SYNC_ENABLED|SIMS_TOUR_EOI_INTERVAL_MINUTES|SIMS_TOUR_EOI_INCLUDE_GUESTS|SIMS_TOUR_EOI_LOCATION_CENTRES|SIMS_TOUR_EOI_LOCATION|SIMS_TOUR_EOI_CENTRE_CODE)
                 [[ "$value" != *'$'* && "$value" != *'`'* && "$value" != *';'* && "$value" != *'|'* && "$value" != *'&'* && "$value" != *'<'* && "$value" != *'>'* && "$value" != *'\\'* && "$value" != *\"* && "$value" != *"'"* ]] || fail "unsafe .env value for $key"
                 printf -v "$key" '%s' "$value"
                 ;;
@@ -724,6 +750,9 @@ load_config() {
     SIMS_FRONTEND_IMAGE=${SIMS_FRONTEND_IMAGE:-sims-frontend:production}
     SIMS_BACKEND_IMAGE=${SIMS_BACKEND_IMAGE:-sims-backend:production}
     SIMS_BACKUP_RETENTION_COUNT=${SIMS_BACKUP_RETENTION_COUNT:-}
+    SIMS_TOUR_EOI_API_URL=${SIMS_TOUR_EOI_API_URL:-}
+    SIMS_TOUR_EOI_LOCATION_CENTRES=${SIMS_TOUR_EOI_LOCATION_CENTRES:-}
+    SIMS_TOUR_EOI_INCLUDE_GUESTS=${SIMS_TOUR_EOI_INCLUDE_GUESTS:-false}
     for required in SIMS_MAX_SOURCE_BYTES SIMS_MAX_MEDIA_BYTES SIMS_MAX_MEDIA_FILES SIMS_MAX_BACKUP_BYTES SIMS_MAX_BACKUP_FILES SIMS_MIN_FREE_BYTES; do
         [[ "${!required}" =~ ^[0-9]+$ ]] || fail "$required must be numeric"
     done
@@ -1191,6 +1220,9 @@ compose_env() {
         SIMS_CADDY_IP SIMS_BACKEND_IP SIMS_FRONTEND_IP SIMS_CADDY_IMAGE SIMS_MDNS_IMAGE
         SIMS_FRONTEND_IMAGE SIMS_BACKEND_IMAGE SIMS_MAX_SOURCE_BYTES SIMS_MAX_MEDIA_BYTES
         SIMS_MAX_MEDIA_FILES SIMS_MAX_BACKUP_BYTES SIMS_MAX_BACKUP_FILES SIMS_MIN_FREE_BYTES
+        SIMS_TOUR_EOI_API_URL SIMS_TOUR_EOI_API_KEY SIMS_TOUR_EOI_SYNC_ENABLED
+        SIMS_TOUR_EOI_INTERVAL_MINUTES SIMS_TOUR_EOI_LOCATION_CENTRES SIMS_TOUR_EOI_INCLUDE_GUESTS
+        SIMS_TOUR_EOI_LOCATION SIMS_TOUR_EOI_CENTRE_CODE
     )
     local -a clean_env=()
     local key
@@ -1984,6 +2016,14 @@ firewall_install() {
         iptables -F "$replacement" || true
         iptables -X "$replacement" || true
         firewall_abort "unable to build firewall Caddy egress rule"
+        return 1
+    fi
+    # Host network policy is separate from the national admin's feed settings.
+    # Unset preserves legacy behaviour; an explicit false always denies egress.
+    if [[ "${SIMS_ALLOW_TOUR_EOI_EGRESS:-}" = true || ( -z "${SIMS_ALLOW_TOUR_EOI_EGRESS:-}" && -n "$SIMS_TOUR_EOI_API_URL" ) ]] && ! iptables -A "$replacement" -p tcp -s "$SIMS_BACKEND_IP" --dport 443 -j ACCEPT; then
+        iptables -F "$replacement" || true
+        iptables -X "$replacement" || true
+        firewall_abort "unable to build firewall tour EOI egress rule"
         return 1
     fi
     if ! iptables -A "$replacement" -p tcp -m multiport --dports 80,443 -j DROP; then

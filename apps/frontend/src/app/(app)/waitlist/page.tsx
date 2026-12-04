@@ -38,6 +38,7 @@ import type { ContactPreference } from "@/lib/api-types";
 import { formatDisplayDate } from "@/lib/utils";
 import { withTotpStepUp } from "@/lib/with-totp-step-up";
 import { AssignToRotationModal } from "@/components/waitlist/assign-to-rotation-modal";
+import { ScrollCue } from "@/components/scroll-cue";
 
 const PAGE_SIZE = 50;
 const MAX_BULK_SELECTION = 100;
@@ -56,6 +57,9 @@ const TRANSPORT_OPTS = [
   { value: "BUS", label: "Bus" },
   { value: "OTHER", label: "Other" },
 ];
+const TRANSPORT_LABEL: Record<string, string> = Object.fromEntries(
+  TRANSPORT_OPTS.map((o) => [o.value, o.label]),
+);
 const YES_NO_OPTS = [
   { value: "true", label: "Yes" },
   { value: "false", label: "No" },
@@ -346,7 +350,7 @@ export default function WaitlistPage() {
           Clear All
         </button>
         <span className="muted list-toolbar-results">
-          {total.toLocaleString()} results
+          {total === 1 ? "1 result" : `${total.toLocaleString()} results`}
         </span>
       </div>
 
@@ -455,130 +459,156 @@ export default function WaitlistPage() {
         style={{ marginBottom: 12 }}
       />
 
-      {/* Eleven columns do not fit a narrower viewport, and the card was
-          clipping rather than scrolling, so the uppercase headers wrapped and
-          squashed. Scroll the table instead, as the allocation and report
-          tables do. */}
-      <div className="card" style={{ overflowX: "auto", overflowY: "hidden" }}>
-        <table className="tbl" style={{ minWidth: 1180 }}>
-          <thead>
-            <tr>
-              <th style={{ width: 40, textAlign: "center" }}>
-                <input
-                  type="checkbox"
-                  aria-label="Select all on this page"
-                  checked={allSelected}
-                  ref={(el) => {
-                    if (el)
-                      el.indeterminate =
-                        !allSelected && list.some((w) => selected.has(w.id));
-                  }}
-                  onChange={toggleAll}
-                  style={{
-                    accentColor: "var(--indigo)",
-                    width: 16,
-                    height: 16,
-                    cursor: "pointer",
-                  }}
-                />
-              </th>
-              <th style={{ width: 56 }}>#</th>
-              <th>Name</th>
-              <th>Suburb</th>
-              <th>Added</th>
-              <th>Wed. avail.</th>
-              <th>Available now</th>
-              <th>Transport</th>
-              <th>Contact pref.</th>
-              <th style={{ textAlign: "center" }}>Tries</th>
-              <th>Status</th>
-              <th style={{ width: 40 }}></th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading && (
+      {/* Eleven columns fit a 1440px screen; on a narrower one the table
+          scrolls inside its card, as the allocation and report tables do. */}
+      <div className="card" style={{ overflow: "hidden" }}>
+        <ScrollCue>
+          <table className="tbl waitlist-tbl" style={{ minWidth: 1100 }}>
+            <thead>
               <tr>
-                <td
-                  colSpan={12}
-                  style={{
-                    textAlign: "center",
-                    padding: 32,
-                    cursor: "default",
-                  }}
-                >
-                  <span className="faint">Loading waitlist…</span>
-                </td>
+                <th style={{ width: 40, textAlign: "center" }}>
+                  <input
+                    type="checkbox"
+                    aria-label="Select all on this page"
+                    checked={allSelected}
+                    ref={(el) => {
+                      if (el)
+                        el.indeterminate =
+                          !allSelected && list.some((w) => selected.has(w.id));
+                    }}
+                    onChange={toggleAll}
+                    style={{
+                      accentColor: "var(--indigo)",
+                      width: 16,
+                      height: 16,
+                      cursor: "pointer",
+                    }}
+                  />
+                </th>
+                <th style={{ width: 56 }}>#</th>
+                <th>Name</th>
+                <th>Suburb</th>
+                <th>Added</th>
+                <th>Wed. avail.</th>
+                <th>Available now</th>
+                <th>Transport</th>
+                <th>Contact pref.</th>
+                <th style={{ textAlign: "center" }}>Tries</th>
+                <th>Status</th>
+                <th style={{ width: 40 }}></th>
               </tr>
-            )}
-            {!isLoading && list.length === 0 && (
-              <tr>
-                <td
-                  colSpan={12}
-                  style={{
-                    textAlign: "center",
-                    padding: 32,
-                    cursor: "default",
-                  }}
-                >
-                  <span className="faint">
-                    No one on the waitlist for this centre.
-                  </span>
-                </td>
-              </tr>
-            )}
-            {list.map((w) => {
-              const name = fullName(w.first_name, w.last_name);
-              const tries = w.contact_count;
-              return (
-                <tr key={w.id} onClick={() => router.push(`/waitlist/${w.id}`)}>
+            </thead>
+            <tbody>
+              {isLoading && (
+                <tr>
                   <td
-                    onClick={(e) => e.stopPropagation()}
-                    style={{ textAlign: "center" }}
+                    colSpan={12}
+                    style={{
+                      textAlign: "center",
+                      padding: 32,
+                      cursor: "default",
+                    }}
                   >
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${name}`}
-                      checked={selected.has(w.id)}
-                      onChange={() => toggleOne(w.id)}
-                      style={{
-                        accentColor: "var(--indigo)",
-                        width: 16,
-                        height: 16,
-                        cursor: "pointer",
-                      }}
-                    />
+                    <span className="faint">Loading waitlist…</span>
                   </td>
-                  <td>
-                    <span
-                      className="tnum"
-                      style={{
-                        display: "grid",
-                        placeItems: "center",
-                        width: 30,
-                        height: 30,
-                        borderRadius: 8,
-                        background: "var(--indigo-tint)",
-                        color: "var(--indigo-700)",
-                        fontWeight: 800,
-                        fontSize: 13,
-                      }}
-                    >
-                      {w.position ?? "—"}
+                </tr>
+              )}
+              {!isLoading && list.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={12}
+                    style={{
+                      textAlign: "center",
+                      padding: 32,
+                      cursor: "default",
+                    }}
+                  >
+                    <span className="faint">
+                      No one on the waitlist for this centre.
                     </span>
                   </td>
-                  <td>
-                    <div className="row" style={{ gap: 10 }}>
-                      <Avatar
-                        name={name}
-                        size={30}
-                        src={fileUrl(w.photo_url)}
+                </tr>
+              )}
+              {list.map((w) => {
+                const name = fullName(w.first_name, w.last_name);
+                const tries = w.contact_count;
+                return (
+                  <tr
+                    key={w.id}
+                    onClick={() => router.push(`/waitlist/${w.id}`)}
+                  >
+                    <td
+                      onClick={(e) => e.stopPropagation()}
+                      style={{ textAlign: "center" }}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${name}`}
+                        checked={selected.has(w.id)}
+                        onChange={() => toggleOne(w.id)}
+                        style={{
+                          accentColor: "var(--indigo)",
+                          width: 16,
+                          height: 16,
+                          cursor: "pointer",
+                        }}
                       />
-                      <div>
-                        <div className="row" style={{ gap: 6 }}>
-                          <b style={{ color: "var(--ink)" }}>{name}</b>
-                          <GenderTag g={w.gender} />
+                    </td>
+                    <td>
+                      <span
+                        className="tnum"
+                        style={{
+                          display: "grid",
+                          placeItems: "center",
+                          width: 30,
+                          height: 30,
+                          borderRadius: 8,
+                          background: "var(--indigo-tint)",
+                          color: "var(--indigo-700)",
+                          fontWeight: 800,
+                          fontSize: 13,
+                        }}
+                      >
+                        {w.position ?? "—"}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="row" style={{ gap: 8 }}>
+                        <Avatar
+                          name={name}
+                          size={30}
+                          src={fileUrl(w.photo_url)}
+                        />
+                        <div>
+                          <div
+                            className="row"
+                            style={{ gap: "4px 6px", flexWrap: "wrap" }}
+                          >
+                            <b
+                              style={{
+                                color: "var(--ink)",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {name}
+                            </b>
+                            <GenderTag g={w.gender} />
+                          </div>
+                          {/* Its own line under the name, at the 13px floor; a
+                              long cycle name wraps instead of widening the table. */}
                           {w.allocation && (
-                            <Badge kind="indigo" style={{ fontSize: 10.5 }}>
+                            <Badge
+                              kind="indigo"
+                              style={{
+                                maxWidth: "100%",
+                                margin: "3px 0 2px",
+                                padding: "2px 8px",
+                                borderRadius: 8,
+                                fontSize: 13,
+                                lineHeight: 1.3,
+                                whiteSpace: "normal",
+                              }}
+                            >
                               <span
                                 title={`${w.allocation.cycle_status} · ${w.allocation.cycle_name}`}
                               >
@@ -586,100 +616,104 @@ export default function WaitlistPage() {
                               </span>
                             </Badge>
                           )}
-                        </div>
-                        <div className="faint" style={{ fontSize: 11 }}>
-                          {w.birth_year ? `${w.birth_year} · ` : ""}
-                          {w.assigned_caller ?? "Unassigned"}
+                          <div className="faint" style={{ fontSize: 11 }}>
+                            {w.birth_year ? `${w.birth_year} · ` : ""}
+                            {w.assigned_caller ?? "Unassigned"}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </td>
-                  <td style={{ color: "var(--ink-soft)" }}>
-                    {w.suburb ?? "—"}
-                  </td>
-                  <td style={{ color: "var(--ink-soft)" }}>
-                    {w.original_waitlisted_at
-                      ? (formatDisplayDate(
-                          w.original_waitlisted_at,
-                          centre?.timezone,
-                        ) ?? "—")
-                      : "—"}
-                  </td>
-                  <td>
-                    {w.wednesday_available ? (
-                      <Badge kind="ok">
-                        <Icon name="check" /> Yes
-                      </Badge>
-                    ) : (
-                      <Badge kind="gray">No</Badge>
-                    )}
-                  </td>
-                  <td>
-                    {w.is_available === null ? (
-                      <span className="faint" style={{ fontSize: 13 }}>
-                        —
-                      </span>
-                    ) : w.is_available ? (
-                      <Badge kind="ok">
-                        <Icon name="check" /> Yes
-                      </Badge>
-                    ) : (
-                      <Badge kind="gray">No</Badge>
-                    )}
-                  </td>
-                  <td>
-                    <span style={{ fontSize: 13 }}>
-                      {w.transport_mode ?? "—"}
-                    </span>
-                  </td>
-                  <td>
-                    {w.contact_preference === "YES" ? (
-                      <Badge kind="ok">
-                        <Icon name="check" /> Yes
-                      </Badge>
-                    ) : w.contact_preference === "NO" ? (
-                      <Badge kind="danger">No</Badge>
-                    ) : (
-                      <span className="faint" style={{ fontSize: 13 }}>
-                        —
-                      </span>
-                    )}
-                  </td>
-                  <td style={{ textAlign: "center" }}>
-                    <span
-                      className="tnum"
-                      style={{
-                        fontWeight: 700,
-                        color: tries === 0 ? "var(--warn)" : "var(--ink-soft)",
-                      }}
+                    </td>
+                    <td style={{ color: "var(--ink-soft)" }}>
+                      {w.suburb ?? "—"}
+                    </td>
+                    <td
+                      className="whitespace-nowrap"
+                      style={{ color: "var(--ink-soft)" }}
                     >
-                      {tries}
-                    </span>
-                  </td>
-                  <td>
-                    <Badge kind={STATUS_BADGE_KIND[w.status] ?? "gray"}>
-                      {STATUS_LABEL[w.status] ?? w.status}
-                    </Badge>
-                  </td>
-                  <td style={{ textAlign: "center" }}>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      aria-label={`Edit ${name}`}
-                      title="Edit"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setEditingId(w.id);
-                      }}
-                    >
-                      <Icon name="edit" style={{ width: 15, height: 15 }} />
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                      {w.original_waitlisted_at
+                        ? (formatDisplayDate(w.original_waitlisted_at) ?? "—")
+                        : "—"}
+                    </td>
+                    <td>
+                      {w.wednesday_available ? (
+                        <Badge kind="ok">
+                          <Icon name="check" /> Yes
+                        </Badge>
+                      ) : (
+                        <Badge kind="gray">No</Badge>
+                      )}
+                    </td>
+                    <td>
+                      {w.is_available === null ? (
+                        <span className="faint" style={{ fontSize: 13 }}>
+                          —
+                        </span>
+                      ) : w.is_available ? (
+                        <Badge kind="ok">
+                          <Icon name="check" /> Yes
+                        </Badge>
+                      ) : (
+                        <Badge kind="gray">No</Badge>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap">
+                      <span style={{ fontSize: 13 }}>
+                        {w.transport_mode
+                          ? (TRANSPORT_LABEL[w.transport_mode] ??
+                            w.transport_mode)
+                          : "—"}
+                      </span>
+                    </td>
+                    <td>
+                      {w.contact_preference === "YES" ? (
+                        <Badge kind="ok">
+                          <Icon name="check" /> Yes
+                        </Badge>
+                      ) : w.contact_preference === "NO" ? (
+                        <Badge kind="danger">No</Badge>
+                      ) : (
+                        <span className="faint" style={{ fontSize: 13 }}>
+                          —
+                        </span>
+                      )}
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      <span
+                        className="tnum"
+                        style={{
+                          fontWeight: 700,
+                          color:
+                            tries === 0 ? "var(--warn)" : "var(--ink-soft)",
+                        }}
+                      >
+                        {tries}
+                      </span>
+                    </td>
+                    <td>
+                      <Badge kind={STATUS_BADGE_KIND[w.status] ?? "gray"}>
+                        {STATUS_LABEL[w.status] ?? w.status}
+                      </Badge>
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Edit ${name}`}
+                        title="Edit"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setEditingId(w.id);
+                        }}
+                      >
+                        <Icon name="edit" style={{ width: 15, height: 15 }} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </ScrollCue>
       </div>
 
       <Pagination

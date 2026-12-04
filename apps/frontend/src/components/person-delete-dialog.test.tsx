@@ -85,6 +85,36 @@ afterEach(() => {
 });
 
 describe("PersonDeleteDialog", () => {
+  it("lists detail rows by field name without record IDs", () => {
+    preflightState.data!.groups = [
+      {
+        key: "seva_resources",
+        count: 1,
+        details: [
+          {
+            id: "4f1c9a2e-0000-4000-8000-000000000001",
+            status: "ACTIVE",
+            event: "Satsang Ghar",
+            legacy_id: "4f1c9a2e-0000-4000-8000-000000000002",
+          },
+        ],
+      },
+    ];
+    render(
+      <PersonDeleteDialog
+        open
+        type="SEVADAR"
+        personId="sevadar-1"
+        onOpenChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Seva resources: 1")).toBeInTheDocument();
+    expect(
+      screen.getByText("Status: ACTIVE — Event: Satsang Ghar"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/4f1c9a2e/)).toBeNull();
+  });
+
   it("shows grouped counts and submits an explicit confirmation", async () => {
     render(
       <PersonDeleteDialog
@@ -94,7 +124,7 @@ describe("PersonDeleteDialog", () => {
         onOpenChange={vi.fn()}
       />,
     );
-    expect(screen.getByText("files: 2")).toBeInTheDocument();
+    expect(screen.getByText("Files: 2")).toBeInTheDocument();
     await userEvent.click(screen.getByLabelText(/permanently deletes/i));
     await userEvent.selectOptions(
       screen.getByLabelText("Reason"),
@@ -149,7 +179,7 @@ describe("PersonDeleteDialog", () => {
   });
 
   it("lets a national administrator clear a pending duplicate review", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     preflightState.data = {
       ...preflightState.data!,
       review_request_id: "review-1",

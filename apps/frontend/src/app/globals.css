@@ -214,10 +214,12 @@
   /* status (reuse action palette) */
   --ok: oklch(0.5 0.06 145);
   --ok-tint: oklch(0.94 0.025 145);
+  --ok-ink: oklch(0.4 0.1 145);
   --warn: oklch(0.68 0.11 75);
   --warn-tint: oklch(0.94 0.04 75);
   --danger: oklch(0.55 0.15 25);
   --danger-tint: oklch(0.955 0.025 25);
+  --danger-ink: oklch(0.46 0.14 25);
   /* Field Sheet tokens also style dialogs rendered through document.body. */
   --field-ink: #1c3039;
   --field-ink-soft: #4e6873;
@@ -477,6 +479,28 @@ h2.sec,
   border: 1px solid transparent;
   color: var(--ink-soft);
   cursor: pointer;
+}
+.icon-btn {
+  position: relative;
+}
+.icon-btn:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.icon-btn-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 17px;
+  padding: 0 5px;
+  border-radius: 20px;
+  background: var(--action);
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .icon-btn:hover {
   background: var(--paper-2);
@@ -739,6 +763,14 @@ h2.sec,
 .tbl tbody tr {
   cursor: pointer;
 }
+.tbl.tbl-static tbody tr {
+  cursor: default;
+}
+/* The last column ends at the scroll box edge; the card padding keeps its
+   content off that edge. */
+.tbl.tbl-static :is(th, td):last-child {
+  padding-right: 16px;
+}
 
 .events-form-grid {
   display: grid;
@@ -827,7 +859,9 @@ h2.sec,
   color: oklch(0.9 0.01 262);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* Visible, not hidden: the collapse button sits half outside the sidebar and
+     hidden clipped its outer half and its focus ring. The nav scrolls itself. */
+  overflow: visible;
   position: relative;
 }
 .sidebar-brand {
@@ -859,7 +893,7 @@ h2.sec,
   overflow: hidden;
   margin-left: auto;
   color: oklch(0.76 0.025 262);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   letter-spacing: 0.03em;
@@ -868,7 +902,7 @@ h2.sec,
   white-space: nowrap;
 }
 .brand-build {
-  color: oklch(0.61 0.025 262);
+  color: oklch(0.66 0.025 262);
   font-weight: 500;
 }
 .brand-sub {
@@ -881,7 +915,7 @@ h2.sec,
   padding: 14px 12px 4px;
 }
 .nav-label {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.9px;
   text-transform: uppercase;
@@ -955,6 +989,21 @@ h2.sec,
 }
 .sims-shell.collapsed .brand-version {
   display: none;
+}
+.nav-item:focus-visible,
+.sidebar-signout:focus-visible,
+.collapse-btn:focus-visible {
+  outline: 2px solid var(--sidebar-ring);
+  outline-offset: 2px;
+}
+.collapsed .nav-badge {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  min-width: 8px;
+  height: 8px;
+  padding: 0;
+  font-size: 0;
 }
 .nav-badge {
   margin-left: auto;
@@ -1287,17 +1336,6 @@ h2.sec,
   font-weight: 600;
   white-space: nowrap;
 }
-.id-card-print-head {
-  align-items: flex-start;
-  flex-wrap: wrap;
-}
-.id-card-print-head > div:first-child {
-  flex: 1 1 420px;
-  min-width: 0;
-}
-.id-card-print-head > .btn {
-  flex: 0 1 auto;
-}
 /* Desktop list-toolbar wrapping is the default (see .list-toolbar above). */
 .filter-count {
   display: inline-grid;
@@ -1547,48 +1585,15 @@ h2.sec,
   }
 }
 
-.intake-layout {
-  display: grid;
-  grid-template-columns: minmax(250px, 0.8fr) minmax(0, 1.5fr);
-  min-height: 360px;
-  border-top: 1px solid var(--line);
-}
-.intake-list {
-  border-right: 1px solid var(--line);
-  background: var(--surface-muted, var(--paper-2));
-}
-.intake-row {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 13px 16px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-.intake-row:hover,
-.intake-row.selected {
-  background: var(--surface);
-}
-.intake-row strong,
 .candidate-row strong {
   display: block;
   font-size: 13px;
 }
-.intake-row small,
 .candidate-row small {
   display: block;
   margin-top: 3px;
   color: var(--ink-mute);
   font-size: 11.5px;
-}
-.intake-review {
-  min-width: 0;
 }
 .candidate-row {
   display: flex;
@@ -1606,25 +1611,6 @@ h2.sec,
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-}
-.notice-warn {
-  padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
-  border-radius: 7px;
-  color: var(--warn);
-  font-size: 12px;
-}
-
-@media (max-width: 720px) {
-  .intake-layout {
-    grid-template-columns: 1fr;
-  }
-  .intake-list {
-    max-height: 260px;
-    overflow: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
 }
 
 /* ---- shared auth surfaces ---- */
@@ -2303,29 +2289,1164 @@ h2.sec,
   }
 }
 
-/* Field Sheet extension: attendance import workflow. */
+/* Field Sheet extension: attendance import, guided review by person. */
 .attendance-import-page {
-  max-width: 1560px;
+  max-width: 1320px;
 }
-.attendance-import-page .attendance-tools {
-  align-items: center;
+.import-titlebar {
+  align-items: flex-end;
 }
-.attendance-import-page .attendance-tools > p {
+.import-titlebar__side {
+  display: flex;
+  align-items: flex-end;
+  gap: 22px;
+}
+.import-titlebar__side .attendance-title-meta {
+  align-self: auto;
+}
+.attendance-import-page .btn {
+  min-height: 40px;
+  font-size: 14px;
+}
+.attendance-import-page .btn:focus-visible,
+.import-link-button:focus-visible,
+.import-find__results button:focus-visible,
+.import-dialog :is(button, input, textarea):focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+.import-message {
   max-width: 70ch;
+  margin: 22px 0 0;
+  color: var(--field-ink-soft);
+  font-size: 15px;
+  line-height: 1.5;
 }
-.import-limit,
-.import-count {
+.import-link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
   color: var(--field-teal-dark);
-  font-size: 13px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.import-link-button:hover {
+  color: var(--field-ink);
+}
+.import-link-button svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.18s ease-out;
+}
+.import-link-button svg[data-open="true"] {
+  transform: rotate(180deg);
+}
+
+/* Summary: the owner's lines, each a way into the people table. */
+.import-counts {
+  padding: 14px 0 12px;
+  border-bottom: 1px solid var(--field-rule);
+}
+.import-counts ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 2px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-counts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  color: var(--field-ink-soft);
+  font-size: 15px;
+}
+.import-count {
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--field-ink-soft);
+  font: inherit;
   font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+.import-count__label {
+  color: var(--field-ink);
+  font-weight: 600;
+}
+.import-count strong {
+  color: var(--field-ink);
   font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: color-mix(
+    in oklch,
+    var(--field-teal-dark) 55%,
+    transparent
+  );
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.import-count:hover strong {
+  color: var(--field-teal-dark);
+  text-decoration-color: currentColor;
+}
+.import-count:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+.import-counts__review .import-count strong {
+  font-size: 17px;
+}
+
+/* Last action: stays until the next action, never a toast. */
+.import-last-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--field-rule);
+  background: var(--field-teal-wash);
+  color: var(--field-ink);
+}
+.import-last-action--empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.import-last-action__icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  align-self: flex-start;
+  margin-top: 1px;
+  color: var(--field-teal-dark);
+}
+.import-last-action__icon[data-tone="warning"] {
+  color: var(--gold-tint-ink);
+}
+.import-last-action__text {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: 4px;
+  min-width: 0;
+}
+.import-last-action__text p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.import-last-action__text p + p {
+  color: var(--field-ink-soft);
+  font-size: 14px;
+}
+.import-last-action__text p[data-tone="warning"] {
+  color: var(--gold-tint-ink);
+  font-weight: 600;
+}
+.import-last-action .btn {
+  background: var(--field-surface);
+}
+.import-last-action__error {
+  flex-basis: 100%;
+}
+
+/* The person card: what they typed on the left, the decision on the right. */
+.import-person {
+  margin-top: 18px;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+}
+.import-person--loading {
+  min-height: 420px;
+  background: linear-gradient(
+      var(--field-surface) 0 64px,
+      var(--field-rule) 64px 65px,
+      var(--field-surface) 65px
+    )
+    no-repeat;
+}
+.import-person__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 18px;
+  padding: 18px 26px 14px;
+  border-bottom: 1px solid var(--field-rule);
+}
+.import-person__head h2 {
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+/* Focus lands here after the card changes; a ring shows only for keyboard users. */
+.import-person__head h2:focus,
+.attendance-import-page .import-empty:focus {
+  outline: none;
+}
+.import-person__head h2:focus-visible,
+.attendance-import-page .import-empty:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 4px;
+}
+.import-person__counter {
+  margin: 0;
+  color: var(--field-ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.import-person__body {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+}
+.import-person__facts,
+.import-person__decide {
+  display: grid;
+  align-content: start;
+  gap: 22px;
+  min-width: 0;
+  padding: 20px 26px 24px;
+}
+.import-person__facts {
+  border-right: 1px solid var(--field-rule);
+  background: #fafdfd;
+}
+.import-person__decide {
+  gap: 16px;
+}
+.import-person__part h3,
+.import-suggestions legend {
+  margin: 0 0 8px;
+  padding: 0;
+  color: var(--field-teal-dark);
+  font-size: 14px;
+  font-weight: 700;
+}
+.import-typed {
+  display: grid;
+  margin: 0;
+}
+.import-typed__row {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid #e3eeef;
+}
+.import-typed dt {
+  color: var(--field-ink-soft);
+  font-size: 14px;
+}
+.import-typed dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.import-typed dd [data-empty] {
+  color: var(--field-ink-soft);
+  font-weight: 400;
+}
+.import-typed__corrected {
+  color: var(--field-teal-dark);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.import-person__range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.import-person__note {
+  margin: 6px 0 0;
+  color: var(--field-ink-soft);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* Earlier matches of this typed person, read before choosing. */
+.import-earlier {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--field-rule);
+  background: #f7fbfb;
+}
+.import-earlier p {
+  margin: 0;
+  color: var(--field-teal-dark);
+  font-size: 14px;
+  font-weight: 700;
+}
+.import-earlier ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-earlier li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  color: var(--field-ink);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.import-earlier li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.import-earlier li > .import-link-button {
   white-space: nowrap;
 }
-.import-stage {
-  margin-top: 18px;
+
+/* Suggestions are large choices: the whole row picks, the radio shows it. */
+.import-suggestions {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
-.import-stage-body {
-  padding: 20px 26px;
+.import-choice {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease-out,
+    background-color 0.15s ease-out;
+}
+div.import-choice {
+  grid-template-columns: minmax(0, 1fr);
+  cursor: default;
+}
+label.import-choice:hover {
+  border-color: #9fc3c6;
+  background: #f7fbfb;
+}
+.import-choice[data-chosen="true"],
+label.import-choice[data-chosen="true"]:hover {
+  border-color: var(--field-teal);
+  background: var(--field-teal-wash);
+  box-shadow: inset 0 0 0 1px var(--field-teal);
+}
+.import-choice input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--field-teal);
+}
+.import-choice input:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+.import-choice kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  padding: 0 5px;
+  border: 1px solid var(--field-rule);
+  border-radius: 3px;
+  background: var(--field-paper);
+  color: var(--field-ink-soft);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.import-choice__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+/* The profile link sits beside the name and drops below the text when the row is narrow. */
+.import-choice__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-width: 0;
+}
+.import-choice__main > .import-choice__who {
+  flex: 1 1 16rem;
+}
+.import-choice__who,
+.import-earlier__who {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.import-choice__who > .import-choice__body,
+.import-find__text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* The 160 by 200 thumbnail is cropped to a square from the top, where the face is. */
+.import-photo {
+  --photo-size: 56px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--photo-size);
+  height: var(--photo-size);
+  overflow: hidden;
+  border: 1px solid var(--field-rule);
+  border-radius: 3px;
+}
+/* An empty slot, not a person: no fill, no initials, a dashed edge. */
+.import-photo--empty {
+  border-style: dashed;
+  background: var(--field-paper);
+  color: var(--field-ink-soft);
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+  padding: 2px;
+}
+.import-photo--choice {
+  --photo-size: 72px;
+}
+.import-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+.import-choice__main > .import-link-button,
+.import-find__results li > .import-link-button {
+  white-space: nowrap;
+}
+.import-choice__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.import-choice__name strong {
+  color: var(--field-ink);
+  font-size: 16.5px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.import-choice__ref {
+  color: var(--field-ink-soft);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.import-choice__contact {
+  color: var(--field-ink-soft);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.import-choice__centre {
+  display: block;
+  color: var(--field-ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.import-choice__reasons {
+  color: var(--field-ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+/* Exact evidence stays quiet; a wash marks what needs a second look. */
+.import-reason {
+  white-space: nowrap;
+}
+.import-reason[data-tone="exact"] {
+  color: var(--ok-ink);
+}
+.import-reason[data-tone="history"],
+.import-reason[data-tone="similar"],
+.import-missing {
+  padding: 0 5px;
+  border-radius: 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.import-reason[data-tone="history"] {
+  background: var(--ok-tint);
+  color: var(--ok-ink);
+}
+.import-reason[data-tone="similar"] {
+  background: var(--warn-tint);
+  color: var(--gold-tint-ink);
+}
+.import-missing {
+  width: fit-content;
+  background: var(--danger-tint);
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+/* A value that differs from the person's other check-ins keeps its heavier weight. */
+.import-checkins__typed strong .import-missing {
+  font-weight: inherit;
+}
+.import-status {
+  color: var(--field-ink-soft);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.import-status--attention {
+  padding: 1px 8px;
+  border: 1px solid color-mix(in oklch, var(--warn) 60%, transparent);
+  border-radius: 3px;
+  background: var(--warn-tint);
+  color: var(--gold-tint-ink);
+}
+
+/* The one teal action; disabled reads as "not yet", not as faded teal. */
+.import-person__primary {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.attendance-import-page .import-match-button {
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 18px;
+  font-size: 16px;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+}
+.attendance-import-page .import-match-button:disabled {
+  border-color: var(--field-rule);
+  background: var(--field-paper);
+  color: var(--field-ink-soft);
+  opacity: 1;
+}
+.import-person__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklch, var(--warn) 50%, transparent);
+  background: var(--warn-tint);
+  color: var(--gold-tint-ink);
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.import-person__notice svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin-top: 2px;
+}
+.import-person__other {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--field-rule);
+}
+
+/* Find someone else: an inline search under the actions. */
+.import-find {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--field-rule);
+  background: #f7fbfb;
+}
+.import-find label {
+  color: var(--field-teal-dark);
+  font-size: 14px;
+  font-weight: 700;
+}
+.import-find__row {
+  display: flex;
+  gap: 8px;
+}
+.import-find__row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid #afc9cc;
+  border-radius: 3px;
+  background: #fcfefe;
+  font-size: 16px;
+}
+.import-find__row input:focus {
+  border-color: var(--field-teal);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
+.import-find__message p,
+.import-find__more {
+  margin: 0;
+  color: var(--field-ink-soft);
+  font-size: 14px;
+}
+.import-find__results {
+  display: grid;
+  gap: 6px;
+  max-height: 22rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.import-find__results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.import-find__results li > button {
+  flex: 1 1 14rem;
+}
+.import-find__results button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+  color: var(--field-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.import-find__text {
+  display: grid;
+  gap: 3px;
+}
+.import-find__results button:hover {
+  border-color: var(--field-teal);
+  background: var(--field-teal-wash);
+}
+
+/* See all: every check-in of the person, in date order, under its summary. */
+.import-checkins {
+  margin-top: 12px;
+  overflow-x: auto;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+}
+.import-checkins table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.import-checkins th {
+  padding: 9px 12px;
+  border-bottom: 1px solid #b8d0d2;
+  background: #edf6f6;
+  color: var(--field-teal-dark);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+.import-checkins td {
+  padding: 9px 12px;
+  border-bottom: 1px solid #e0ebec;
+  color: var(--field-ink);
+  vertical-align: top;
+}
+.import-checkins tr:last-child td {
+  border-bottom: 0;
+}
+.import-checkins td:nth-child(-n + 2),
+.import-checkins td.import-checkins__when {
+  white-space: nowrap;
+}
+/* Narrow screens keep the columns readable; the list scrolls sideways in its
+   frame. On phones a person's check-ins stack instead (see the 720px block). */
+.import-row .import-checkins table {
+  min-width: 38rem;
+}
+.import-review .import-checkins table {
+  min-width: 32rem;
+}
+.import-checkins__label {
+  display: none;
+}
+.import-checkins .import-checkins__main td {
+  padding-bottom: 3px;
+  border-bottom: 0;
+}
+.import-checkins td.import-checkins__typed {
+  padding-top: 0;
+  white-space: normal;
+}
+.import-checkins__typed dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 0;
+  font-size: 13.5px;
+}
+.import-checkins__typed-field {
+  display: flex;
+  gap: 0 6px;
+  min-width: 0;
+}
+.import-checkins__typed dt {
+  flex: none;
+  color: var(--field-ink-soft);
+}
+.import-checkins__typed dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.import-checkins__typed dd [data-empty] {
+  color: var(--field-ink-soft);
+}
+.import-checkins__typed strong {
+  font-weight: 700;
+}
+.import-checkins__warnings {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--gold-tint-ink);
+  font-size: 13.5px;
+}
+.import-checkins__message {
+  margin: 12px 0 0;
+  color: var(--field-ink-soft);
+  font-size: 14px;
+}
+.import-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 16px;
+}
+/* Panels that open from the secondary controls take the full row. */
+.import-secondary > :is(.import-recent, .import-message),
+.import-secondary > .feedback-inline {
+  flex-basis: 100%;
+}
+.import-secondary + :is(.import-review, .feedback-inline) {
+  margin-top: 12px;
+}
+.import-person__other > :is(.import-person__problem) {
+  flex-basis: 100%;
+}
+
+/* Likely-contractor view: says which people the card is showing. */
+.import-view-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 18px 0 0;
+  color: var(--field-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.import-view-note + .import-person {
+  margin-top: 10px;
+}
+
+/* People table: one sheet of filters, selection, rows and pages. */
+.import-table {
+  margin-top: 18px;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+}
+.import-table:focus {
+  outline: none;
+}
+.import-table:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 3px;
+}
+.import-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 14px;
+  padding: 14px 18px 16px;
+  border-bottom: 1px solid var(--field-rule);
+  background: #f7fbfb;
+}
+.import-filters label {
+  display: grid;
+  flex: 1 1 9.5rem;
+  gap: 4px;
+  min-width: 0;
+}
+.import-filters label > span,
+.import-filters legend {
+  color: var(--field-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+.import-filters__search {
+  display: flex;
+  flex: 2 1 16rem;
+}
+.import-filters__dates {
+  flex: 2 1 18rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.import-filters__dates legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+.import-filters__date-pair {
+  display: flex;
+  gap: 8px;
+}
+.import-filters__date-pair label {
+  flex: 1 1 0;
+}
+.import-filters :is(input, select) {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #afc9cc;
+  border-radius: 3px;
+  background: #fcfefe;
+  color: var(--field-ink);
+  font: inherit;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.import-filters :is(input, select):focus {
+  border-color: var(--field-teal);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--field-ring);
+}
+.import-table > .import-message {
+  margin: 0;
+  padding: 22px 18px;
+}
+.attendance-import-page .import-table > .import-empty {
+  margin: 0;
+  padding: 22px 18px;
+  border: 0;
+}
+.import-table > .feedback-inline {
+  margin: 12px 18px 0;
+}
+
+/* The ticked check-ins and what can be done with them; stays in reach while scrolling. */
+.import-selection {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--field-rule);
+  background: var(--field-teal-wash);
+}
+.import-selection__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 18px;
+}
+.import-selection__count {
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.import-selection__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.import-selection .btn {
+  background: var(--field-surface);
+}
+.import-selection > .feedback-inline {
+  margin: 0 18px 12px;
+}
+.import-selection .import-find {
+  padding: 12px 18px 14px;
+  border: 0;
+  border-top: 1px solid var(--field-rule);
+}
+.import-assign {
+  display: grid;
+  gap: 10px;
+  padding: 12px 18px 14px;
+  border-top: 1px solid var(--field-rule);
+  background: #f7fbfb;
+}
+.import-assign__buttons,
+.import-review__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* One row per typed person: two lines, opening to their check-ins. */
+.import-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-row {
+  border-bottom: 1px solid #e3eeef;
+}
+.import-row:last-child {
+  border-bottom: 0;
+}
+.import-row__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 18px;
+}
+.import-row__head input,
+.import-checkins__select input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--field-teal);
+}
+.import-row__toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 18px 12px 10px;
+  border: 0;
+  background: none;
+  color: var(--field-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.import-row__toggle:hover {
+  background: #f7fbfb;
+}
+.import-row__toggle:focus-visible,
+.import-row__head input:focus-visible,
+.import-checkins__select input:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: -3px;
+}
+.import-row__head input:focus-visible,
+.import-checkins__select input:focus-visible {
+  outline-offset: 2px;
+}
+.import-row__text {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 3px;
+  min-width: 0;
+}
+.import-row__line {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.import-row__status {
+  color: var(--field-ink-soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.import-row__toggle svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--field-teal-dark);
+  transition: transform 0.18s ease-out;
+}
+.import-row__toggle svg[data-open="true"] {
+  transform: rotate(180deg);
+}
+.import-row > .import-checkins,
+.import-row > .import-checkins__message {
+  margin: 0 18px 16px 52px;
+}
+.import-checkins__select {
+  width: 1%;
+}
+.import-checkins__action {
+  width: 1%;
+  text-align: right;
+}
+.import-checkins .btn {
+  min-height: 34px;
+}
+
+.import-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--field-rule);
+}
+.import-pager p {
+  margin: 0;
+  color: var(--field-ink-soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Accept clear matches: the review list before the one bulk match. */
+.import-review {
+  display: grid;
+  gap: 12px;
+  padding: 18px 22px 20px;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+}
+.import-review h2 {
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.import-review .import-checkins {
+  margin: 0;
+}
+.import-review td {
+  font-size: 14.5px;
+}
+.import-review__name {
+  display: block;
+  font-weight: 600;
+}
+
+/* Recent actions: the user's own changes in words, newest first. */
+.import-recent {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+  list-style: none;
+}
+.import-recent__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #e3eeef;
+}
+.import-recent__item:last-child {
+  border-bottom: 0;
+}
+.import-recent__item > p:first-child {
+  flex: 1 1 18rem;
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 15px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.import-recent__undone {
+  color: var(--field-ink-soft);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.import-recent__note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--gold-tint-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.attendance-import-page .import-empty {
+  max-width: none;
+  margin-top: 18px;
+  padding: 28px 26px;
+  border: 1px solid var(--field-rule);
+  background: var(--field-surface);
+  color: var(--field-ink);
+  font-size: 16px;
+}
+.import-dialog {
+  max-width: min(560px, calc(100% - 2rem));
+}
+.import-dialog textarea,
+.import-dialog input[type="file"] {
+  border: 1px solid #afc9cc;
+  border-radius: 3px;
+  background: #fcfefe;
+  color: var(--field-ink);
+  padding: 8px 10px;
+  font-size: 15px;
+}
+/* The footer band meets the dialog edges, like the Field Sheet closing band. */
+.import-dialog [data-slot="dialog-footer"] {
+  margin: 0 -22px -22px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--field-rule);
+  border-radius: 0;
+  background: var(--field-teal-wash);
+}
+
+/* Temporary cards: the panel that left the import page, unchanged. */
+.temporary-cards-panel {
+  display: grid;
+  gap: 18px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--field-rule);
 }
 .import-stage-fields {
   display: flex;
@@ -2337,43 +3458,6 @@ h2.sec,
   width: min(100%, 260px);
   gap: 6px;
 }
-.import-file-button {
-  min-height: 42px;
-  cursor: pointer;
-}
-.import-columns {
-  max-width: 75ch;
-  margin: 14px 0 0;
-  color: var(--field-ink-soft);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.import-stage-foot {
-  justify-content: space-between;
-}
-.import-stage-foot .btn-primary {
-  margin-top: 0 !important;
-}
-.import-support {
-  display: grid;
-  grid-template-columns: minmax(190px, 0.42fr) minmax(0, 1.58fr);
-  gap: 24px;
-  align-items: start;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--field-rule);
-}
-.import-support h2 {
-  margin: 0;
-  color: var(--field-ink);
-  font-size: 18px;
-  letter-spacing: -0.02em;
-}
-.import-support p {
-  margin: 5px 0 0;
-  color: var(--field-ink-soft);
-  font-size: 13px;
-  line-height: 1.45;
-}
 .import-support-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2384,123 +3468,233 @@ h2.sec,
   border-radius: 0;
   box-shadow: none;
 }
-.import-review {
-  margin-top: 18px;
-}
-.attendance-import-page .import-review .attendance-history-head {
-  flex-direction: row;
-  align-items: baseline;
-}
-.import-review-name,
-.import-review-subheading {
-  margin: 0;
-  color: var(--field-ink);
-  font-size: 18px;
-  letter-spacing: -0.02em;
-}
-.import-review-subheading {
-  font-size: 15px;
-}
-.import-review-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 26px;
-  border-bottom: 1px solid var(--field-rule);
-  background: var(--field-teal-wash);
-}
-.import-review-toolbar .searchbar {
-  flex: 1 1 260px;
-  max-width: 520px;
-  background: var(--field-surface);
-  border-color: var(--field-rule);
-}
-.import-status-trigger {
-  width: 210px;
-  min-height: 36px;
-  border-color: var(--line-strong) !important;
-  border-radius: 3px !important;
-  background: var(--surface) !important;
-  color: var(--ink) !important;
-}
-.import-status-trigger:hover,
-.import-status-trigger[data-popup-open] {
-  border-color: var(--action) !important;
-  background: #f7fcfc !important;
-}
-.import-status-content {
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-  padding: 4px;
-}
-.import-status-content [data-slot="select-item"] {
-  border-radius: 2px;
-  color: var(--ink-soft);
-}
-.import-status-content [data-slot="select-item"][data-highlighted],
-.import-status-content [data-slot="select-item"][data-selected] {
-  background: color-mix(in srgb, var(--action) 12%, var(--surface));
-  color: var(--action-hover);
-  font-weight: 600;
-}
-.attendance-import-page .intake-list {
-  background: #f2f8f8;
-}
-.attendance-import-page .intake-row:hover,
-.attendance-import-page .intake-row.selected {
-  background: var(--field-teal-wash);
-}
-.attendance-import-page .intake-row small,
 .attendance-import-page .candidate-row small {
   color: var(--field-ink-soft);
 }
 
-@media (max-width: 720px) {
-  .attendance-import-page .attendance-tools {
-    align-items: flex-start;
+@media (max-width: 860px) {
+  .attendance-titlebar.import-titlebar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
   }
-  .import-stage-body {
-    padding: 20px;
+  .import-titlebar__side {
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 22px;
+  }
+  .import-titlebar__side .attendance-title-meta {
+    margin-top: 0;
+    min-width: 0;
+    padding: 0;
+    border-top: 0;
+  }
+  .import-person__body {
+    grid-template-columns: 1fr;
+  }
+  .import-person__facts {
+    border-right: 0;
+    border-bottom: 1px solid var(--field-rule);
+  }
+}
+
+@media (max-width: 720px) {
+  .import-counts ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .import-filters {
+    padding: 12px 14px 14px;
+  }
+  .import-filters label,
+  .import-filters__search,
+  .import-filters__dates {
+    flex-basis: 100%;
+  }
+  /* Each check-in takes two lines, so the list fits without scrolling
+     sideways; a hidden label before each value stands in for the header row. */
+  .import-checkins--stack table,
+  .import-row .import-checkins--stack table,
+  .import-review .import-checkins--stack table {
+    display: block;
+    min-width: 0;
+  }
+  .import-checkins--stack thead {
+    display: none;
+  }
+  .import-checkins--stack tbody {
+    display: grid;
+    grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+  }
+  /* Subgrid lines the dates and times up from row to row; without it each
+     row sizes its own columns. */
+  .import-checkins--stack tr {
+    display: grid;
+    grid-column: 1 / -1;
+    /* Fallback for browsers without subgrid. */
+    grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    row-gap: 4px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #e0ebec;
+  }
+  .import-checkins--stack tr:last-child {
+    border-bottom: 0;
+  }
+  .import-checkins--stack tr.import-checkins__main {
+    padding-bottom: 4px;
+    border-bottom: 0;
+  }
+  .import-checkins--stack tr.import-checkins__typed-row {
+    padding-top: 0;
+  }
+  .import-checkins--stack td.import-checkins__typed {
+    grid-column: 2 / -1;
+    padding: 0;
+  }
+  .import-checkins--stack td {
+    grid-row: 1;
+    padding: 0;
+    border-bottom: 0;
+  }
+  .import-checkins--stack .import-checkins__select {
+    grid-column: 1;
+    align-self: center;
+    width: auto;
+    padding-right: 12px;
+  }
+  .import-checkins--stack .import-checkins__date {
+    grid-column: 2;
+    padding-right: 16px;
+  }
+  .import-checkins--stack .import-checkins__in {
+    grid-column: 3;
+    padding-right: 10px;
+  }
+  .import-checkins--stack .import-checkins__out {
+    grid-column: 4 / 6;
+  }
+  .import-checkins--stack .import-checkins__status {
+    grid-row: 2;
+    grid-column: 2 / 5;
+  }
+  .import-checkins--stack .import-checkins__action {
+    grid-row: 2;
+    grid-column: 5;
+    width: auto;
+    padding-left: 12px;
+  }
+  /* Accept clear matches: the typed person and the count on one line, the
+     suggestion under them. */
+  .import-review .import-checkins--stack tbody {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .import-review .import-checkins--stack tr {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: subgrid;
+  }
+  .import-review .import-checkins--stack td.import-review__typed {
+    grid-column: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .import-review .import-checkins--stack td.import-review__count {
+    grid-column: 3;
+    padding-left: 12px;
+    white-space: nowrap;
+  }
+  .import-review .import-checkins--stack td.import-review__suggestion {
+    grid-row: 2;
+    grid-column: 2 / 4;
+  }
+  .import-checkins--stack .import-checkins__label {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+  /* 16px stops phones zooming into the field. */
+  .import-filters :is(input, select) {
+    font-size: 16px;
+  }
+  .import-selection__bar,
+  .import-assign,
+  .import-selection .import-find,
+  .import-pager {
+    padding-inline: 14px;
+  }
+  .import-selection__actions .btn {
+    flex: 1 1 auto;
+  }
+  .import-row__head {
+    padding-left: 14px;
+  }
+  .import-row__toggle {
+    padding-right: 14px;
+  }
+  .import-row > .import-checkins,
+  .import-row > .import-checkins__message {
+    margin: 0 14px 14px;
+  }
+  .import-review {
+    padding: 16px 14px 18px;
+  }
+  .import-person__head,
+  .import-person__facts,
+  .import-person__decide {
+    padding-inline: 16px;
+  }
+  .import-typed__row {
+    grid-template-columns: 7rem minmax(0, 1fr);
+  }
+  /* Number keys belong to a keyboard; touch screens hide the key caps. */
+  label.import-choice {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .import-photo--choice {
+    --photo-size: 60px;
+  }
+  .import-choice kbd {
+    display: none;
+  }
+  .import-person__other {
+    flex-direction: column;
+  }
+  .import-person__other .btn {
+    width: 100%;
+  }
+  .attendance-import-page .import-empty {
+    padding: 22px 16px;
+  }
+  .import-dialog [data-slot="dialog-footer"] {
+    margin: 0 -18px -18px;
+    padding: 14px 18px;
   }
   .import-stage-fields {
     align-items: stretch;
     flex-direction: column;
   }
-  .import-stage-fields .col,
-  .import-file-button {
+  .import-stage-fields .col {
     width: 100%;
-  }
-  .import-stage-foot {
-    align-items: stretch;
-    flex-direction: column;
-    padding: 16px 20px 20px;
-  }
-  .import-stage-foot .btn {
-    width: 100%;
-  }
-  .import-support {
-    grid-template-columns: 1fr;
-    gap: 14px;
   }
   .import-support-list {
     grid-template-columns: 1fr;
   }
-  .import-review-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-    padding: 12px 20px;
-  }
-  .attendance-import-page .import-review .attendance-history-head {
-    flex-direction: column;
-    gap: 6px;
-  }
-  .import-review-toolbar .searchbar,
-  .import-status-trigger {
-    width: 100%;
-    max-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .import-choice,
+  .import-link-button svg,
+  .import-row__toggle svg {
+    transition: none;
   }
 }
 
@@ -2917,6 +4111,747 @@ h2.sec,
   color: var(--field-teal-dark);
 }
 
+/* Profile ID and QR section. */
+/* The card and its details in one column, its history in the other. */
+.id-card-panel__column {
+  display: grid;
+  align-content: start;
+  gap: 32px;
+  min-width: 0;
+}
+/* Stacked on a phone, the history keeps the same 32px section gap. */
+.field-sheet-profile .id-card-panel.sevadar-profile-grid {
+  row-gap: 32px;
+}
+/* The two faces draw_card prints (apps/backend/app/services/
+   id_card_paper_pdf.py), each 85.532 x 56.183 mm and drawn as its own card.
+   --mm turns the PDF millimetres into screen size, so every position below
+   is a value from that file. */
+.id-card-view {
+  --id-card-face-w: 200px;
+  --id-card-gap: 16px;
+  --id-card-slot-w: calc(2 * var(--id-card-face-w) + var(--id-card-gap));
+  --id-card-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* CR80 corner radius, 3.18 mm across the width and the height. */
+  --id-card-radius: 3.718% / 5.66%;
+  --id-card-shadow:
+    0 1px 1px oklch(0.3 0.02 262 / 0.05),
+    0 2px 5px -1px oklch(0.3 0.02 262 / 0.08),
+    0 10px 22px -8px oklch(0.3 0.02 262 / 0.18);
+  --id-card-shadow-flat:
+    0 1px 1px oklch(0.3 0.02 262 / 0.05),
+    0 2px 5px -1px oklch(0.3 0.02 262 / 0.07);
+  container: card-view / inline-size;
+  display: grid;
+  gap: 16px;
+}
+.id-card-view__slot {
+  display: grid;
+  grid-template-columns: repeat(2, var(--id-card-face-w));
+  gap: var(--id-card-gap);
+  justify-self: start;
+}
+.id-card-view__side {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+.id-card-view__figure {
+  min-width: 0;
+  margin: 0;
+}
+/* Front or Back, and under the QR column the Hide QR code button. */
+.id-card-view__under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+.id-card-view__caption {
+  color: var(--field-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.id-card-view__hide {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  /* Right edge on the QR column: 6.137 of the face's 85.532 mm. */
+  margin-right: 7.175%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--field-teal-dark);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: text-decoration-color 140ms ease-out;
+}
+.id-card-view__hide:hover {
+  text-decoration-color: currentColor;
+}
+.id-card-view__hide:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+/* A printed card: card-stock white, a fine edge, the CR80 corner radius
+   (3.18 mm across the width and the height) and a soft lift off the page. */
+.id-card-face {
+  --mm: calc(100cqw / 85.532);
+  --id-card-fade: 1;
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: 85.532 / 56.183;
+  overflow: hidden;
+  border: 1px solid oklch(0.3 0.02 262 / 0.14);
+  border-radius: var(--id-card-radius);
+  background: var(--field-surface);
+  box-shadow: var(--id-card-shadow);
+  color: oklch(0.2 0.012 262);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.id-card-face > span {
+  position: absolute;
+  white-space: nowrap;
+}
+.id-card-face__centre {
+  top: calc(var(--mm) * 9.929);
+  left: calc(var(--mm) * 32.147);
+  font-size: calc(var(--mm) * 4.953 * var(--fit, 1));
+  line-height: calc(var(--mm) * 5.63);
+}
+/* Centred over the centre name, 1.05 mm left, as the PDF draws it. */
+.id-card-face__role {
+  position: absolute;
+  top: calc(var(--mm) * -6.537);
+  left: 50%;
+  transform: translateX(calc(-50% - var(--mm) * 1.05));
+  font-size: calc(var(--mm) * 6.35);
+  font-weight: 700;
+  line-height: calc(var(--mm) * 7);
+}
+.id-card-face__photo,
+.id-card-face__qr {
+  width: calc(var(--mm) * 24.059);
+  aspect-ratio: 1;
+  border-radius: calc(var(--mm) * 0.8);
+}
+.id-card-face__photo {
+  display: grid;
+  top: calc(var(--mm) * 19.327);
+  left: calc(var(--mm) * 3.725);
+  overflow: hidden;
+  outline: 1px solid oklch(0.3 0.02 262 / 0.18);
+  outline-offset: -1px;
+}
+.id-card-face__photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.id-card-face__photo--none {
+  place-items: center;
+  background: var(--paper-2);
+  color: var(--ink-soft);
+  font-size: max(10px, calc(var(--mm) * 2.469));
+  font-weight: 600;
+}
+.id-card-face__name {
+  top: calc(var(--mm) * 46.386);
+  left: calc(var(--mm) * 24.703);
+  max-width: calc(var(--mm) * 60.3);
+  overflow: hidden;
+  font-size: calc(var(--mm) * 4.953 * var(--fit, 1));
+  font-weight: 700;
+  line-height: calc(var(--mm) * 5);
+  text-overflow: ellipsis;
+}
+.id-card-face__id {
+  top: calc(var(--mm) * 2.392);
+  left: calc(var(--mm) * 45.569);
+  max-width: calc(var(--mm) * 37.963);
+  overflow: hidden;
+  font-size: calc(var(--mm) * 5.306 * var(--fit, 1));
+  font-weight: 700;
+  line-height: calc(var(--mm) * 7);
+  text-overflow: ellipsis;
+}
+.id-card-face__return {
+  display: grid;
+  grid-template-rows: repeat(3, calc(var(--mm) * 7.931));
+  top: calc(var(--mm) * 26.752);
+  left: calc(var(--mm) * 14.557);
+  width: calc(var(--mm) * 59.855);
+  height: calc(var(--mm) * 25.794);
+  padding-top: calc(var(--mm) * 1);
+  border: max(1px, calc(var(--mm) * 0.35)) solid currentColor;
+  border-radius: calc(var(--mm) * 3.764);
+}
+.id-card-face__return > span {
+  overflow: hidden;
+  padding-inline: calc(var(--mm) * 1);
+  font-size: calc(var(--mm) * 3.542 * var(--fit, 1));
+  font-weight: 700;
+  line-height: calc(var(--mm) * 7.931);
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+/* The QR box is its own control while covered. Once shown, nothing sits on
+   the code: Hide QR code is on the caption line under the QR column. */
+.id-card-face__qr {
+  top: calc(var(--mm) * 19.874);
+  left: calc(var(--mm) * 55.336);
+  background: var(--field-teal-wash);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklch, var(--field-teal) 30%, transparent);
+  transition: background-color 160ms ease-out;
+}
+.id-card-face__qr[data-state="covered"]:hover {
+  background: color-mix(
+    in oklch,
+    var(--field-teal-wash) 82%,
+    var(--field-teal)
+  );
+}
+.id-card-face__qr[data-state="locked"],
+.id-card-face__qr[data-state="none"] {
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.id-card-face__qr[data-state="shown"] {
+  background: var(--field-surface);
+  box-shadow: none;
+}
+.id-card-face__qr[data-state="error"] {
+  background: var(--danger-tint);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklch, var(--danger) 35%, transparent);
+}
+.id-card-face__qr[data-state="error"]:hover {
+  background: color-mix(in oklch, var(--danger-tint) 88%, var(--danger));
+}
+.id-card-face__qr-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: max(2px, calc(var(--mm) * 0.9));
+  padding: 5px;
+  clip-path: inset(0 round calc(var(--mm) * 0.8));
+  color: var(--field-teal-dark);
+  font-size: clamp(13px, calc(var(--mm) * 3.2), 14px);
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+  transition:
+    opacity 200ms var(--id-card-ease),
+    filter 200ms var(--id-card-ease),
+    transform 200ms var(--id-card-ease),
+    visibility 0s;
+}
+.id-card-face__qr-cover svg {
+  width: clamp(15px, calc(var(--mm) * 5.2), 22px);
+  height: clamp(15px, calc(var(--mm) * 5.2), 22px);
+}
+/* The small box takes the short words; a large face (a phone) all of them.
+   No QR code yet is two centred lines with no icon in the small box. */
+.id-card-face__qr-label--long {
+  display: none;
+}
+.id-card-face__qr[data-state="none"] svg {
+  display: none;
+}
+.id-card-face__qr[data-state="none"] .id-card-face__qr-label {
+  line-height: 1.2;
+}
+@container (min-width: 300px) {
+  .id-card-face__qr-label--short {
+    display: none;
+  }
+  .id-card-face__qr-label--long {
+    display: inline;
+  }
+  .id-card-face__qr[data-state="none"] svg {
+    display: block;
+  }
+  .id-card-face__qr-label {
+    white-space: nowrap;
+  }
+}
+.id-card-face__qr[data-state="locked"] .id-card-face__qr-cover,
+.id-card-face__qr[data-state="none"] .id-card-face__qr-cover {
+  color: var(--ink-soft);
+}
+.id-card-face__qr[data-state="error"] .id-card-face__qr-cover {
+  color: color-mix(in oklch, var(--danger) 75%, var(--ink));
+}
+.id-card-face__qr[data-state="covered"]:active .id-card-face__qr-cover {
+  transform: scale(0.96);
+}
+.id-card-face__qr[data-state="shown"] .id-card-face__qr-cover {
+  opacity: 0;
+  filter: blur(3px);
+  transform: scale(0.94);
+  visibility: hidden;
+  transition:
+    opacity 160ms var(--id-card-ease),
+    filter 160ms var(--id-card-ease),
+    transform 160ms var(--id-card-ease),
+    visibility 0s linear 160ms;
+}
+/* Blur to sharp: the code resolves out of the cover. */
+.id-card-face__qr-image {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  clip-path: inset(0 round calc(var(--mm) * 0.8));
+  image-rendering: pixelated;
+  animation: id-card-qr-resolve 360ms var(--id-card-ease) both;
+}
+@keyframes id-card-qr-resolve {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: scale(1.06);
+  }
+  to {
+    opacity: var(--id-card-fade);
+    filter: blur(0);
+    transform: none;
+  }
+}
+.id-card-face__qr-spinner {
+  animation: id-card-qr-spin 900ms linear infinite;
+}
+@keyframes id-card-qr-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.id-card-face__qr-toggle {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.id-card-face__qr-toggle[aria-disabled="true"] {
+  cursor: progress;
+}
+/* A shown code gets a ring on hover and focus, never a mark on it. */
+.id-card-face__qr[data-state="shown"] .id-card-face__qr-toggle:hover {
+  outline: 2px solid color-mix(in oklch, var(--field-teal) 55%, transparent);
+  outline-offset: 2px;
+}
+.id-card-face__qr-toggle:focus-visible,
+.id-card-face__qr[data-state="shown"] .id-card-face__qr-toggle:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+
+/* A card that no longer works at check-in must not look like a working one.
+   The QR control keeps its colour so its focus ring stays clear. */
+.id-card-view--out-of-use .id-card-face {
+  --id-card-fade: 0.6;
+  background: color-mix(in oklch, var(--field-surface) 70%, var(--paper));
+  box-shadow: var(--id-card-shadow-flat);
+}
+.id-card-view--out-of-use .id-card-face > :not(.id-card-face__qr) {
+  filter: grayscale(1);
+  opacity: var(--id-card-fade);
+}
+/* The Show QR code label still works, so it stays readable. */
+.id-card-view--out-of-use .id-card-face__qr-cover {
+  color: var(--ink-soft);
+}
+.id-card-view--out-of-use .id-card-face__qr[data-state="covered"],
+.id-card-view--out-of-use .id-card-face__qr[data-state="loading"] {
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* A card not printed yet is a draft: a dashed edge and lighter stock on the
+   same card surface. It stays in full colour, unlike a closed card. */
+.id-card-view--draft .id-card-face {
+  border: 1px dashed oklch(0.3 0.02 262 / 0.4);
+  background: color-mix(in oklch, var(--field-surface) 55%, var(--paper));
+  box-shadow: var(--id-card-shadow-flat);
+}
+
+/* Stacked on a phone, each face fills the width. */
+@container card-view (max-width: 439px) {
+  .id-card-view__slot {
+    grid-template-columns: minmax(0, 400px);
+    row-gap: 18px;
+    justify-self: stretch;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .id-card-face__qr,
+  .id-card-face__qr-cover,
+  .id-card-face__qr[data-state="shown"] .id-card-face__qr-cover,
+  .id-card-view__hide {
+    transition: none;
+  }
+  .id-card-face__qr-image,
+  .id-card-face__qr-spinner {
+    animation: none;
+  }
+  .id-card-face__qr[data-state="covered"]:active .id-card-face__qr-cover {
+    transform: none;
+  }
+}
+.id-card-view__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  max-width: var(--id-card-slot-w);
+}
+.id-card-view__used {
+  display: grid;
+  gap: 1px;
+  color: var(--field-ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.id-card-view__used-hint {
+  color: var(--field-ink-soft);
+}
+.id-card-view > .feedback-inline {
+  max-width: var(--id-card-slot-w);
+  margin: 0;
+}
+@container card-view (max-width: 439px) {
+  .id-card-view__meta,
+  .id-card-view > .feedback-inline {
+    max-width: 400px;
+  }
+}
+.id-card-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 10px;
+  border: 1px solid;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.id-card-tag--grey {
+  border-color: var(--line-strong);
+  background: var(--paper-2);
+  color: var(--ink-soft);
+}
+.id-card-tag--blue {
+  border-color: color-mix(in oklch, var(--indigo) 30%, var(--indigo-tint));
+  background: var(--indigo-tint);
+  color: var(--indigo-700);
+}
+.id-card-tag--green {
+  border-color: color-mix(in oklch, var(--ok) 35%, var(--ok-tint));
+  background: var(--ok-tint);
+  color: color-mix(in oklch, var(--ok) 70%, var(--ink));
+}
+.id-card-tag--amber {
+  border-color: color-mix(in oklch, var(--warn) 50%, var(--warn-tint));
+  background: var(--warn-tint);
+  color: var(--gold-tint-ink);
+}
+.id-card-tag--red {
+  border-color: color-mix(in oklch, var(--danger) 35%, var(--danger-tint));
+  background: var(--danger-tint);
+  color: color-mix(in oklch, var(--danger) 75%, var(--ink));
+}
+.id-card-steps {
+  display: grid;
+  gap: 8px;
+}
+.id-card-steps__note {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--field-ink-soft);
+  font-size: 13px;
+  line-height: 1.45;
+}
+/* Same label and value rhythm as the profile's record rows. */
+.id-card-details {
+  margin: 0;
+}
+.id-card-details > div {
+  display: flex;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--field-rule);
+}
+/* The first row lines up with the history column's first line. */
+.id-card-details > div:first-child {
+  padding-top: 0;
+}
+.id-card-details dt {
+  flex-shrink: 0;
+  width: 150px;
+  color: var(--field-ink-soft);
+  font-size: 13px;
+}
+.id-card-details dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 860px) {
+  .id-card-details > div {
+    flex-wrap: wrap;
+    gap: 3px 12px;
+    padding: 10px 0;
+  }
+  .id-card-details dt {
+    width: 100%;
+  }
+}
+/* Same code style as the CARD column of the ID Cards table. */
+.id-card-details__code {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.id-card-details__meta {
+  display: block;
+  margin-top: 2px;
+  color: var(--field-ink-soft);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+/* Card, QR code and Go to rows on the details list's own label column. */
+.id-card-actions {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+.id-card-actions__row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 12px;
+}
+.id-card-actions__label {
+  color: var(--field-ink-soft);
+  font-size: 13px;
+}
+.id-card-actions__controls {
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .id-card-actions {
+    gap: 16px;
+  }
+  .id-card-actions__row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+}
+.id-card-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Controls on the ID screens keep the 13px floor. */
+.guarded-actions .btn-sm,
+.id-card-links .btn-sm {
+  font-size: 13px;
+}
+/* A destructive action reads apart from its quiet neighbours. */
+.btn.btn-quiet-danger {
+  border-color: color-mix(in oklch, var(--danger) 45%, var(--line-strong));
+  color: color-mix(in oklch, var(--danger) 80%, var(--ink));
+}
+.btn.btn-quiet-danger:not([aria-disabled="true"]):hover {
+  border-color: color-mix(in oklch, var(--danger) 70%, var(--line-strong));
+  background: var(--danger-tint);
+  color: color-mix(in oklch, var(--danger) 85%, var(--ink));
+}
+/* Heading on the actions' label column, the rest on their value column:
+   135px plus the 15px padding and edge is the 150px label column. */
+.id-card-flag {
+  display: grid;
+  grid-template-columns: 135px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid;
+  border-radius: 10px;
+  color: var(--ink);
+}
+.id-card-flag > h3 {
+  grid-row: 1;
+  grid-column: 1;
+}
+.id-card-flag > :not(h3) {
+  grid-column: 2;
+}
+@media (max-width: 860px) {
+  .id-card-flag {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .id-card-flag > h3,
+  .id-card-flag > :not(h3) {
+    grid-row: auto;
+    grid-column: 1;
+  }
+}
+.id-card-flag h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.id-card-flag p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.id-card-flag--danger {
+  border-color: color-mix(in oklch, var(--danger) 40%, var(--line-strong));
+  background: var(--danger-tint);
+}
+.id-card-flag--danger h3 {
+  color: color-mix(in oklch, var(--danger) 75%, var(--ink));
+}
+.id-card-flag--danger p {
+  color: color-mix(in oklch, var(--danger) 25%, var(--ink-soft));
+}
+.id-card-flag--warning {
+  border-color: color-mix(in oklch, var(--warn) 55%, var(--line-strong));
+  background: var(--warn-tint);
+}
+.id-card-flag--warning h3 {
+  color: var(--gold-tint-ink);
+}
+.id-card-flag--warning p {
+  color: color-mix(in oklch, var(--gold-tint-ink) 55%, var(--ink-soft));
+}
+.id-card-flag .guarded-actions {
+  margin-top: 8px;
+}
+/* A blocked reason inside the coloured flag reads as a plain note. */
+.id-card-flag .guarded-actions__reason > .feedback-inline {
+  border-color: var(--line);
+  background: var(--field-surface);
+}
+.id-card-flag .guarded-actions__reason .feedback-inline__icon {
+  color: var(--ink-soft);
+}
+.id-card-flag .guarded-actions__reason .feedback-inline__description {
+  color: var(--ink);
+}
+.id-card-panel .btn:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+.guarded-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 20px;
+}
+.guarded-actions__group {
+  display: grid;
+  gap: 4px;
+}
+.guarded-actions__group-label {
+  color: var(--field-ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.guarded-actions__group-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Greyed but still focusable: pressing it shows why the action is blocked. */
+.btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+.btn-ghost[aria-disabled="true"]:hover {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+}
+.guarded-actions__reason > .feedback-inline {
+  margin: 8px 0 0;
+  animation: guarded-reason-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes guarded-reason-in {
+  from {
+    opacity: 0.4;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guarded-actions__reason > .feedback-inline {
+    animation: none;
+  }
+}
+.id-card-history-summary {
+  margin: 0 0 8px;
+  color: var(--field-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.id-card-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.id-card-history li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--field-rule);
+  color: var(--field-ink);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.id-card-history li:last-child {
+  border-bottom: 0;
+}
+.id-card-history time {
+  color: var(--field-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Sangat profiles use same record language without Sevadar-only controls. */
 .field-sheet-profile .sangat-profile-header {
   background: var(--field-surface);
@@ -3011,6 +4946,22 @@ h2.sec,
 /* Field Sheet extension: security and check-in policy settings. */
 .settings-detail-page {
   max-width: 1560px;
+}
+/* With no kicker, the title and subtitle are the only rows: close the 28px grid gap between them. */
+.settings-hub-page .page-head,
+.settings-detail-page .page-head,
+.settings-list-page .page-head {
+  row-gap: 4px;
+}
+/* The base rule puts the action group in row 2, under a kicker; without one it belongs on the title row. */
+.settings-list-page .page-head > :not(:first-child) {
+  grid-row: 1;
+}
+@media (max-width: 860px) {
+  /* 16px keeps body text off the screen edge; the base phone gutter is 14px. */
+  .settings-detail-page {
+    padding-inline: 16px;
+  }
 }
 .settings-detail-page .settings-detail-intro {
   color: var(--field-ink-soft);
@@ -4026,17 +5977,173 @@ h2.sec,
 }
 .qr-check-in-route {
   box-sizing: border-box;
-  overflow: hidden;
+}
+/* The kiosk scanner zooms the body to 150%, which also scales viewport
+   units; pinning to the viewport edges fills the screen at any zoom. */
+.kiosk-check-in {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 30px 36px;
+}
+@media (max-width: 860px) {
+  .kiosk-check-in {
+    padding: 16px 14px;
+  }
+}
+/* The wall kiosk between scans: read from a step back, nothing to press.
+   Media queries see the real screen, so the small-screen step still holds
+   under the scanner's zoom. */
+.kiosk-welcome {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 32px;
+  overflow: auto;
+  padding: 32px 24px;
+  text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.kiosk-welcome-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--field-teal);
+}
+.kiosk-welcome-name {
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.kiosk-welcome-version {
+  margin: 0;
+  color: var(--field-ink-soft);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.kiosk-welcome-prompt {
+  max-width: 13em;
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 3.25rem;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+@media (max-width: 640px), (max-height: 560px) {
+  .kiosk-welcome {
+    gap: 22px;
+  }
+  .kiosk-welcome-name {
+    font-size: 2rem;
+  }
+  .kiosk-welcome-prompt {
+    font-size: 2.25rem;
+  }
 }
 .qr-check-in-surface .qr-check-in-status {
   text-align: center;
 }
 .qr-check-in-surface .qr-check-in-heading {
-  font-size: 24px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
   line-height: 1.15;
+}
+@media (max-width: 860px) {
+  .qr-check-in-surface .qr-check-in-heading {
+    font-size: 22px;
+  }
+}
+.qr-check-in-surface .qr-check-in-heading + .feedback-inline {
+  margin-top: 12px;
+}
+/* The status block is centred; the alert reads from its icon. */
+.qr-check-in-surface .feedback-inline {
+  text-align: start;
 }
 .qr-check-in-surface .qr-check-in-status-detail {
   font-size: 16px;
+}
+/* A refused check-in must read at arm's length in daylight. The band uses the
+   danger hover mix: white on it is 8.3:1, ink on the tint is 14:1. */
+.qr-check-in-surface .qr-check-in-alert {
+  --qr-alert-red: color-mix(in oklch, var(--danger) 80%, #000);
+  overflow: hidden;
+  border: 3px solid var(--qr-alert-red);
+  border-radius: 12px;
+  background: var(--danger-tint);
+  color: var(--ink);
+  text-align: start;
+}
+.qr-check-in-surface .qr-check-in-alert-band {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--qr-alert-red);
+  color: #ffffff;
+}
+.qr-check-in-surface .qr-check-in-alert-icon {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+}
+.qr-check-in-surface .qr-check-in-alert-heading {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.3px;
+  text-wrap: balance;
+}
+.qr-check-in-surface .qr-check-in-alert-body {
+  padding: 14px 18px 18px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+.qr-check-in-surface .qr-check-in-alert-body p,
+.qr-check-in-surface .qr-check-in-alert-body ul {
+  margin: 0;
+}
+.qr-check-in-surface .qr-check-in-alert-body ul {
+  padding-inline-start: 24px;
+  list-style: disc;
+}
+.qr-check-in-surface .qr-check-in-alert-body li + li {
+  margin-top: 8px;
+}
+/* Only the blocked-sevadar alert is centred; refusal alerts stay start-aligned with their lists. */
+.qr-check-in-surface .qr-check-in-alert.is-centred {
+  text-align: center;
+}
+.qr-check-in-surface .qr-check-in-alert.is-centred .qr-check-in-alert-band {
+  justify-content: center;
+}
+.qr-check-in-surface .qr-check-in-alert-instruction {
+  display: block;
+  margin-top: 12px;
+  font-weight: 700;
+}
+@media (max-width: 860px) {
+  .qr-check-in-surface .qr-check-in-alert-heading {
+    font-size: 24px;
+  }
 }
 .qr-check-in-surface .qr-check-in-scroll {
   display: flex;
@@ -4221,8 +6328,33 @@ h2.sec,
   outline: 3px solid var(--field-ring);
   outline-offset: 2px;
 }
+.toaster [data-sonner-toast].cn-toast {
+  /* Body size or larger: the toast is the only place a refusal is read. */
+  font-size: 15px;
+  /* Room for the 44px close target so text never runs under it. */
+  padding-inline-end: 48px;
+}
+/* A 44px square target in the toast's top corner. Sonner's own button is a
+   20px circle that sits half outside the toast. */
 .toaster [data-sonner-toast].cn-toast [data-close-button] {
-  color: var(--ink-soft);
+  top: 0;
+  right: 0;
+  left: auto;
+  width: 44px;
+  height: 44px;
+  transform: none;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+}
+.toaster [data-sonner-toast].cn-toast [data-close-button]:hover {
+  border: 0;
+  background: color-mix(in oklch, var(--ink) 8%, transparent);
+}
+.toaster [data-sonner-toast].cn-toast [data-close-button] svg {
+  width: 18px;
+  height: 18px;
 }
 @media (max-width: 640px) {
   .toaster {
@@ -4394,7 +6526,7 @@ h2.sec,
   color: #fff;
 }
 
-/* ============================================================
+/* =====================================================
    Custom Reports (Workbench 1a) — Field Sheet panels, register
    tables, SQL editor, dashboard tabs and cards.
    ============================================================ */
@@ -5523,4 +7655,212 @@ button.rpt-reg-name:hover {
 
 .rpt-hub .section-register-row {
   min-height: 72px;
+}
+=======
+.id-card-status-filter {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+.id-card-status-filter__label {
+  margin-right: 4px;
+  color: var(--field-ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.id-card-status-filter .chip {
+  min-height: 44px;
+}
+.id-card-print-bar {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.id-card-print-bar__count {
+  margin: 0;
+  color: var(--field-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.id-card-print-bar .btn:focus-visible,
+.id-card-status-filter .chip:focus-visible {
+  outline: 3px solid var(--field-teal-dark);
+  outline-offset: 2px;
+}
+.id-card-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.id-card-person__name {
+  color: var(--indigo);
+  font-weight: 600;
+}
+/* On phones the card scrolls sideways (global .tbl rule, 640px minimum); keep the card ID whole. */
+.id-cards-tbl code {
+  white-space: nowrap;
+}
+.id-card-placeholder-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.id-card-placeholder-reason {
+  display: grid;
+  gap: 6px;
+  max-width: 640px;
+}
+.id-card-placeholder-reason label {
+  font-weight: 600;
+}
+.id-card-placeholder-reason p {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* A wide table scrolls sideways inside its card. A soft shade shows on the
+   edge that has more columns past it, so people can see the table goes on
+   (ScrollCue). */
+.scroll-cue {
+  position: relative;
+  /* A grid or flex parent would otherwise grow to the table width. */
+  min-width: 0;
+}
+.scroll-cue__viewport {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.scroll-cue::before,
+.scroll-cue::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 28px;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-out;
+}
+.scroll-cue::before {
+  left: 0;
+  box-shadow: inset 20px 0 16px -14px oklch(0.3 0.02 262 / 0.42);
+}
+.scroll-cue::after {
+  right: 0;
+  box-shadow: inset -20px 0 16px -14px oklch(0.3 0.02 262 / 0.42);
+}
+.scroll-cue[data-more-start]::before,
+.scroll-cue[data-more-end]::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-cue::before,
+  .scroll-cue::after {
+    transition: none;
+  }
+}
+
+/* Eleven waitlist columns fit a 1440px screen with slightly closer cells. */
+.tbl.waitlist-tbl thead th,
+.tbl.waitlist-tbl tbody td {
+  padding-inline: 12px;
+}
+
+/* Activity log: eleven columns fit a desktop card; below that the table keeps a
+   width where each column reads in one or two lines and scrolls (ScrollCue). */
+.activity-log-tbl {
+  min-width: 1040px;
+}
+.activity-log-tbl thead th,
+.activity-log-tbl tbody td {
+  padding-inline: 9px;
+}
+.activity-log-tbl th:nth-child(2) {
+  min-width: 115px;
+}
+.activity-log-tbl th:nth-child(3) {
+  min-width: 120px;
+}
+.activity-log-tbl th:nth-child(4) {
+  min-width: 88px;
+}
+.activity-log-tbl th:nth-child(6) {
+  min-width: 72px;
+}
+.activity-log-cell {
+  max-width: 160px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+@media (max-width: 1000px) {
+  .activity-log-tbl {
+    min-width: 1500px;
+  }
+  .activity-log-tbl th:nth-child(2) {
+    min-width: 170px;
+  }
+  .activity-log-tbl th:nth-child(3) {
+    min-width: 190px;
+  }
+  .activity-log-tbl th:nth-child(4) {
+    min-width: 140px;
+  }
+  .activity-log-tbl th:nth-child(7),
+  .activity-log-tbl th:nth-child(9) {
+    min-width: 150px;
+  }
+  .activity-log-tbl th:nth-child(8) {
+    min-width: 170px;
+  }
+}
+
+/* Waiting approvals: the Decision column stays at the right edge of the
+   scrolling card so Approve and Reject remain on screen. */
+.waiting-tbl {
+  min-width: 640px;
+}
+.waiting-tbl .waiting-decision {
+  position: sticky;
+  right: 0;
+  /* Above the ScrollCue edge shade, so the pinned column is never dimmed. */
+  z-index: 4;
+  border-left: 1px solid var(--line);
+}
+.waiting-tbl thead .waiting-decision {
+  background: var(--surface-2);
+}
+.waiting-tbl tbody .waiting-decision {
+  background: var(--surface);
+}
+.waiting-tbl tbody tr:hover .waiting-decision {
+  background: var(--indigo-tint2);
+}
+.waiting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .waiting-actions {
+    flex-direction: column;
+  }
+  .waiting-actions button,
+  .waiting-decision form button {
+    min-height: 44px;
+  }
+  .tap-label {
+    min-height: 44px;
+  }
 }

@@ -12,8 +12,7 @@ from app.models.attendance_intake import (  # noqa: F401
     TemporarySubjectAttendance,
 )
 from app.models.attendance_reconciliation import (  # noqa: F401
-    AttendanceBulkChunk,
-    AttendanceBulkOperation,
+    AttendanceImportAction,
     AttendanceImportBatch,
     AttendanceIntakeRecord,
     AttendanceMatchCandidate,
@@ -22,9 +21,11 @@ from app.models.attendance_reconciliation import (  # noqa: F401
     TemporaryCardOperation,
     TemporaryCardTransition,
 )
+from app.models.attendance_review import AttendanceReviewEntry  # noqa: F401
 from app.models.audit_log import AuditDenialCoalesce, AuditLog  # noqa: F401
 from app.models.centre import Centre  # noqa: F401
 from app.models.check_in import CheckInRule  # noqa: F401
+from app.models.comms import CommsAudience, CommsListEntry  # noqa: F401
 from app.models.database_centre import DatabaseCentre  # noqa: F401
 from app.models.dev_fixture import DevFixtureMarker  # noqa: F401
 from app.models.duplicate_review import DuplicateReview  # noqa: F401
@@ -54,6 +55,13 @@ from app.models.person_deletion import (  # noqa: F401
     DeletionOperationStatus,
     DeletionType,
     PersonDeletionPreflight,
+)
+from app.models.phone_tree import (  # noqa: F401
+    PhoneTreeAssignment,
+    PhoneTreeCaller,
+    PhoneTreeCampaign,
+    PhoneTreeTeam,
+    PhoneTreeUpload,
 )
 from app.models.qr_credential import QrCredential  # noqa: F401
 from app.models.reports_dashboard import (  # noqa: F401
@@ -86,6 +94,13 @@ from app.models.tour import (  # noqa: F401
     TourEoiBundle,
     TourEoiSource,
 )
+from app.models.tour_allocation import TourAllocation, TourAllocationContact  # noqa: F401
+from app.models.tour_eoi import (  # noqa: F401
+    TourEoiQuestion,
+    TourEoiSubmission,
+    TourEoiSyncRun,
+)
+from app.models.tour_eoi_settings import TourEoiFeedSettings  # noqa: F401
 from app.models.user import (  # noqa: F401
     AuthSession,
     IdentityAccount,

@@ -94,7 +94,7 @@ describe("PlacementsSection", () => {
   });
 
   it("lists placements and can end an active one", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     endMutateAsync.mockResolvedValue(undefined);
     wrap(
       <PlacementsSection
@@ -110,12 +110,23 @@ describe("PlacementsSection", () => {
     expect(endMutateAsync).toHaveBeenCalledWith("p1");
   });
 
+  it("shows placement dates with a written month", () => {
+    wrap(
+      <PlacementsSection
+        sevadarId="s1"
+        homeCentreId="home"
+        homeCentreName="Melbourne"
+      />,
+    );
+    expect(screen.getByText("01 Aug 2026")).toBeTruthy();
+  });
+
   it("creates a placement for an eligible centre", async () => {
     useSevadarPlacements.mockReturnValue({
       data: { items: [] },
       isLoading: false,
     });
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     wrap(
       <PlacementsSection
         sevadarId="s1"
@@ -133,7 +144,7 @@ describe("PlacementsSection", () => {
   });
 
   it("shows summary actions and exports handoff", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onViewAll = vi.fn();
     exportHandoff.mockResolvedValue({ packet: {}, filename: "handoff.json" });
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:handoff");

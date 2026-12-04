@@ -62,6 +62,7 @@ import {
   ArrowLeft,
   ArrowUp,
   ArrowDown,
+  Route,
   type LucideIcon,
 } from "lucide-react";
 
@@ -132,6 +133,8 @@ const REGISTRY: Record<string, LucideIcon> = {
   "trash-2": Trash2,
   "alert-triangle": TriangleAlert,
   "check-circle-2": CheckCircle2,
+  refresh: RefreshCw,
+  tour: Route,
 };
 
 export type IconName = keyof typeof REGISTRY;

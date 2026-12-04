@@ -9,10 +9,9 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-import json
 import re
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Optional
 
 from sqlalchemy import text
@@ -23,6 +22,8 @@ from app.models.centre import Centre
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE
 from app.services import audit_service
 from app.services.bulk_operations import compact_selection_manifest
+from app.services.code_labels import classification_text, plain_code
+from app.services.display_time import database_today, export_generated
 from app.services.export_bounds import mark_limit_reached
 from app.services.export_presentation import (
     UNAVAILABLE,
@@ -30,6 +31,7 @@ from app.services.export_presentation import (
     centre_scope,
 )
 from app.services.family_household import suburb_contains_param, suburb_contains_sql
+from app.services.filter_description import filter_text
 from app.services.identifiers import current_human_references, display_reference
 from app.services.people_search import build_search_clauses
 from app.services.pipeline import counts_as_sevadar, effective_sevadar_status_sql
@@ -208,7 +210,7 @@ def build_sangat_export_rows(
             raise ValueError("selected_ids must contain between 1 and 500 IDs")
 
     exclude_et_ids = _get_exclude_et_ids(db)
-    current_year = date.today().year
+    current_year = database_today(db).year
 
     where_parts: list[str] = []
     params: dict[str, Any] = {}
@@ -251,7 +253,8 @@ def build_sangat_export_rows(
     if on_waitlist is not None:
         exists_sql = (
             "EXISTS (SELECT 1 FROM waitlist_entry we "
-            "WHERE we.sangat_id = m.id AND we.deleted_at IS NULL)"
+            "WHERE we.sangat_id = m.id AND we.deleted_at IS NULL "
+            "AND we.status <> 'REMOVED')"
         )
         where_parts.append(exists_sql if on_waitlist else f"NOT {exists_sql}")
 
@@ -320,7 +323,8 @@ def build_sangat_export_rows(
     wl_rows = db.execute(
         text(
             f"SELECT DISTINCT sangat_id FROM waitlist_entry "
-            f"WHERE deleted_at IS NULL AND sangat_id IN ({placeholders})"
+            f"WHERE deleted_at IS NULL AND status <> 'REMOVED' "
+            f"AND sangat_id IN ({placeholders})"
         ),
         sid_params,
     ).all()
@@ -380,15 +384,15 @@ def render_sangat_list_csv(
     rows: list[SangatExportRow],
     *,
     generation_id: str,
-    generated_at: datetime,
-    filter_scope: dict[str, Any],
+    generated_label: str,
+    filter_text: str,
 ) -> bytes:
     buf = io.StringIO(newline="")
     writer = csv.writer(buf)
     writer.writerow(["# SIMS sangat list export"])
-    writer.writerow(["# generated_at", generated_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")])
-    writer.writerow(["# classification", CLASSIFICATION])
-    writer.writerow(["# filter_scope", json.dumps(filter_scope, sort_keys=True)])
+    writer.writerow(["# Generated", generated_label])
+    writer.writerow(["# Classification", classification_text(CLASSIFICATION)])
+    writer.writerow(["# Filters", filter_text])
     writer.writerow([])
     writer.writerow(CSV_COLUMNS)
     for row in rows:
@@ -397,11 +401,11 @@ def render_sangat_list_csv(
                 csv_neutralise(row.sangat_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
-                csv_neutralise(row.gender),
+                csv_neutralise(plain_code("gender", row.gender)),
                 csv_neutralise(row.age if row.age is not None else ""),
                 csv_neutralise(row.mobile),
                 csv_neutralise(row.email),
-                csv_neutralise(row.status),
+                csv_neutralise(plain_code("status", row.status)),
                 csv_neutralise(row.centre_name),
                 csv_neutralise(row.suburb),
                 csv_neutralise(row.family_id),
@@ -486,8 +490,8 @@ def build_sangat_list_export(
     body = render_sangat_list_csv(
         rows,
         generation_id=generation_id,
-        generated_at=generated_at,
-        filter_scope=filter_scope,
+        generated_label=export_generated(db, generated_at),
+        filter_text=filter_text(db, filter_scope),
     )
     checksum = hashlib.sha256(body).hexdigest()
     audit_service.record_audit(

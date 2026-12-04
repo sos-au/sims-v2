@@ -15,7 +15,7 @@ from app.models.role_enum import Role
 from app.models.seva import SevaStatus
 from app.models.seva_area import SevaArea
 from app.services.allocation_report_export import csv_neutralise
-from app.tests.export_assertions import assert_no_uuid_in_download
+from app.tests.export_assertions import assert_no_uuid_in_download, assert_plain_words
 from app.tests.test_allocation_report import (
     _add_demand,
     _add_seva,
@@ -100,6 +100,8 @@ def test_export_formula_neutralised(authz_client, session: Session) -> None:
     assert "'@CMD|drop" in text
     # Raw formula cells must not appear unquoted as a CSV field start
     reader = csv.reader(io.StringIO(text))
+    all_rows = list(csv.reader(io.StringIO(text)))
+    assert_plain_words(all_rows, heading_first_cell="Event")
     data_rows = [r for r in reader if r and not r[0].startswith("#") and r[0] != "Event"]
     for row in data_rows:
         if len(row) < 5:
@@ -183,9 +185,9 @@ def test_export_total_matches_summary(authz_client, session: Session) -> None:
     export = authz_client.get(EXPORT, params={"event_id": event.id})
     assert export.status_code == 200
     rows = list(csv.reader(io.StringIO(export.content.decode("utf-8"))))
-    total = next(r for r in rows if len(r) > 1 and r[1] == "TOTAL")
+    total = next(r for r in rows if len(r) > 1 and r[1] == "Total")
     # Columns: Event, Centre, Category, Area, Sub-area, Required,
-    # Allocated, Variance, Status
+    # Allocated, Variance, Status, Allocation source
     assert int(total[5]) == report["summary"]["required_count"]
     assert int(total[6]) == report["summary"]["allocated"]
     assert int(total[7]) == report["summary"]["variance"]
@@ -201,7 +203,9 @@ def test_export_total_matches_summary(authz_client, session: Session) -> None:
         "Allocated",
         "Variance",
         "Status",
+        "Allocation source",
     ]
+    assert total[9] == ""
 
 
 def test_export_success_audit_correlates_checksum(authz_client, session: Session) -> None:

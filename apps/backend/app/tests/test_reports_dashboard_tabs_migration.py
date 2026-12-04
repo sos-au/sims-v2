@@ -1,4 +1,4 @@
-"""Migration 0139: each pre-existing card gets its own tab (query name)."""
+"""Migration 0165: each pre-existing card gets its own tab (query name)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.mark.integration
-def test_migration_0139_gives_each_card_its_own_tab(tmp_path: Path) -> None:
+def test_migration_0165_gives_each_card_its_own_tab(tmp_path: Path) -> None:
     db_path = tmp_path / "reports-tabs.db"
     db_url = f"sqlite:///{db_path}"
     previous = os.environ.get("DB_URL")
@@ -23,7 +23,7 @@ def test_migration_0139_gives_each_card_its_own_tab(tmp_path: Path) -> None:
     try:
         config = Config("alembic.ini")
         config.set_main_option("sqlalchemy.url", db_url)
-        command.upgrade(config, "0138_reports_dashboard")
+        command.upgrade(config, "0164_reports_dashboard")
 
         engine = create_engine(db_url)
         with engine.begin() as conn:

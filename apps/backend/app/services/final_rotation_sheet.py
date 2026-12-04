@@ -43,6 +43,9 @@ _ROLE_LABEL = {
     "CHAIRMAN": "Chairman",
     "REPRESENTATIVE": "Representative",
     "SEVADAR": "Sevadar",
+    "SECONDARY": "Secondary",
+    "SECONDARY_BEFORE": "Secondary (Before)",
+    "SECONDARY_AFTER": "Secondary (After)",
 }
 _LEAD_ROLES = {"HEAD_SEVADAR", "SECOND_INCHARGE", "THIRD_INCHARGE"}
 _ROLE_RANK = {
@@ -58,6 +61,9 @@ _ROLE_RANK = {
     "REPRESENTATIVE": 9,
     "RELIEF_SEVADAR": 10,
     "SEVADAR": 11,
+    "SECONDARY": 12,
+    "SECONDARY_BEFORE": 13,
+    "SECONDARY_AFTER": 14,
 }
 
 

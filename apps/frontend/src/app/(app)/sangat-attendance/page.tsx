@@ -79,9 +79,9 @@ const PAGE_SIZE = 100;
 const MAX_ATTENDANCE_OFFSET = 100_000;
 const MAX_ATTENDANCE_ITEMS = MAX_ATTENDANCE_OFFSET + PAGE_SIZE;
 
-function emptyForm(timeZone?: string): FormState {
+function emptyForm(): FormState {
   return {
-    attendance_date: getTodayIsoDate(timeZone),
+    attendance_date: getTodayIsoDate(),
     cars: "0",
     adults_main_hall: "0",
     adults_family_area: "0",
@@ -161,7 +161,7 @@ export default function SangatAttendancePage() {
   const remove = useDeleteSangatAttendance();
   const [exportFrom, setExportFrom] = React.useState("");
   const [exportTo, setExportTo] = React.useState("");
-  const today = getTodayIsoDate(centre?.timezone);
+  const today = getTodayIsoDate();
   const [editingState, setEditingState] = React.useState({
     centreId,
     centreVersion: currentCentreVersion,
@@ -180,7 +180,7 @@ export default function SangatAttendancePage() {
   const [formState, setFormState] = React.useState(() => ({
     centreId,
     centreVersion: currentCentreVersion,
-    form: emptyForm(centre?.timezone),
+    form: emptyForm(),
     dateTouched: false,
   }));
   // Compare against scopeKey (not centreId): when All is selected, centreId is
@@ -201,7 +201,7 @@ export default function SangatAttendancePage() {
     setFormState({
       centreId,
       centreVersion: currentCentreVersion,
-      form: emptyForm(centre?.timezone),
+      form: emptyForm(),
       dateTouched: false,
     });
   }
@@ -209,7 +209,7 @@ export default function SangatAttendancePage() {
     formState.centreId === centreId &&
     formState.centreVersion === currentCentreVersion
       ? formState.form
-      : emptyForm(centre?.timezone);
+      : emptyForm();
   const dateTouched =
     formState.centreId === centreId &&
     formState.centreVersion === currentCentreVersion &&
@@ -225,7 +225,7 @@ export default function SangatAttendancePage() {
         ...(current.centreId === centreId &&
         current.centreVersion === currentCentreVersion
           ? current.form
-          : emptyForm(centre?.timezone)),
+          : emptyForm()),
         [key]: value,
       },
       dateTouched:
@@ -244,7 +244,7 @@ export default function SangatAttendancePage() {
         current.centreId === centreId &&
         current.centreVersion === currentCentreVersion
           ? current.form
-          : emptyForm(centre?.timezone),
+          : emptyForm(),
       dateTouched: true,
     }));
   };
@@ -293,7 +293,7 @@ export default function SangatAttendancePage() {
               ? {
                   centreId: submittedCentreId,
                   centreVersion: submittedCentreVersion,
-                  form: emptyForm(centre?.timezone),
+                  form: emptyForm(),
                   dateTouched: false,
                 }
               : current,

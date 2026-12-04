@@ -982,6 +982,21 @@
         "name": "focus-ring",
         "value": "0 0 0 3px oklch(0.55 0.1 262 / 0.32)",
         "purpose": "Keyboard focus on interactive elements."
+      },
+      {
+        "name": "id-card-shadow",
+        "value": "0 1px 1px oklch(0.3 0.02 262 / 0.05), 0 2px 5px -1px oklch(0.3 0.02 262 / 0.08), 0 10px 22px -8px oklch(0.3 0.02 262 / 0.18)",
+        "purpose": "The profile's ID card faces only: a printed card lifted off the page."
+      },
+      {
+        "name": "id-card-shadow-flat",
+        "value": "0 1px 1px oklch(0.3 0.02 262 / 0.05), 0 2px 5px -1px oklch(0.3 0.02 262 / 0.07)",
+        "purpose": "An ID card face that no longer works at check-in."
+      },
+      {
+        "name": "scroll-cue",
+        "value": "inset -20px 0 16px -14px oklch(0.3 0.02 262 / 0.42)",
+        "purpose": "Edge shade on a table that has more columns past that edge (mirrored on the left)."
       }
     ],
     "motion": [
@@ -1009,6 +1024,16 @@
         "name": "duration-fade",
         "value": "350ms",
         "purpose": "Page content entrance where used."
+      },
+      {
+        "name": "id-card-ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "QR code reveal on the profile ID card."
+      },
+      {
+        "name": "duration-qr-reveal",
+        "value": "360ms",
+        "purpose": "QR code resolving from blur(6px) to sharp; instant under reduced motion."
       }
     ],
     "breakpoints": [
@@ -1177,7 +1202,7 @@
       "Do make state, provenance and centre scope visible beside the record.",
       "Do use the UI primitives for new work and preserve their focus and disabled behaviour.",
       "Do use tabular numerals wherever values are compared.",
-      "Do fix known contrast failures before using muted tokens for readable text: `ink-mute` is 3.60:1 on paper, `ink-faint` is 2.26:1, and sidebar labels are 3.75:1. Use `ink-soft` for body-level text and darken tokens before reuse.",
+      "Do check muted tokens before reuse, and use `ink-soft` for body-level text. Measured on surface, paper and field paper: `ink-mute` is 5.88:1, 5.56:1 and 5.41:1; `ink-faint` is 5.43:1, 5.14:1 and 4.99:1. On the sidebar ground the section labels are 8.26:1, the version text 7.71:1 and the build suffix 5.33:1. All pass 4.5:1.",
       "Do provide labels or icons alongside every status colour.",
       "Do honour `prefers-reduced-motion` for shell, drawer and fade transitions.",
       "Do keep primary actions visible in the first common desktop viewport."

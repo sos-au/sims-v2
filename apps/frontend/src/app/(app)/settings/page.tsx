@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
+import { mayManageTourEoiFeed } from "@/lib/tour-eoi";
 
 interface SettingsCard {
   href: string;
@@ -16,6 +17,9 @@ interface SettingsCard {
   desc: string;
   perm: string | string[] | null;
   centreScoped?: boolean;
+  /** Needs a national role holding this permission. */
+  nationalPerm?: string;
+  nationalAdminOnly?: boolean;
 }
 
 const CARDS: SettingsCard[] = [
@@ -36,28 +40,44 @@ const CARDS: SettingsCard[] = [
   {
     href: "/settings/users",
     icon: "people",
-    title: "User management",
+    title: "User Management",
     desc: "Create local accounts and reset passwords. Centre access is managed separately.",
     perm: ["user.read", "user.write", "user.delete"],
   },
   {
     href: "/settings/roles",
     icon: "people",
-    title: "Roles & permissions",
+    title: "Roles & Permissions",
     desc: "Assign and revoke roles per user, scoped to a centre.",
     perm: ["role.read", "role.assign", "role.manage"],
   },
   {
+    href: "/settings/attendance-approvals",
+    icon: "attendance",
+    title: "Attendance approvals",
+    desc: "Set how old, or how many, manual attendance records need an approver.",
+    perm: null,
+    nationalPerm: "role.manage",
+  },
+  {
+    href: "/settings/tour-eoi",
+    icon: "refresh",
+    title: "Tour EOI feed",
+    desc: "Connect the external feed, map tour locations to SIMS centres and schedule syncs.",
+    perm: null,
+    nationalAdminOnly: true,
+  },
+  {
     href: "/settings/activity-log",
     icon: "clock",
-    title: "Activity log",
+    title: "Activity Log",
     desc: "Who changed what, and when — across sevadars, rotation and roles.",
     perm: "audit.read",
   },
   {
     href: "/settings/document-types",
     icon: "list",
-    title: "Document types",
+    title: "Document Types",
     desc: "What documents sevadars can upload, and which ones are required.",
     perm: "document_type.manage",
   },
@@ -71,14 +91,14 @@ const CARDS: SettingsCard[] = [
   {
     href: "/settings/certificate-types",
     icon: "id",
-    title: "Certificate types",
+    title: "Certificate Types",
     desc: "What certificates & licenses sevadars can hold, and what each one requires.",
     perm: "certificate_type.manage",
   },
   {
     href: "/settings/seva-areas",
     icon: "columns",
-    title: "Seva areas",
+    title: "Seva Areas",
     desc: "The shared category, area and sub-area taxonomy used by every centre.",
     perm: "seva_area.manage",
   },
@@ -93,30 +113,37 @@ const CARDS: SettingsCard[] = [
   {
     href: "/settings/check-in",
     icon: "id",
-    title: "Check-in policy",
-    desc: "Set certificate and Tour gates for attendance check-in.",
+    title: "Check-in Policy",
+    desc: "Set certificate, Tour and active seva rules for check-in.",
     perm: "check_in_policy.manage",
     centreScoped: true,
   },
 ];
 
 export default function SettingsPage() {
-  const { can, canInCentre, isLoading } = useCurrentUser();
+  const { can, canInCentre, isLoading, isNational, user } = useCurrentUser();
   const { centreId } = useCentre();
 
   if (isLoading) return null;
 
-  const visible = CARDS.filter(
-    (card) =>
+  const visible = CARDS.filter((card) => {
+    if (card.nationalAdminOnly) return mayManageTourEoiFeed(user);
+    if (card.nationalPerm) {
+      return (
+        isNational &&
+        (user?.national_permissions ?? []).includes(card.nationalPerm)
+      );
+    }
+    return (
       card.perm === null ||
-      (card.centreScoped ? canInCentre(card.perm, centreId) : can(card.perm)),
-  );
+      (card.centreScoped ? canInCentre(card.perm, centreId) : can(card.perm))
+    );
+  });
 
   return (
-    <div className="page fade-in field-sheet field-sheet-list">
+    <div className="page fade-in field-sheet field-sheet-list settings-hub-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Admin</div>
           <h1 className="title">Settings</h1>
           <p className="faint" style={{ fontSize: 13, margin: "4px 0 0" }}>
             Roles, activity and system configuration

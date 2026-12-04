@@ -1,8 +1,9 @@
 """An incomplete Active application names the fields it is missing.
 
-The approved UAT scope lists nine fields plus an under-14 guardian contact.
-``is_full_application_complete`` returned a bare boolean, so the route could
-only say "complete all required fields" without saying which.
+Seven identity fields plus an under-14 guardian contact. Email and current
+occupation are optional. ``is_full_application_complete`` returned a bare
+boolean, so the route could only say "complete all required fields" without
+saying which.
 """
 
 from __future__ import annotations
@@ -35,8 +36,8 @@ def _complete(session: Session, **overrides: object) -> Sevadar:
     }
     sevadar_fields: dict[str, object] = {
         "birth_year": 1985,
-        "current_occupation": "Engineer",
-        "email": "harpreet@example.invalid",
+        "current_occupation": None,
+        "email": None,
     }
     for key, value in overrides.items():
         if key in sangat_fields:
@@ -68,8 +69,6 @@ def test_a_complete_application_reports_nothing_missing(session: Session) -> Non
     ("field", "label"),
     [
         ("title", "Title"),
-        ("current_occupation", "Current occupation"),
-        ("email", "Email"),
         ("mobile", "Mobile"),
         ("birth_year", "Birth year"),
     ],
@@ -81,16 +80,22 @@ def test_a_blank_field_is_named(session: Session, field: str, label: str) -> Non
 
 
 def test_several_blanks_are_all_named_in_field_order(session: Session) -> None:
-    sevadar = _complete(session, title=None, current_occupation=None)
+    sevadar = _complete(session, title=None, mobile=None)
     assert missing_application_fields(session, sevadar.id) == [
         "Title",
-        "Current occupation",
+        "Mobile",
     ]
 
 
 def test_whitespace_counts_as_blank(session: Session) -> None:
-    sevadar = _complete(session, current_occupation="   ")
-    assert missing_application_fields(session, sevadar.id) == ["Current occupation"]
+    sevadar = _complete(session, mobile="   ")
+    assert missing_application_fields(session, sevadar.id) == ["Mobile"]
+
+
+def test_blank_email_and_occupation_do_not_block_active(session: Session) -> None:
+    sevadar = _complete(session, email=None, current_occupation="   ")
+    assert missing_application_fields(session, sevadar.id) == []
+    assert is_full_application_complete(session, sevadar.id) is True
 
 
 def test_an_under_14_needs_a_guardian_contact(session: Session) -> None:

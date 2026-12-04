@@ -29,6 +29,8 @@ export const queryKeys = {
       status: string,
       suburb: string,
       onWaitlist: boolean | string,
+      contactable: boolean | string,
+      onePerFamily: boolean,
       offset: number,
       limit: number,
     ) =>
@@ -41,6 +43,8 @@ export const queryKeys = {
         status,
         suburb,
         onWaitlist,
+        contactable,
+        onePerFamily,
         offset,
         limit,
       ] as const,
@@ -53,6 +57,20 @@ export const queryKeys = {
   familySuburbs: (centreId: string | null) =>
     ["family-suburbs", centreId] as const,
   familySuburbsAll: ["family-suburbs"] as const,
+  phoneTree: {
+    all: ["phone-tree"] as const,
+    campaigns: (centreId: string | null) =>
+      ["phone-tree", "campaigns", centreId] as const,
+    campaign: (campaignId: string | undefined) =>
+      ["phone-tree", "campaign", campaignId] as const,
+    assignments: (
+      campaignId: string,
+      search: string,
+      offset: number,
+      limit: number,
+    ) =>
+      ["phone-tree", "assignments", campaignId, search, offset, limit] as const,
+  },
 
   sevadars: {
     all: ["sevadars"] as const,
@@ -86,8 +104,6 @@ export const queryKeys = {
   },
   sevadarAll: ["sevadar"] as const,
   sevadar: (sevadarId: string | undefined) => ["sevadar", sevadarId] as const,
-  sevadarQrToken: (sevadarId: string, credentialId: string) =>
-    ["sevadar-qr-token", sevadarId, credentialId] as const,
   languageCatalog: ["language-catalog"] as const,
   certTypeCatalog: (centreId: string | null | undefined) =>
     ["cert-type-catalog", centreId] as const,
@@ -110,8 +126,22 @@ export const queryKeys = {
     ["temporary-subjects", centreId] as const,
   attendanceIntake: {
     all: ["attendance-intake"] as const,
-    records: (centreId: string, state: string, search: string) =>
-      ["attendance-intake", centreId, state, search] as const,
+    summary: () => ["attendance-intake", "summary"] as const,
+    peopleAll: () => ["attendance-intake", "people"] as const,
+    people: (view: string, offset: number) =>
+      ["attendance-intake", "people", view, offset] as const,
+    person: (personKey: string) =>
+      ["attendance-intake", "people", "person", personKey] as const,
+    batches: () => ["attendance-intake", "batches"] as const,
+    peopleTableAll: () => ["attendance-intake", "people-table"] as const,
+    peopleTable: (filters: object, page: number) =>
+      ["attendance-intake", "people-table", filters, page] as const,
+    recordsAll: () => ["attendance-intake", "records"] as const,
+    records: (filters: object) =>
+      ["attendance-intake", "records", filters] as const,
+    actions: () => ["attendance-intake", "actions"] as const,
+    sevadarSearch: (q: string) =>
+      ["attendance-intake", "sevadar-search", q] as const,
   },
 
   idCards: {
@@ -119,14 +149,16 @@ export const queryKeys = {
     list: (
       centreId: string,
       sevadarId: string,
-      status: string,
+      statuses: readonly string[],
       q: string,
       limit: number,
       offset: number,
-    ) => ["id-cards", centreId, sevadarId, status, q, limit, offset] as const,
-    detail: (cardId: string | null) => ["id-card", cardId] as const,
+    ) => ["id-cards", centreId, sevadarId, statuses, q, limit, offset] as const,
+    historyAll: ["id-card-history"] as const,
+    history: (sevadarId: string | null) =>
+      ["id-card-history", sevadarId] as const,
     qrImage: (cardId: string | null) => ["id-card-qr-image", cardId] as const,
-    detailAll: ["id-card"] as const,
+    qrImageAll: ["id-card-qr-image"] as const,
   },
 
   attendance: {
@@ -162,15 +194,24 @@ export const queryKeys = {
         eventTypeId,
       ] as const,
   },
+  attendanceReview: {
+    all: ["attendance-review"] as const,
+    list: (view: string, centreId: string | null, offset: number) =>
+      ["attendance-review", "list", view, centreId, offset] as const,
+    count: ["attendance-review", "count"] as const,
+    queueOn: ["attendance-review", "queue-on"] as const,
+    settings: ["attendance-review", "settings"] as const,
+  },
   attendanceReport: (
     centreId: string | null,
     search: string,
     dateFrom: string,
     dateTo: string,
     year: number | string,
-    quarter: number | string,
-    weekday: number | string,
-    weekend: boolean | string,
+    quarter: string,
+    weekday: string,
+    eventTypeId: string,
+    category: string,
     sevaAreaId: string,
     limit: number,
   ) =>
@@ -183,7 +224,8 @@ export const queryKeys = {
       year,
       quarter,
       weekday,
-      weekend,
+      eventTypeId,
+      category,
       sevaAreaId,
       limit,
     ] as const,
@@ -251,6 +293,12 @@ export const queryKeys = {
       areaId: string,
       subAreaId: string,
       limit: number,
+      view: {
+        userId: string;
+        tourPlanner: boolean;
+        readScope: string | string[];
+        peopleScope: string | string[];
+      } | null,
     ) =>
       [
         "allocation-report",
@@ -260,6 +308,7 @@ export const queryKeys = {
         areaId,
         subAreaId,
         limit,
+        view,
       ] as const,
     reportEvents: (centreId: string | null, includeInactive = false) =>
       ["allocation-events", centreId, includeInactive] as const,
@@ -275,6 +324,7 @@ export const queryKeys = {
       limit: number,
     ) => ["events", centreId, includeInactive, offset, limit] as const,
   },
+  auditFilterOptions: ["audit-log", "filter-options"] as const,
   auditLog: (
     centreId: string,
     entityType: string,
@@ -381,4 +431,60 @@ export const queryKeys = {
     dashboard: (id: string | undefined) => ["reports-dashboard", id] as const,
     schema: ["reports-dashboard-schema"] as const,
   },
+  tourEoi: {
+    all: ["tour-eoi"] as const,
+    startedAllocations: ["tour-eoi", "started-allocations"] as const,
+    sevadars: (
+      search: string,
+      eoi: string,
+      matchStatus: string,
+      availability: string,
+      sevaCategory: string,
+      sevaArea: string,
+      sevaSubArea: string,
+      attendanceDay: string,
+      attendancePeriod: string,
+      attendanceFrom: string,
+      attendanceTo: string,
+      attendanceMin: number | null,
+      attendanceMax: number | null,
+      lastTour: string,
+      ageBand: string,
+      ageMin: number | null,
+      ageMax: number | null,
+      gender: string,
+      answers: string,
+      sort: string,
+      offset: number,
+      limit: number,
+    ) =>
+      [
+        "tour-eoi",
+        "sevadars",
+        search,
+        eoi,
+        matchStatus,
+        availability,
+        sevaCategory,
+        sevaArea,
+        sevaSubArea,
+        attendanceDay,
+        attendancePeriod,
+        attendanceFrom,
+        attendanceTo,
+        attendanceMin,
+        attendanceMax,
+        lastTour,
+        ageBand,
+        ageMin,
+        ageMax,
+        gender,
+        answers,
+        sort,
+        offset,
+        limit,
+      ] as const,
+    coverage: ["tour-eoi", "coverage"] as const,
+  },
+  tourEoiSettings: ["tour-eoi-settings"] as const,
 } as const;

@@ -7,7 +7,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field, model_validator
-from sqlalchemy import and_, func, or_, update
+from sqlalchemy import ColumnElement, and_, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel, select
 
@@ -34,6 +34,7 @@ from app.services.role_management import (
     validate_permission_ceiling,
     validate_role_scope,
 )
+from app.services.tour_allocation_candidates import host_centre_codes
 
 router = APIRouter(prefix="/roles", tags=["roles"])
 
@@ -73,6 +74,7 @@ class RoleCatalogueResponse(SQLModel):
     roles: list[RoleCatalogueItem]
     permissions: list[PermissionCatalogueItem]
     centres: list[RoleCentreRef]
+    tour_host_centre_ids: list[str]
     can_assign: bool
     can_manage: bool
     total: int
@@ -200,6 +202,13 @@ def _ensure_national_admin_continuity(
         )
 
 
+def _centre_role_counts() -> ColumnElement[bool]:
+    # A centre-role grant counts at an active centre, or everywhere when it is
+    # all-centres. A centre-scoped filter still drops all-centres rows, as it
+    # drops national rows, because their centre is NULL.
+    return or_(Centre.is_active == True, UserCentreRole.all_centres == True)  # noqa: E712
+
+
 def _role_view(
     db: SessionDep,
     role: Role,
@@ -231,10 +240,8 @@ def _role_view(
         )
         if not role.is_national:
             assignment_count = assignment_count.join(
-                Centre, Centre.id == UserCentreRole.centre_id
-            ).where(
-                Centre.is_active == True  # noqa: E712
-            )
+                Centre, Centre.id == UserCentreRole.centre_id, isouter=True
+            ).where(_centre_role_counts())
         assigned_user_count = db.exec(assignment_count).one()
     if scheduled_user_count is None:
         scheduled_count = select(func.count(func.distinct(UserCentreRole.user_id))).join(
@@ -253,8 +260,8 @@ def _role_view(
             scheduled_count = scheduled_count.where(UserCentreRole.centre_id.in_(visible_centres))
         if not role.is_national:
             scheduled_count = scheduled_count.join(
-                Centre, Centre.id == UserCentreRole.centre_id
-            ).where(Centre.is_active == True)  # noqa: E712
+                Centre, Centre.id == UserCentreRole.centre_id, isouter=True
+            ).where(_centre_role_counts())
         scheduled_user_count = db.exec(scheduled_count).one()
     can_edit = not role.is_system and _can_manage_role(access, role)
     return RoleCatalogueItem(
@@ -421,8 +428,13 @@ def get_catalogue(
             count_filters.append(
                 and_(
                     UserCentreRole.role_id == role.id,
-                    UserCentreRole.centre_id.is_not(None),
-                    Centre.is_active == True,  # noqa: E712
+                    or_(
+                        and_(
+                            UserCentreRole.centre_id.is_not(None),
+                            Centre.is_active == True,  # noqa: E712
+                        ),
+                        UserCentreRole.all_centres == True,  # noqa: E712
+                    ),
                 )
             )
         elif visible_centres:
@@ -472,6 +484,7 @@ def get_catalogue(
         ).all()
         scheduled_count_map = {role_id: int(count) for role_id, count in scheduled_rows}
 
+    host_codes = host_centre_codes(db)
     return RoleCatalogueResponse(
         roles=[
             _role_view(
@@ -495,6 +508,7 @@ def get_catalogue(
             if permission.code in visible_permission_codes
         ],
         centres=centres,
+        tour_host_centre_ids=[c.id for c in centre_rows if c.code in host_codes],
         can_assign="role.assign" in access.all_permissions,
         can_manage="role.manage" in access.all_permissions,
         total=int(total_roles),

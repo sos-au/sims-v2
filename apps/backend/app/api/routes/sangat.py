@@ -504,18 +504,20 @@ def _ensure_waitlist_entry(db, sangat_id: str, centre_id: str, user_id: str) -> 
         return
     existing = db.execute(
         text(
-            "SELECT id, deleted_at FROM waitlist_entry "
+            "SELECT id, deleted_at, status FROM waitlist_entry "
             "WHERE sangat_id = :sid AND waitlist_type_id = :tid LIMIT 1"
         ),
         {"sid": sangat_id, "tid": type_id},
     ).first()
     if existing is not None:
-        if existing[1] is not None:  # soft-deleted -> revive at the back
+        # Removed on the waitlist screen (status only) or soft-deleted by the
+        # tick-box: either way revive at the back of the queue.
+        if existing[1] is not None or existing[2] == "REMOVED":
             pos = _next_waitlist_position(db, centre_id, type_id)
             db.execute(
                 text(
-                    "UPDATE waitlist_entry SET deleted_at = NULL, position = :pos, "
-                    "status = 'WAITING', updated_by = :uid, "
+                    "UPDATE waitlist_entry SET deleted_at = NULL, removed_at = NULL, "
+                    "position = :pos, status = 'WAITING', updated_by = :uid, "
                     "updated_at = CURRENT_TIMESTAMP "
                     "WHERE id = :id"
                 ),
@@ -709,6 +711,14 @@ def list_sangats(
         description="Case-insensitive contains match on household suburb",
     ),
     on_waitlist: Optional[bool] = Query(default=None, description="Has an active waitlist entry"),
+    contactable: Optional[bool] = Query(
+        default=None,
+        description="Has at least one mobile or alternate phone number",
+    ),
+    one_per_family: bool = Query(
+        default=False,
+        description="Return one representative per household; ungrouped people remain separate",
+    ),
     limit: int = Query(default=50, le=200),
     offset: int = Query(default=0),
 ) -> SangatListResponse:
@@ -716,8 +726,9 @@ def list_sangats(
 
     Scoped to the user's centres (national users see all). Searchable by sangat
     name or phone number. Filterable by sevadar membership (filter), gender,
-    status, suburb and waitlist presence. Uses raw SQL to project sangat fields
-    and avoid the legacy mixed-case 'title' enum issue.
+    status, suburb, waitlist presence, whether a phone number is available and
+    optionally one representative per household. Uses raw SQL to project sangat
+    fields and avoid the legacy mixed-case 'title' enum issue.
     """
     exclude_et_ids = _get_exclude_et_ids(db)
 
@@ -766,9 +777,16 @@ def list_sangats(
             "EXISTS (SELECT 1 FROM waitlist_entry we "
             "JOIN waitlist_type wt ON wt.id = we.waitlist_type_id "
             "WHERE we.sangat_id = m.id AND wt.code = 'SATSANG' "
-            "AND we.deleted_at IS NULL)"
+            "AND we.deleted_at IS NULL AND we.status <> 'REMOVED')"
         )
         where_parts.append(exists_sql if on_waitlist else f"NOT {exists_sql}")
+
+    if contactable is not None:
+        contactable_sql = (
+            "(NULLIF(TRIM(COALESCE(m.mobile, '')), '') IS NOT NULL OR "
+            "NULLIF(TRIM(COALESCE(m.alt_phone, '')), '') IS NOT NULL)"
+        )
+        where_parts.append(contactable_sql if contactable else f"NOT {contactable_sql}")
 
     # Sevadar filter join clause — Pipeline rows are waitlist placeholders, not sevadars.
     effective_sv = effective_sevadar_status_sql("sv")
@@ -783,33 +801,79 @@ def list_sangats(
 
     where_sql = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
 
-    # Count query
-    count_sql = f"""
-        SELECT COUNT(DISTINCT m.id)
-        FROM sangat m
-        {join_clause}
-        {where_sql}
-    """
+    if one_per_family:
+        # Apply all filters first, then retain one stable representative per
+        # household. Ungrouped people partition by their own ID.
+        ranked_sql = f"""
+            SELECT
+                m.id,
+                m.first_name,
+                m.last_name,
+                m.gender,
+                COALESCE(
+                    NULLIF(TRIM(m.mobile), ''),
+                    NULLIF(TRIM(m.alt_phone), '')
+                ) AS mobile,
+                m.status,
+                sv.id AS sevadar_id,
+                sv.status AS sevadar_status,
+                ROW_NUMBER() OVER (
+                    PARTITION BY COALESCE(fm_representative.family_id, m.id)
+                    ORDER BY
+                        CASE WHEN NULLIF(TRIM(COALESCE(m.mobile, '')), '') IS NOT NULL
+                             OR NULLIF(TRIM(COALESCE(m.alt_phone, '')), '') IS NOT NULL
+                             THEN 0 ELSE 1 END,
+                        LOWER(COALESCE(m.first_name, '')),
+                        LOWER(COALESCE(m.last_name, '')),
+                        m.id
+                ) AS household_rank
+            FROM sangat m
+            {join_clause}
+            LEFT JOIN family_sangat fm_representative ON fm_representative.sangat_id = m.id
+            {where_sql}
+        """
+        count_sql = f"""
+            SELECT COUNT(*) FROM ({ranked_sql}) ranked_people
+            WHERE ranked_people.household_rank = 1
+        """
+        main_sql = f"""
+            SELECT id, first_name, last_name, gender, mobile, status,
+                   sevadar_id, sevadar_status
+            FROM ({ranked_sql}) ranked_people
+            WHERE ranked_people.household_rank = 1
+            ORDER BY first_name, last_name
+            LIMIT :limit OFFSET :offset
+        """
+    else:
+        count_sql = f"""
+            SELECT COUNT(DISTINCT m.id)
+            FROM sangat m
+            {join_clause}
+            {where_sql}
+        """
+        # Project only safe columns; avoid the title enum.
+        main_sql = f"""
+            SELECT
+                m.id,
+                m.first_name,
+                m.last_name,
+                m.gender,
+                COALESCE(
+                    NULLIF(TRIM(m.mobile), ''),
+                    NULLIF(TRIM(m.alt_phone), '')
+                ) AS mobile,
+                m.status,
+                sv.id AS sevadar_id,
+                sv.status AS sevadar_status
+            FROM sangat m
+            {join_clause}
+            {where_sql}
+            ORDER BY m.first_name, m.last_name
+            LIMIT :limit OFFSET :offset
+        """
+
     total_row = db.execute(text(count_sql), params).first()
     total = total_row[0] if total_row else 0
-
-    # Main query — project only safe columns; avoid the title enum
-    main_sql = f"""
-        SELECT
-            m.id,
-            m.first_name,
-            m.last_name,
-            m.gender,
-            m.mobile,
-            m.status,
-            sv.id AS sevadar_id,
-            sv.status AS sevadar_status
-        FROM sangat m
-        {join_clause}
-        {where_sql}
-        ORDER BY m.first_name, m.last_name
-        LIMIT :limit OFFSET :offset
-    """
     params["limit"] = limit
     params["offset"] = offset
     sangat_rows = db.execute(text(main_sql), params).all()
@@ -1133,7 +1197,7 @@ def _build_sangat_detail(db, sangat_id: str) -> SangatDetail:
             "SELECT we.id FROM waitlist_entry we "
             "JOIN waitlist_type wt ON wt.id = we.waitlist_type_id "
             "WHERE we.sangat_id = :sid AND wt.code = 'SATSANG' "
-            "AND we.deleted_at IS NULL LIMIT 1"
+            "AND we.deleted_at IS NULL AND we.status <> 'REMOVED' LIMIT 1"
         ),
         {"sid": mid},
     ).first()

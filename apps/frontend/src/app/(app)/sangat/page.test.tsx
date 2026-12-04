@@ -4,8 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SangatPage from "./page";
 
+const navigation = vi.hoisted(() => ({
+  searchParams: new URLSearchParams(),
+}));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => navigation.searchParams,
 }));
 
 vi.mock("next/link", () => ({
@@ -145,7 +150,7 @@ describe("Sangat list", () => {
   });
 
   it("links every household member to their sangat profile and shows phones", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<SangatPage />);
 
     await user.click(screen.getByRole("button", { name: "Households" }));
@@ -160,5 +165,19 @@ describe("Sangat list", () => {
     );
     expect(screen.getByText("0491 570 006")).toBeInTheDocument();
     expect(screen.getByText("0491 570 007")).toBeInTheDocument();
+  });
+
+  it("opens on the Households tab when linked back from a household", () => {
+    navigation.searchParams = new URLSearchParams("view=households");
+    try {
+      render(<SangatPage />);
+
+      expect(screen.getByRole("button", { name: "Households" })).toHaveClass(
+        "on",
+      );
+      expect(screen.getByRole("link", { name: "Ravi Patel" })).toBeVisible();
+    } finally {
+      navigation.searchParams = new URLSearchParams();
+    }
   });
 });

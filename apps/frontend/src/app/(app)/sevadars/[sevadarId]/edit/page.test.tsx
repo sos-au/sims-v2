@@ -192,7 +192,7 @@ describe("Sevadar edit status errors", () => {
 
 describe("Sevadar edit certificate scan", () => {
   it("uses the standard upload action label for a new certificate", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     mocks.useCertTypeCatalog.mockReturnValue({
       data: [{ id: "cert-type-1", name: "First Aid" }],
       isLoading: false,
@@ -208,6 +208,58 @@ describe("Sevadar edit certificate scan", () => {
     expect(
       screen.queryByRole("button", { name: "Choose" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("Sevadar edit certificate comment", () => {
+  it("shows the saved comment and sends an edited one", async () => {
+    const user = userEvent.setup({ delay: null });
+    mocks.useLanguageCatalog.mockReturnValue({
+      data: [{ id: "lang-1", name: "Gujarati" }],
+      isLoading: false,
+      isError: false,
+    });
+    mocks.useCertTypeCatalog.mockReturnValue({
+      data: [{ id: "cert-type-1", name: "Heavy Vehicle" }],
+      isLoading: false,
+      isError: false,
+    });
+    mocks.useSevadar.mockReturnValue({
+      isLoading: false,
+      data: {
+        ...baseSevadar,
+        title: "Mrs",
+        birth_year: 1980,
+        mobile: "+61400000000",
+        email: "harpreet@example.org",
+        current_occupation: "Teacher",
+        certificates: [
+          {
+            id: "cert-1",
+            certificate_type_id: "cert-type-1",
+            name: "Heavy Vehicle",
+            comment: "Class HR",
+            manually_verified: false,
+            has_evidence: false,
+            review_status: "SIGHTED",
+            status: "VALID",
+          },
+        ],
+      } as SevadarDetail,
+    });
+    render(<EditSevadarPage />);
+
+    const comment = screen.getByPlaceholderText("e.g. class or category");
+    expect(comment).toHaveValue("Class HR");
+    await user.clear(comment);
+    await user.type(comment, "Class MC");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(mocks.updateMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        certificates: [expect.objectContaining({ comment: "Class MC" })],
+      }),
+    );
   });
 });
 
@@ -238,7 +290,7 @@ describe("Sevadar edit centre change", () => {
     screen.getByText("Centre").closest("label") as HTMLLabelElement;
 
   it("shows the current centre read-only until a change is requested", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<EditSevadarPage />);
 
     expect(centreField().querySelector("input")).toHaveValue("Melbourne");
@@ -249,7 +301,7 @@ describe("Sevadar edit centre change", () => {
   });
 
   it("sends the chosen centre so the move reaches the shared service", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<EditSevadarPage />);
 
     await user.click(screen.getByRole("checkbox", { name: /change centre/i }));
@@ -265,7 +317,7 @@ describe("Sevadar edit centre change", () => {
   });
 
   it("sends no centre while the tick-box is clear", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<EditSevadarPage />);
 
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -274,5 +326,20 @@ describe("Sevadar edit centre change", () => {
     // a move.
     expect(mocks.updateMutate).toHaveBeenCalledTimes(1);
     expect(mocks.updateMutate.mock.calls[0][0]).not.toHaveProperty("centre_id");
+  });
+});
+
+describe("Sevadar edit household address", () => {
+  it("shows the household postcode read-only beside the suburb", () => {
+    mocks.useSevadar.mockReturnValue({
+      isLoading: false,
+      data: { ...baseSevadar, suburb: "Glenroy", postcode: "3046" },
+    });
+    render(<EditSevadarPage />);
+
+    expect(screen.getByLabelText("Household suburb")).toHaveValue("Glenroy");
+    const postcode = screen.getByLabelText("Postcode");
+    expect(postcode).toHaveValue("3046");
+    expect(postcode).toHaveAttribute("readonly");
   });
 });

@@ -30,8 +30,7 @@ export default function CheckInSettingsPage() {
       <div className="page fade-in field-sheet field-sheet-list settings-detail-page">
         <div className="page-head">
           <div>
-            <div className="eyebrow">Settings</div>
-            <h1 className="title">Check-in policy</h1>
+            <h1 className="title">Check-in Policy</h1>
             <p className="subtitle settings-detail-intro">
               Choose which checks operators must pass before attendance is
               recorded at {centre?.name ?? "this centre"}.
@@ -51,6 +50,9 @@ export default function CheckInSettingsPage() {
 
   const tourRule = rules.find(
     (rule) => rule.rule_type === "REQUIRED_TOUR_ASSIGNMENT",
+  );
+  const activeSevaRule = rules.find(
+    (rule) => rule.rule_type === "REQUIRED_ACTIVE_SEVA",
   );
   const activeCertificateRules = new Set(
     rules
@@ -89,6 +91,23 @@ export default function CheckInSettingsPage() {
     );
   }
 
+  function toggleActiveSeva() {
+    if (!centreId) return;
+    saveRule(
+      {
+        centre_id: centreId,
+        rule_type: "REQUIRED_ACTIVE_SEVA",
+        is_active: !activeSevaRule?.is_active,
+        certificate_type_id: null,
+        effective_from: null,
+        effective_to: null,
+      },
+      activeSevaRule?.is_active
+        ? "Active seva rule disabled"
+        : "Active seva rule enabled",
+    );
+  }
+
   function toggleCertificate(certificateTypeId: string) {
     if (!centreId) return;
     const current = rules.find(
@@ -114,8 +133,7 @@ export default function CheckInSettingsPage() {
     <div className="page fade-in field-sheet field-sheet-list settings-detail-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Settings</div>
-          <h1 className="title">Check-in policy</h1>
+          <h1 className="title">Check-in Policy</h1>
           <p className="subtitle settings-detail-intro">
             Choose which checks operators must pass before attendance is
             recorded at {centre?.name ?? "this centre"}.
@@ -152,6 +170,25 @@ export default function CheckInSettingsPage() {
               Tour needs both a start and an end date, and today must fall
               inside them, counting the first and last day, in this centre’s
               timezone. On every other day this rule lets check-ins through.
+            </span>
+          </span>
+        </label>
+
+        <label className="settings-policy-row">
+          <input
+            className="settings-checkbox"
+            type="checkbox"
+            checked={Boolean(activeSevaRule?.is_active)}
+            onChange={toggleActiveSeva}
+            disabled={rulesLoading || upsert.isPending}
+          />
+          <span className="settings-policy-copy">
+            <strong>Active seva needed to record attendance</strong>
+            <span className="settings-help">
+              Blocks QR check-in and Manual Attendance for a sevadar with no
+              active seva. Any seva on a running event counts, including Pool. A
+              manual entry is checked against the day it records. Imports,
+              check-out, corrections and voids are not blocked.
             </span>
           </span>
         </label>

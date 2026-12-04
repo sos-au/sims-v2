@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import WaitlistPage from "./page";
@@ -33,7 +33,17 @@ vi.mock("@/components/icon", () => ({
 
 vi.mock("@/components/primitives", () => ({
   Avatar: () => null,
-  Badge: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Badge: ({
+    children,
+    style,
+  }: {
+    children: ReactNode;
+    style?: CSSProperties;
+  }) => (
+    <span className="badge" style={style}>
+      {children}
+    </span>
+  ),
   Field: ({ children }: { children: ReactNode }) => <>{children}</>,
   GenderTag: () => null,
   fullName: (firstName: string, lastName: string) => `${firstName} ${lastName}`,
@@ -65,9 +75,7 @@ vi.mock("@/lib/waitlist-api", () => ({
   useWaitlistEntry: () => ({ data: undefined, isLoading: false }),
 }));
 
-vi.mock("@/lib/utils", () => ({
-  formatDisplayDate: () => "1 Sep 2026",
-}));
+vi.mock("@/lib/utils", async (importOriginal) => importOriginal());
 
 vi.mock("@/lib/with-totp-step-up", () => ({
   withTotpStepUp: (action: () => Promise<void>) => action(),
@@ -96,9 +104,9 @@ const waitlistEntry = {
   allocation: null,
 };
 
-function renderWaitlist() {
+function renderWaitlist(entry: typeof waitlistEntry = waitlistEntry) {
   mocks.useWaitlist.mockReturnValue({
-    data: { total: 1, items: [waitlistEntry], years: [] },
+    data: { total: 1, items: [entry], years: [] },
     isLoading: false,
     isFetching: false,
   });
@@ -126,5 +134,56 @@ describe("Waitlist list", () => {
 
     expect(mocks.push).not.toHaveBeenCalled();
     expect(screen.getByText("Change waitlist")).toBeInTheDocument();
+  });
+
+  it("shows the date added in the database centre zone, not the browser's", () => {
+    // 07:00 on 1 Nov in Melbourne is 31 Oct in UTC and in Los Angeles.
+    renderWaitlist({
+      ...waitlistEntry,
+      original_waitlisted_at: "2026-10-31T20:00:00Z",
+    });
+
+    expect(screen.getByText("01 Nov 2026")).toBeInTheDocument();
+  });
+
+  it("names the transport in plain words", () => {
+    renderWaitlist({ ...waitlistEntry, transport_mode: "PUBLIC" });
+
+    expect(screen.getByText("Public transport")).toBeInTheDocument();
+    expect(screen.getByText("Public transport").closest("td")).toHaveClass(
+      "whitespace-nowrap",
+    );
+    expect(screen.queryByText("PUBLIC")).not.toBeInTheDocument();
+  });
+
+  it("shows the cycle badge under the name at the 13px floor", () => {
+    renderWaitlist({
+      ...waitlistEntry,
+      allocation: {
+        cycle_name: "Melbourne Satsang 2026",
+        cycle_status: "ACTIVE",
+      },
+    } as unknown as typeof waitlistEntry);
+
+    const badge = screen
+      .getByText("Already in Melbourne Satsang 2026")
+      .closest(".badge");
+    expect(badge).toHaveStyle({ fontSize: "13px", whiteSpace: "normal" });
+    expect(badge?.parentElement).toHaveTextContent(/^Aditi Shah/);
+    expect(badge?.previousElementSibling).toHaveTextContent("Aditi Shah");
+  });
+
+  it("says 1 result, not 1 results", () => {
+    renderWaitlist();
+
+    expect(screen.getByText("1 result")).toBeInTheDocument();
+  });
+
+  it("keeps dates on one line and the table in its scroll area", () => {
+    renderWaitlist();
+
+    const added = screen.getByText("01 Sep 2026");
+    expect(added.closest("td")).toHaveClass("whitespace-nowrap");
+    expect(screen.getByRole("table").closest(".scroll-cue")).not.toBeNull();
   });
 });

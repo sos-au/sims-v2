@@ -83,7 +83,6 @@ export default function SecuritySettingsPage() {
     <div className="page fade-in field-sheet field-sheet-list settings-detail-page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Settings</div>
           <h1 className="title">Security</h1>
           <p className="subtitle settings-detail-intro">
             Enrol an authenticator for privileged actions (role changes, user

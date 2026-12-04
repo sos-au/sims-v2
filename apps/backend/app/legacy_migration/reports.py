@@ -1,4 +1,4 @@
-"""Protected final reports and non-mutating publication checks."""
+"""Protected final reports, plain-text run summaries and non-mutating publication checks."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import hashlib
 import json
 import os
 import tempfile
-from collections.abc import Iterable, Mapping
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -292,6 +293,215 @@ def write_report_from_ledgers(
     )
 
 
+_RESULT_WORDS = {"SUCCESS": "succeeded", "BLOCKED": "blocked", "FAILED": "failed"}
+_STATUS_WORDS = {
+    "SUCCEEDED": "finished",
+    "SEALED": "sealed",
+    "BLOCKED": "blocked",
+    "FAILED": "stopped",
+    "RUNNING": "running",
+    "PENDING": "not started",
+}
+_OUTCOME_WORDS = {
+    "MIGRATE": "migrated",
+    "TRANSFORMED": "migrated with a recorded change",
+    "RETAIN": "retained without migration",
+    "SKIP": "not migrated",
+    "REVIEW": "marked for review",
+    "QUARANTINED": "held for review",
+    "ARCHIVED_EXCEPTION": "archived as an exception",
+    "SECURITY_RETIRED": "retired for security",
+}
+_REFERENCE_WORDS = {"sevadar": "sevadars", "sangat": "sangat members", "family": "families"}
+_V1_TABLES = tuple(
+    dict.fromkeys(table for stage in FIXED_STAGE_REGISTRY for table in stage.source_tables)
+)
+_MAX_QUESTION_KINDS = 100
+_MAX_QUESTION_TEXT = 200
+_NOT_RECORDED = "not recorded in the run folder"
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}" if count == 1 else f"{count} {word}s"
+
+
+def _one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def stage_status_text(status: str) -> str:
+    """Write a stage status in plain words, with its code in brackets."""
+    code = str(status).upper()
+    return f"{_STATUS_WORDS.get(code, 'in an unknown state')} ({code})"
+
+
+def outcome_text(counts: Mapping[str, int]) -> str:
+    """Write row counts per outcome in plain words, with each code in brackets."""
+    parts = [
+        f"{counts[code]} {words} ({code})"
+        for code, words in _OUTCOME_WORDS.items()
+        if counts.get(code)
+    ]
+    unknown = sum(count for code, count in counts.items() if code not in _OUTCOME_WORDS)
+    if unknown:
+        parts.append(f"{unknown} with an unknown outcome")
+    return ", ".join(parts) if parts else "no v1 rows recorded"
+
+
+def _jsonl_records(path: Path) -> Iterator[Mapping[str, Any]]:
+    """Read one JSON object per line, so a large run never sits in memory at once."""
+    with safe_path(path, must_exist=True).open(encoding="utf-8") as stream:
+        for number, line in enumerate(stream, start=1):
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"{path} line {number} is not valid JSON") from error
+            if not isinstance(record, dict):
+                raise ValueError(f"{path} line {number} is not a JSON object")
+            yield record
+
+
+def _recorded_source(root: Path) -> str:
+    path = root / "source-manifest.json"
+    if not path.is_file():
+        return _NOT_RECORDED
+    if path.stat().st_size > MAX_EXPORT_MEMBER_BYTES:
+        raise ValueError(f"{path} is too large to read")
+    with safe_path(path, must_exist=True).open(encoding="utf-8") as stream:
+        payload = json.load(stream)
+    value = payload.get("source_path") if isinstance(payload, dict) else None
+    return value if isinstance(value, str) and value else _NOT_RECORDED
+
+
+def _migrated_database(root: Path) -> str:
+    target = root / "target"
+    if not target.is_dir():
+        return "none, the run did not keep a database"
+    databases = [
+        item
+        for item in sorted(target.iterdir())
+        if item.is_file()
+        and not item.is_symlink()
+        and not item.name.endswith(("-wal", "-shm", "-journal"))
+    ]
+    return str(databases[0]) if len(databases) == 1 else f"not found in {target}"
+
+
+def _candidate_digest_line(root: Path) -> list[str]:
+    path = root / "candidate-manifest.json"
+    if not path.is_file():
+        return []
+    candidate = _read_bounded_json(path)
+    digest = candidate.get("candidate_digest") if isinstance(candidate, dict) else None
+    return [f"Candidate digest: {digest}"] if isinstance(digest, str) else []
+
+
+def _summary_header(root: Path, report: Mapping[str, Any]) -> list[str]:
+    status = _status(report["status"]).value
+    centre = report["reconciliation"].get("database_centre")
+    code = centre.get("requested_code") if isinstance(centre, Mapping) else None
+    return [
+        f"Migration result: {_RESULT_WORDS[status]} ({status})",
+        f"Source file: {_recorded_source(root)}",
+        f"Database centre: {code if isinstance(code, str) and code else _NOT_RECORDED}",
+        f"Migrated database: {_migrated_database(root)}",
+        f"Run folder: {root}",
+        *_candidate_digest_line(root),
+    ]
+
+
+def _summary_stages(report: Mapping[str, Any]) -> list[str]:
+    lines = ["", "Stages:"]
+    for stage in report["stages"]:
+        line = (
+            f"  {stage['stage']}: {stage_status_text(stage['status'])}, "
+            f"{_plural(stage['processed'], 'row')} processed"
+        )
+        if stage["issue_count"]:
+            line += f", {_plural(stage['issue_count'], 'open question')}"
+        if stage["error"]:
+            line += f". Error: {_one_line(stage['error'])}"
+        lines.append(line)
+    return lines
+
+
+def _summary_tables(root: Path) -> list[str]:
+    lines = ["", "Rows by v1 table:"]
+    path = root / "ledger.jsonl"
+    if not path.is_file():
+        return [*lines, "  not recorded, the run stopped before it wrote ledger.jsonl"]
+    known = frozenset(_V1_TABLES)
+    counts: dict[str, Counter[str]] = {}
+    for record in _jsonl_records(path):
+        table = record.get("source_table")
+        if isinstance(table, str) and table in known:
+            outcome = str(record.get("disposition"))
+            known_outcome = outcome if outcome in _OUTCOME_WORDS else "unknown"
+            counts.setdefault(table, Counter())[known_outcome] += 1
+    lines.extend(
+        f"  {table}: {outcome_text(counts[table])}" for table in _V1_TABLES if table in counts
+    )
+    return lines
+
+
+def _summary_references(counts: Mapping[str, int]) -> list[str]:
+    given = [
+        f"  {words}: {counts[f'stage:references:{entity}']}"
+        for entity, words in _REFERENCE_WORDS.items()
+        if f"stage:references:{entity}" in counts
+    ]
+    return ["", "References given:", *(given or ["  none recorded"])]
+
+
+def _question_kinds(path: Path) -> dict[str, tuple[int, str, bool]]:
+    """Count questions per kind and keep the first summary text of each kind."""
+    kinds: dict[str, tuple[int, str, bool]] = {}
+    for record in _jsonl_records(path):
+        kind = str(record.get("kind") or "unknown")
+        if kind not in kinds and len(kinds) >= _MAX_QUESTION_KINDS:
+            kind = "other kinds"
+        text = _one_line(str(record.get("summary") or "no summary text"))
+        if len(text) > _MAX_QUESTION_TEXT:
+            text = text[: _MAX_QUESTION_TEXT - 3] + "..."
+        count, first, same = kinds.get(kind, (0, text, True))
+        kinds[kind] = (count + 1, first, same and text == first)
+    return kinds
+
+
+def _summary_questions(root: Path, report: Mapping[str, Any]) -> list[str]:
+    lines = ["", f"Open questions: {report['issue_count']}"]
+    details = root / "issue-details.jsonl"
+    if not details.is_file():
+        return [*lines, "  The run folder holds no question files."]
+    for kind, (count, text, same) in sorted(_question_kinds(details).items()):
+        lines.append(f"  {kind} ({count}){':' if same else ', for example:'} {text}")
+    lines.append(f"  Question list: {root / 'issues.json'}")
+    lines.append(f"  Question details: {details}")
+    return lines
+
+
+def run_summary_lines(run_path: Path) -> list[str]:
+    """Summarise a run folder in plain text; each list comes from a fixed, small set."""
+    root = safe_path(run_path, must_exist=True, directory=True)
+    report = read_final_report(root)
+    lines = [
+        *_summary_header(root, report),
+        *_summary_stages(report),
+        *_summary_tables(root),
+        *_summary_references(report["counts"]),
+        *_summary_questions(root, report),
+    ]
+    if _status(report["status"]) is ReportStatus.BLOCKED:
+        lines += [
+            "",
+            "Next step: answer the open questions in a decisions file, then run rehearse "
+            "again with --decisions FILE.",
+        ]
+    return lines
+
+
 def _candidate_digest(manifest: Mapping[str, Any]) -> str:
     payload = dict(manifest)
     payload.pop("candidate_digest", None)
@@ -523,8 +733,11 @@ __all__ = [
     "check_publish",
     "final_report",
     "final_report_payload_digest",
+    "outcome_text",
     "publish_check",
     "read_final_report",
+    "run_summary_lines",
+    "stage_status_text",
     "write_final_report",
     "write_report_from_ledgers",
 ]

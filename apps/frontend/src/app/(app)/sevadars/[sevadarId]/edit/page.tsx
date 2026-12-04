@@ -82,6 +82,7 @@ interface CertRow {
   certificate_type_id: string;
   id_number: string;
   expiry_date: string;
+  comment: string;
   manually_verified: boolean;
   /** Chosen but not yet sent — the scan endpoint needs a saved row's id. */
   file: File | null;
@@ -107,6 +108,7 @@ function blankCertRow(): CertRow {
     certificate_type_id: "",
     id_number: "",
     expiry_date: "",
+    comment: "",
     manually_verified: false,
     file: null,
     existing_file_id: null,
@@ -273,6 +275,7 @@ function sevadarCertRows(
     certificate_type_id: byName.get(c.name) ?? "",
     id_number: c.id_number ?? "",
     expiry_date: c.expiry_date ?? "",
+    comment: c.comment ?? "",
     manually_verified: Boolean(c.manually_verified),
     existing_file_id: c.has_evidence ? (c.file_id ?? null) : null,
   }));
@@ -362,12 +365,9 @@ function EditSevadarForm({
     (familySearchInput.trim() !== familySearch || familyLookupFetching);
   const familySelectDisabled = !!familyLookupError || familyLookupPending;
 
-  const displayTimeZone =
-    centres.find((item) => item.id === s.centre_id)?.timezone ??
-    centre?.timezone;
   const age =
     form.birth_year != null
-      ? Number(getTodayIsoDate(displayTimeZone).slice(0, 4)) - form.birth_year
+      ? Number(getTodayIsoDate().slice(0, 4)) - form.birth_year
       : null;
   const isUnder14 = age != null && age < 14;
   // Joining the waitlist converts a sevadar with no active seva to Pipeline,
@@ -434,10 +434,6 @@ function EditSevadarForm({
         return feedback.error("Birth year is required to activate");
       if (!(form.mobile ?? "").trim())
         return feedback.error("Mobile is required to activate");
-      if (!(form.email ?? "").trim())
-        return feedback.error("Email is required to activate");
-      if (!(form.current_occupation ?? "").trim())
-        return feedback.error("Current occupation is required to activate");
     }
     const payload: SevadarUpdate = {
       ...form,
@@ -451,6 +447,7 @@ function EditSevadarForm({
           certificate_type_id: r.certificate_type_id,
           id_number: r.id_number.trim() || null,
           expiry_date: r.expiry_date || null,
+          comment: r.comment.trim() || null,
           review_status: "SIGHTED" as const,
           manually_verified: r.manually_verified,
         })),
@@ -639,7 +636,7 @@ function EditSevadarForm({
               onChange={(e) => set("alt_phone", e.target.value)}
             />
           </Field>
-          <Field label="Email" required>
+          <Field label="Email">
             <input
               style={inputStyle}
               value={form.email ?? ""}
@@ -651,7 +648,6 @@ function EditSevadarForm({
               style={inputStyle}
               value={form.birth_year}
               onChange={(birthYear) => set("birth_year", birthYear)}
-              timeZone={displayTimeZone}
             />
           </Field>
           <Field label="Household suburb">
@@ -662,6 +658,16 @@ function EditSevadarForm({
               readOnly
               tabIndex={-1}
               aria-label="Household suburb"
+            />
+          </Field>
+          <Field label="Postcode">
+            <input
+              className="input-readonly"
+              style={readOnlyInputStyle}
+              value={s.postcode ?? ""}
+              readOnly
+              tabIndex={-1}
+              aria-label="Postcode"
             />
           </Field>
           <div>
@@ -962,7 +968,7 @@ function EditSevadarForm({
               </p>
             )}
           </Field>
-          <Field label="Current occupation" required>
+          <Field label="Current occupation">
             <input
               style={inputStyle}
               value={form.current_occupation ?? ""}
@@ -1140,6 +1146,17 @@ function EditSevadarForm({
                     value={row.expiry_date}
                     onChange={(e) =>
                       setCert(row.key, { expiry_date: e.target.value })
+                    }
+                  />
+                </Field>
+                <Field label="Comment">
+                  <input
+                    style={inputStyle}
+                    maxLength={255}
+                    placeholder="e.g. class or category"
+                    value={row.comment}
+                    onChange={(e) =>
+                      setCert(row.key, { comment: e.target.value })
                     }
                   />
                 </Field>

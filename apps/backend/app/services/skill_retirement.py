@@ -11,7 +11,6 @@ from typing import Any
 SKILLS_RETIRED_DETAIL = "Sevadar skills are retired and are not supported by SIMS."
 
 ARCHIVE_IMPORT_DENY_WRITERS = (
-    "scripts/migrate_skills_certs.py",
     "app.fixtures.seed_reference_data",
     "POST/PATCH /api/v1/sevadars (skill_ids field)",
 )
