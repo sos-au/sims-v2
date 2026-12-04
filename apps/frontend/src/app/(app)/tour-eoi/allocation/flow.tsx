@@ -14,6 +14,7 @@ import {
   type TourHost,
 } from "@/lib/tour-allocation";
 import {
+  type AllocationAttendanceWindow,
   useStartedTourAllocations,
   useTourAllocation,
   useTourAllocationSetup,
@@ -334,7 +335,9 @@ function PeopleBoard({
   canManageIdentities,
   accessKey,
 }: EventProps & { canManageIdentities: boolean; accessKey: string }) {
-  const query = useTourAllocation(host, eventId, accessKey);
+  const [attendanceWindow, setAttendanceWindow] =
+    useState<AllocationAttendanceWindow>({ period: "12m" });
+  const query = useTourAllocation(host, eventId, accessKey, attendanceWindow);
   const { can, canInCentre } = useCurrentUser();
   const data = query.data;
   const event = data?.events.find((e) => e.id === eventId);
@@ -352,6 +355,14 @@ function PeopleBoard({
         </p>
         <div className={styles.links}>
           {back}
+          {query.isError && attendanceWindow.period !== "12m" && (
+            <button
+              className="btn btn-outline"
+              onClick={() => setAttendanceWindow({ period: "12m" })}
+            >
+              Reset attendance period
+            </button>
+          )}
           <button
             className="btn btn-ghost"
             onClick={() => void query.refetch()}
@@ -380,6 +391,9 @@ function PeopleBoard({
         <p role="note">Archived event: allocations are read-only.</p>
       )}
       <AllocationRoster
+        attendanceWindow={attendanceWindow}
+        changeAttendanceWindow={setAttendanceWindow}
+        attendancePending={query.isPlaceholderData}
         accessKey={accessKey}
         canManageIdentities={canManageIdentities}
         rosterTools={

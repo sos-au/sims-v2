@@ -255,8 +255,9 @@ class TourSevaHistoryEntry(BaseModel):
 AllocationAttendance = Annotated[
     int | None,
     PydanticField(
-        description="Distinct attendance days in the last 12 months. Zero requires earlier "
-        "dated attendance; null means no readable attendance evidence is available."
+        description="Distinct attendance days in the selected period (last 12 months by default). "
+        "Zero requires earlier dated attendance; null means no readable attendance evidence "
+        "is available by the end of the period."
     ),
 ]
 AllocationCurrentSeva = Annotated[

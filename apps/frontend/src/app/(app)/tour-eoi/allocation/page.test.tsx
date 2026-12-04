@@ -14,6 +14,7 @@ const boardView = (host: "melbourne" | "perth" = "melbourne") => (
   <TourEventWorkspace host={host} eventId="e" />
 );
 import type { TourAllocationWorkspace } from "@/lib/api-types";
+import type { AllocationAttendanceWindow } from "@/lib/tour-allocation-api";
 
 async function chooseParking() {
   const user = userEvent.setup();
@@ -127,6 +128,86 @@ function openGuestMatching() {
   expect(mock.guests).toHaveBeenCalledWith("sydney", "unmatched", 0);
 }
 describe("Tour EOI allocation", () => {
+  it("applies inclusive custom attendance dates without losing other roster filters", () => {
+    let pending = true;
+    mock.board.mockImplementation(
+      (_host, _event, _access, window: AllocationAttendanceWindow) => {
+        const data = board();
+        if (window.period === "custom" && !pending)
+          data.candidates[0].attendance_12m = 1;
+        return {
+          data,
+          isPlaceholderData: window.period === "custom" && pending,
+        };
+      },
+    );
+    const view = render(boardView());
+    const period = screen.getByRole("combobox", { name: "Attendance period" });
+    expect(period).toHaveValue("12m");
+    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Attendance (last 12 months)" }),
+      { target: { value: "gte" } },
+    );
+    fireEvent.change(screen.getByLabelText("Attendance count"), {
+      target: { value: "2" },
+    });
+    fireEvent.click(screen.getByLabelText("Select Person a"));
+    fireEvent.change(period, { target: { value: "custom" } });
+    const apply = screen.getByRole("button", { name: "Apply dates" });
+    fireEvent.change(screen.getByLabelText("Attendance from"), {
+      target: { value: "2026-11-20" },
+    });
+    expect(apply).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Attendance to"), {
+      target: { value: "2026-11-10" },
+    });
+    expect(apply).toBeDisabled();
+    expect(screen.getByText(/End date must be/)).toBeVisible();
+    expect(mock.board.mock.lastCall?.[3]).toEqual({ period: "12m" });
+    fireEvent.change(screen.getByLabelText("Attendance to"), {
+      target: { value: "2026-11-20" },
+    });
+    fireEvent.click(apply);
+    expect(mock.board.mock.lastCall?.[3]).toEqual({
+      period: "custom",
+      from: "2026-11-20",
+      to: "2026-11-20",
+    });
+    expect(screen.getByText(/Updating attendance/)).toBeVisible();
+    expect(
+      screen.queryByRole("table", { name: "Eligible EOI roster" }),
+    ).toBeNull();
+    pending = false;
+    view.rerender(boardView());
+    const label = "Attendance (20 Nov 2026 – 20 Nov 2026)";
+    expect(screen.getByRole("columnheader", { name: label })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: label })).toHaveValue("gte");
+    expect(screen.getByLabelText("Attendance count")).toHaveValue(2);
+    expect(screen.queryByLabelText("Select Person a")).toBeNull();
+    expect(screen.getByLabelText("Select Person b")).toBeVisible();
+    expect(screen.getByText("0 selected")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(period).toHaveValue("12m");
+    expect(screen.getByLabelText("Select Person a")).toBeVisible();
+    expect(screen.queryByLabelText("Attendance from")).toBeNull();
+  });
+  it("can change the attendance period without applying a count comparison", () => {
+    render(boardView());
+    const period = screen.getByLabelText("Attendance period");
+    for (const [value, title] of [
+      ["6m", "last 6 months"],
+      ["1m", "last month"],
+    ]) {
+      fireEvent.change(period, { target: { value } });
+      expect(mock.board.mock.lastCall?.[3]).toEqual({ period: value });
+      expect(
+        screen.getByRole("columnheader", { name: `Attendance (${title})` }),
+      ).toBeVisible();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(period).toHaveValue("12m");
+  });
   it("scopes Tour Coordinators to their assigned host and hides contact management", () => {
     mock.me.mockReturnValue({
       user: {

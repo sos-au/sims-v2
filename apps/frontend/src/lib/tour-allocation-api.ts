@@ -57,25 +57,51 @@ export function useTourAllocationSetup(host: TourHost | "") {
   });
 }
 
+export type AllocationAttendanceWindow =
+  | { period: "12m" | "6m" | "1m" }
+  | { period: "custom"; from: string; to: string };
+
+export const defaultAllocationAttendanceWindow: AllocationAttendanceWindow = {
+  period: "12m",
+};
+
 export function useTourAllocation(
   host: TourHost,
   eventId: string,
   accessKey = "",
+  attendance: AllocationAttendanceWindow = defaultAllocationAttendanceWindow,
 ) {
-  return useQuery({
-    queryKey: [
-      ...queryKeys.tourEoi.all,
-      "allocation",
-      host,
-      eventId,
-      accessKey,
-    ],
-    // Do not retain a previous host's candidates while loading a new host.
+  const scope = [
+    ...queryKeys.tourEoi.all,
+    "allocation",
+    host,
+    eventId,
+    accessKey,
+  ];
+  return useQuery<TourAllocationWorkspace>({
+    queryKey: [...scope, attendance],
+    // Keep the filter panel mounted while changing periods, never across access scopes.
+    placeholderData: (previous, query) =>
+      scope.every((part, i) => query?.queryKey[i] === part)
+        ? previous
+        : undefined,
     queryFn: async ({ signal }) =>
       (
         await api.get<TourAllocationWorkspace>(
           `/api/v1/tour-eoi/allocation/${host}`,
-          { params: eventId ? { event_id: eventId } : {}, signal },
+          {
+            params: {
+              ...(eventId && { event_id: eventId }),
+              ...(attendance.period !== "12m" && {
+                attendance_period: attendance.period,
+              }),
+              ...(attendance.period === "custom" && {
+                attendance_from: attendance.from,
+                attendance_to: attendance.to,
+              }),
+            },
+            signal,
+          },
         )
       ).data,
   });

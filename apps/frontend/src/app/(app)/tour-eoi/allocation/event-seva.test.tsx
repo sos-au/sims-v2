@@ -41,7 +41,7 @@ const preview: TourEventSevaPreview = {
       role: "HEAD_SEVADAR",
       ready_dates: [dates[0]],
       already_assigned_dates: [],
-      skipped_dates: [{ date: dates[1], reason: "Unavailable on this day." }],
+      skipped_dates: [{ date: dates[1], reason: "Area is full on this day." }],
     },
     {
       allocation_id: "b",
@@ -50,7 +50,7 @@ const preview: TourEventSevaPreview = {
       role: "SECOND_INCHARGE",
       ready_dates: [],
       already_assigned_dates: [dates[1]],
-      skipped_dates: [{ date: dates[0], reason: "Unknown availability." }],
+      skipped_dates: [{ date: dates[0], reason: "Conflicting role." }],
     },
   ],
 };
