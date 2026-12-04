@@ -10278,7 +10278,7 @@ export interface components {
             age?: number | null;
             /**
              * Attendance 12M
-             * @description Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.
+             * @description Distinct attendance days in the selected period (last 12 months by default). Zero requires earlier dated attendance; null means no readable attendance evidence is available by the end of the period.
              */
             attendance_12m?: number | null;
             /** Availability */
@@ -10362,7 +10362,7 @@ export interface components {
         TourAllocationRead: {
             /**
              * Attendance 12M
-             * @description Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.
+             * @description Distinct attendance days in the selected period (last 12 months by default). Zero requires earlier dated attendance; null means no readable attendance evidence is available by the end of the period.
              */
             attendance_12m?: number | null;
             /** Display Name */
@@ -19967,6 +19967,9 @@ export interface operations {
         parameters: {
             query?: {
                 event_id?: string | null;
+                attendance_period?: "12m" | "6m" | "1m" | "custom";
+                attendance_from?: string | null;
+                attendance_to?: string | null;
             };
             header?: never;
             path: {

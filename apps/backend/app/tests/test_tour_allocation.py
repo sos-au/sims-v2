@@ -760,6 +760,73 @@ def test_workspace_attendance_distinguishes_missing_evidence_from_zero(authz_cli
     check(1)
 
 
+def test_workspace_attendance_period_applies_to_candidates_and_eligible_drafts(
+    authz_client, session, data, monkeypatch
+):
+    from app.api.routes import tour_allocation as routes
+
+    today = date(2024, 3, 31)
+    monkeypatch.setattr(routes, "centre_today", lambda _db, _centre: today)
+    assert authz_client.post(data.url, json=_input(data.adl, data.a)).status_code == 204
+    for day in [
+        date(2022, 1, 1),
+        date(2023, 5, 1),
+        date(2024, 2, 28),
+        date(2024, 2, 29),
+        date(2024, 2, 29),  # repeated attendance on one business day counts once
+        date(2024, 3, 1),
+        today,
+        date(2024, 4, 1),  # a future record must not leak into rolling presets
+    ]:
+        session.add(
+            SevadarAttendance(sevadar_id=data.adl_sevadar, centre_id=data.mel, business_day=day)
+        )
+    session.commit()
+
+    def check(expected, **params):
+        res = authz_client.get(f"{BASE}/melbourne", params={"event_id": data.event, **params})
+        assert res.status_code == 200, res.text
+        board = res.json()
+        counts = {p["submission_id"]: p["attendance_12m"] for p in board["candidates"]}
+        assert counts == {data.adl: expected, data.mel_eoi: None}
+        [draft] = board["assignments"]
+        assert draft["submission_id"] == data.adl and draft["attendance_12m"] == expected
+
+    check(5)
+    check(4, attendance_period="6m")
+    check(3, attendance_period="1m")  # March 31 rolls back to February 29
+    check(2, attendance_period="custom", attendance_from="2024-02-28", attendance_to="2024-02-29")
+    check(1, attendance_period="custom", attendance_from="2024-03-01", attendance_to="2024-03-01")
+    check(0, attendance_period="custom", attendance_from="2024-03-02", attendance_to="2024-03-30")
+    check(
+        None, attendance_period="custom", attendance_from="2021-01-01", attendance_to="2021-12-31"
+    )
+
+
+def test_workspace_rejects_invalid_attendance_period_even_without_candidates(
+    authz_client, session, data
+):
+    for sub in session.exec(select(TourEoiSubmission)):
+        sub.availability = "no"
+    session.commit()
+    url = f"{BASE}/melbourne"
+    assert authz_client.get(url).json()["candidates"] == []
+    for params in [
+        {"attendance_period": "3m"},
+        {"attendance_period": "custom"},
+        {"attendance_period": "custom", "attendance_from": "2024-04-01"},
+        {"attendance_period": "custom", "attendance_to": "2024-04-01"},
+        {
+            "attendance_period": "custom",
+            "attendance_from": "2024-04-02",
+            "attendance_to": "2024-04-01",
+        },
+        {"attendance_from": "2024-04-01", "attendance_to": "2024-04-02"},
+        {"attendance_period": "1m", "attendance_to": "2024-04-02"},
+    ]:
+        assert authz_client.get(url, params=params).status_code == 422, params
+
+
 def test_allocation_history_requires_profile_read_at_home(authz_client, session, data):
     person = session.get(Sevadar, data.adl_sevadar)
     adelaide = session.get(TourEoiSubmission, data.adl).centre_id
@@ -787,8 +854,8 @@ def test_allocation_history_requires_profile_read_at_home(authz_client, session,
     )
     session.commit()
 
-    def applicant():
-        result = authz_client.get(f"{BASE}/melbourne", params={"event_id": data.event})
+    def applicant(**params):
+        result = authz_client.get(f"{BASE}/melbourne", params={"event_id": data.event, **params})
         assert result.status_code == 200
         return next(p for p in result.json()["candidates"] if p["submission_id"] == data.adl)
 
@@ -808,6 +875,14 @@ def test_allocation_history_requires_profile_read_at_home(authz_client, session,
     session.commit()
     row = applicant()
     assert row["attendance_12m"] is None  # unavailable, not a recorded zero
+    assert (
+        applicant(
+            attendance_period="custom",
+            attendance_from=today.isoformat(),
+            attendance_to=today.isoformat(),
+        )["attendance_12m"]
+        is None
+    )
     assert row["age"] is None
     assert row["existing_seva"] is None and row["last_tour_seva"] is None
     assert row["last_tour_areas"] == []

@@ -3,13 +3,14 @@ import { useId, useState } from "react";
 import { Icon } from "@/components/icon";
 import { Badge, Field, inputStyle } from "@/components/primitives";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
+import type { AllocationAttendanceWindow } from "@/lib/tour-allocation-api";
 import {
   AGE_BAND_OPTS,
   AGE_MAX,
-  ATTENDANCE_MAX,
   ATTENDANCE_OP_OPTS,
   ageParams,
   attendanceBounds,
+  attendancePeriodText,
   attendanceUnit,
   type AttendanceOp,
 } from "@/lib/tour-eoi";
@@ -38,6 +39,15 @@ type Seva = NonNullable<Candidate["existing_seva"]>[number];
 
 const missingAreaLabel = "Area not recorded";
 export const lastTourSevaLabel = "Last Tour Seva";
+export function attendanceWindowLabel(window: AllocationAttendanceWindow) {
+  const period =
+    window.period === "custom"
+      ? attendancePeriodText("custom", window.from, window.to)
+      : { "12m": "last 12 months", "6m": "last 6 months", "1m": "last month" }[
+          window.period
+        ];
+  return `Attendance (${period})`;
+}
 function currentSevaLabel(s: Seva) {
   const area = s.area?.trim() || missingAreaLabel;
   const category = s.category?.trim();
@@ -149,16 +159,24 @@ function recordedDays(c: Candidate) {
 function applicantAge(c: Candidate) {
   return c.sevadar_id ? (c.age ?? null) : null;
 }
+// Roster comparisons are local: the EOI list API's 1,000-day bound does not apply.
+const rosterAttendanceMax = Number.MAX_SAFE_INTEGER;
+function rosterAttendanceBounds(f: Filters) {
+  return f.attendance === "unavailable"
+    ? null
+    : attendanceBounds(
+        f.attendance,
+        f.attendanceCount,
+        f.attendanceUpper,
+        rosterAttendanceMax,
+      );
+}
 function matchesAttendance(c: Candidate, f: Filters) {
   if (!f.attendance) return true;
   const days = recordedDays(c);
   if (f.attendance === "unavailable") return days === null;
   if (days === null) return false;
-  const bounds = attendanceBounds(
-    f.attendance,
-    f.attendanceCount,
-    f.attendanceUpper,
-  );
+  const bounds = rosterAttendanceBounds(f);
   return (
     bounds !== null &&
     (bounds.min === undefined || days >= bounds.min) &&
@@ -233,12 +251,16 @@ function SevaOptions({
   );
 }
 export function ReviewFilters({
+  attendanceWindow,
+  onAttendanceWindow,
   filters,
   options,
   update,
   clear,
   allocationsView,
 }: {
+  attendanceWindow?: AllocationAttendanceWindow;
+  onAttendanceWindow?: (next: AllocationAttendanceWindow) => void;
   filters: Filters;
   options: ReturnType<typeof reviewOptions>;
   update: (key: keyof Filters, value: string) => void;
@@ -246,13 +268,25 @@ export function ReviewFilters({
   allocationsView: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [draftDates, setDraftDates] = useState<{
+    from: string;
+    to: string;
+  } | null>(null);
+  const dates =
+    draftDates ??
+    (attendanceWindow?.period === "custom" ? attendanceWindow : null);
+  const reversed = !!(dates?.from && dates.to && dates.from > dates.to);
   const filterId = useId();
   const detailFilters = filterSummaries(filters);
   const canClear = !!(
     filters.term ||
     filters.centre ||
     (!allocationsView &&
-      (filters.availability || filters.placement || detailFilters.length))
+      (filters.availability ||
+        filters.placement ||
+        detailFilters.length ||
+        dates ||
+        (attendanceWindow && attendanceWindow.period !== "12m")))
   );
   return (
     <section className={styles.filters} aria-labelledby={filterId + "-title"}>
@@ -311,6 +345,32 @@ export function ReviewFilters({
                 <option value="assigned">Assigned</option>
               </select>
             </Field>
+            {attendanceWindow && onAttendanceWindow && (
+              <Field label="Attendance period">
+                <select
+                  style={inputStyle}
+                  value={dates ? "custom" : attendanceWindow.period}
+                  onChange={(e) => {
+                    const period = e.target.value;
+                    if (period === "custom")
+                      setDraftDates({ from: "", to: "" });
+                    else if (
+                      period === "12m" ||
+                      period === "6m" ||
+                      period === "1m"
+                    ) {
+                      setDraftDates(null);
+                      onAttendanceWindow({ period });
+                    }
+                  }}
+                >
+                  <option value="12m">Last 12 months</option>
+                  <option value="6m">Last 6 months</option>
+                  <option value="1m">Last month</option>
+                  <option value="custom">Custom dates</option>
+                </select>
+              </Field>
+            )}
           </>
         )}
         <div className={styles.filterActions}>
@@ -330,7 +390,10 @@ export function ReviewFilters({
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={clear}
+            onClick={() => {
+              setDraftDates(null);
+              clear();
+            }}
             disabled={!canClear}
           >
             Clear filters
@@ -339,6 +402,66 @@ export function ReviewFilters({
       </div>
       {!allocationsView && (
         <>
+          {dates && onAttendanceWindow && (
+            <form
+              className={styles.attendanceDates}
+              aria-label="Custom attendance dates"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (
+                  !dates.from ||
+                  !dates.to ||
+                  reversed ||
+                  !e.currentTarget.checkValidity()
+                )
+                  return;
+                onAttendanceWindow({
+                  period: "custom",
+                  from: dates.from,
+                  to: dates.to,
+                });
+                setDraftDates(null);
+              }}
+            >
+              <Field label="Attendance from">
+                <input
+                  type="date"
+                  style={inputStyle}
+                  required
+                  max={dates.to || "9999-12-31"}
+                  value={dates.from}
+                  onChange={(e) =>
+                    setDraftDates({ from: e.target.value, to: dates.to })
+                  }
+                />
+              </Field>
+              <Field label="Attendance to">
+                <input
+                  type="date"
+                  style={inputStyle}
+                  required
+                  min={dates.from || undefined}
+                  max="9999-12-31"
+                  value={dates.to}
+                  onChange={(e) =>
+                    setDraftDates({ from: dates.from, to: e.target.value })
+                  }
+                />
+              </Field>
+              <button
+                type="submit"
+                className="btn btn-outline btn-sm"
+                disabled={!dates.from || !dates.to || reversed || !draftDates}
+              >
+                Apply dates
+              </button>
+              <small aria-live="polite">
+                {reversed
+                  ? "End date must be on or after the start date."
+                  : "Both dates are included."}
+              </small>
+            </form>
+          )}
           {!expanded && detailFilters.length > 0 && (
             <div
               className={styles.actions}
@@ -361,7 +484,11 @@ export function ReviewFilters({
           )}
           <div id={filterId} hidden={!expanded} className={styles.filterGrid}>
             <div className={styles.numericFilter}>
-              <Field label="Attendance (last 12 months)">
+              <Field
+                label={attendanceWindowLabel(
+                  attendanceWindow ?? { period: "12m" },
+                )}
+              >
                 <select
                   style={inputStyle}
                   value={filters.attendance}
@@ -380,7 +507,7 @@ export function ReviewFilters({
                 <div className={styles.countBounds}>
                   <FilterNumber
                     label="Attendance count"
-                    max={ATTENDANCE_MAX}
+                    max={rosterAttendanceMax}
                     value={filters.attendanceCount}
                     change={(value) => update("attendanceCount", value)}
                   />
@@ -389,7 +516,7 @@ export function ReviewFilters({
                       <span>to</span>
                       <FilterNumber
                         label="Attendance upper count"
-                        max={ATTENDANCE_MAX}
+                        max={rosterAttendanceMax}
                         value={filters.attendanceUpper}
                         change={(value) => update("attendanceUpper", value)}
                       />
@@ -477,10 +604,7 @@ function filterSummaries(f: Filters) {
           ? `≤${max}`
           : "";
   if (f.attendance) {
-    const b =
-      f.attendance === "unavailable"
-        ? undefined
-        : attendanceBounds(f.attendance, f.attendanceCount, f.attendanceUpper);
+    const b = rosterAttendanceBounds(f);
     const bounds = b && range(b.min, b.max);
     const value =
       f.attendance === "unavailable"
@@ -556,6 +680,7 @@ function FilterNumber({
   );
 }
 export function ReviewRow({
+  attendanceLabel,
   candidate: c,
   placements,
   checked,
@@ -569,6 +694,7 @@ export function ReviewRow({
   expanded,
   profileHref,
 }: {
+  attendanceLabel: string;
   candidate: Candidate;
   placements: Placement[];
   checked: boolean;
@@ -656,7 +782,7 @@ export function ReviewRow({
         )}
       </td>
       <td className={styles.attendanceCell}>
-        <span className={styles.mobileLabel}>Attendance (last 12 months)</span>
+        <span className={styles.mobileLabel}>{attendanceLabel}</span>
         {days === null ? (
           <span className="faint">Unavailable</span>
         ) : (

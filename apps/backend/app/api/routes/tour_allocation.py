@@ -262,8 +262,15 @@ def _readable_profiles(
 
 @router.get("/{destination}")
 def get_tour_allocation(
-    destination: Destination, db: SessionDep, access: CurrentAccess, event_id: str | None = None
+    destination: Destination,
+    db: SessionDep,
+    access: CurrentAccess,
+    event_id: str | None = None,
+    attendance_period: eoi.AttendancePeriod = "12m",
+    attendance_from: date | None = None,
+    attendance_to: date | None = None,
 ) -> TourAllocationWorkspace:
+    custom_window = eoi._custom_attendance_window(attendance_period, attendance_from, attendance_to)
     result = plans.workspace(db, destination, event_id, access=access)
     matched = [p for p in result.candidates if p.sevadar_id is not None]
     # Archived tours have no candidate rows. Workspace retains the validated
@@ -301,12 +308,16 @@ def get_tour_allocation(
                 person.age = eoi._age(profile.birth_year, today.year)
                 groups[today].append(person)
         for today, people in groups.items():
-            start, _ = eoi._attendance_window("12m", None, None, today)
+            if custom_window is not None:
+                window = custom_window
+            else:
+                start, _ = eoi._attendance_window(attendance_period, None, None, today)
+                window = (start, today)
             for i in range(0, len(people), 500):
                 batch = people[i : i + 500]
                 ids = {person.sevadar_id for person in batch if person.sevadar_id is not None}
                 attendance = eoi._attendance_by_sevadar(
-                    db, ids, "all", (start, today), include_recorded_zeros=True
+                    db, ids, "all", window, include_recorded_zeros=True
                 )
                 seva = eoi._existing_seva_by_sevadar(db, ids, paths, today, started_only=True)
                 prior = eoi._last_tour_history_by_sevadar(

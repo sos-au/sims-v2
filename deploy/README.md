@@ -494,10 +494,12 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    in Security in both years appears as **Security (2026)** and **Security (2025)**.
    Filtering by **Security** finds people who served in either year.
    Use **Placement status** to see who is assigned
-   or unassigned. The **Attendance (last 12 months)** column counts distinct
-   days attended. If SIMS has never recorded attendance for a person, their
-   count is **Unavailable**, not zero. Someone with earlier attendance but no
-   days in the last 12 months has **0 days**. A filter uses only people with
+   or unassigned. Attendance counts distinct days attended in the last 12 months
+   by default. Choose a shorter period or select **Custom dates** and apply a
+   start and end date. Both dates are included. The roster counts and attendance
+   filter use the same period. If SIMS has no readable attendance for someone
+   by the end of that period, their count is **Unavailable**. Someone with
+   earlier recorded attendance but no days in the period has **0 days**. A filter uses only people with
    data for that field, regardless of source centre. For example, an Adelaide
    applicant without attendance can still match an age filter if their age
    is known. To find missing data explicitly, choose **Unavailable** or

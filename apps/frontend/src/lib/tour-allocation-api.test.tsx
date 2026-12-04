@@ -8,6 +8,7 @@ import {
   useAllocationReport,
 } from "./allocation-api";
 import {
+  type AllocationAttendanceWindow,
   useStartedTourAllocations,
   useTourAllocation,
   useTourAllocationSetup,
@@ -195,6 +196,50 @@ it("keys and fetches the workspace by host and event, without retaining the prev
     expect.objectContaining({ params: { event_id: "e2" } }),
   );
 });
+it("fetches each custom attendance range and only keeps placeholder data for the same access scope", async () => {
+  const march = {
+    period: "custom",
+    from: "2026-03-01",
+    to: "2026-03-31",
+  } as const;
+  const april = { ...march, from: "2026-04-01", to: "2026-04-30" };
+  http.get
+    .mockResolvedValueOnce({ data: { event_id: "e1", candidates: ["march"] } })
+    .mockImplementation(() => new Promise(() => {}));
+  const { result, rerender } = renderHook(
+    ({
+      period,
+      access,
+    }: {
+      period: AllocationAttendanceWindow;
+      access: string;
+    }) => useTourAllocation("melbourne", "e1", access, period),
+    {
+      wrapper: provider(),
+      initialProps: {
+        period: march as AllocationAttendanceWindow,
+        access: "admin",
+      },
+    },
+  );
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  rerender({ period: april, access: "admin" });
+  expect(http.get).toHaveBeenLastCalledWith(
+    "/api/v1/tour-eoi/allocation/melbourne",
+    expect.objectContaining({
+      params: {
+        event_id: "e1",
+        attendance_period: "custom",
+        attendance_from: april.from,
+        attendance_to: april.to,
+      },
+    }),
+  );
+  expect(result.current.isPlaceholderData).toBe(true);
+  rerender({ period: april, access: "coordinator" });
+  expect(result.current.data).toBeUndefined();
+});
+
 it("refreshes both the demand totals and the filtered report for every placement operation", async () => {
   let allocated = 0;
   http.get.mockImplementation(async () => ({
