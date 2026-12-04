@@ -18,10 +18,9 @@ from app.models.tour_eoi import TourEoiExistingSevaRead, TourEoiLastTourSevaRead
 TourHost = Literal["melbourne", "sydney", "perth"]
 
 
-class TourAllocationRole(str, Enum):
-    SEVADAR = "SEVADAR"
-    HEAD_SEVADAR = "HEAD_SEVADAR"
-    SECOND_INCHARGE = "SECOND_INCHARGE"
+# Sydney can plan any operational role. Other hosts use the standard three.
+TourAllocationRole = SevaRole
+STANDARD_TOUR_ROLES = frozenset((SevaRole.SEVADAR, SevaRole.HEAD_SEVADAR, SevaRole.SECOND_INCHARGE))
 
 
 def _role_column(roles: type[Enum], constraint_name: str) -> Column:

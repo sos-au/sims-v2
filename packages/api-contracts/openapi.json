@@ -19278,7 +19278,7 @@
             "type": "string"
           },
           "role": {
-            "$ref": "#/components/schemas/TourAllocationRole",
+            "$ref": "#/components/schemas/SevaRole",
             "default": "SEVADAR"
           },
           "submission_ids": {
@@ -19568,7 +19568,7 @@
             "type": "string"
           },
           "role": {
-            "$ref": "#/components/schemas/TourAllocationRole",
+            "$ref": "#/components/schemas/SevaRole",
             "default": "SEVADAR"
           },
           "submission_id": {
@@ -19756,7 +19756,7 @@
             "title": "Reviewed Tour Available"
           },
           "role": {
-            "$ref": "#/components/schemas/TourAllocationRole"
+            "$ref": "#/components/schemas/SevaRole"
           },
           "sevadar_id": {
             "anyOf": [
@@ -19831,15 +19831,6 @@
         ],
         "title": "TourAllocationRead",
         "type": "object"
-      },
-      "TourAllocationRole": {
-        "enum": [
-          "SEVADAR",
-          "HEAD_SEVADAR",
-          "SECOND_INCHARGE"
-        ],
-        "title": "TourAllocationRole",
-        "type": "string"
       },
       "TourAllocationSetup": {
         "description": "Public-to-planners event metadata, without any applicant data.",
@@ -19961,7 +19952,7 @@
           "role": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TourAllocationRole"
+                "$ref": "#/components/schemas/SevaRole"
               },
               {
                 "type": "null"
@@ -22238,7 +22229,7 @@
             "type": "array"
           },
           "role": {
-            "$ref": "#/components/schemas/TourAllocationRole"
+            "$ref": "#/components/schemas/SevaRole"
           },
           "skipped_dates": {
             "items": {

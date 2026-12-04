@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { Pagination } from "@/components/pagination";
-import { roleLabel } from "@/components/primitives";
 import {
   Dialog,
   DialogContent,
@@ -536,12 +535,7 @@ function PublishedRoster({
                 </td>
                 <td>
                   {row.seva_area_label}{" "}
-                  <small>
-                    Role:{" "}
-                    {row.role === "HEAD_SEVADAR"
-                      ? tourRoleLabel(row.role)
-                      : roleLabel(row.role ?? "SEVADAR")}
-                  </small>
+                  <small>Role: {tourRoleLabel(row.role)}</small>
                 </td>
                 <td>{labelDate(row.service_date)}</td>
               </tr>

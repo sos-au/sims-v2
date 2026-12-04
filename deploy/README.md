@@ -512,9 +512,11 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    Use **Assign area** in the table to open an editor beneath that person, or
    select checkboxes to assign several people together.
    Open **Seva area** to browse, or type part of an area or parent name.
-   Each option shows its remaining places. Choose an area and a **Seva role**:
-   **Sevadar** (the default), **Head Incharge**, or **Second Incharge**. A
-   bulk assignment applies the same area and role to everyone selected.
+   Each option shows its remaining places. Choose an area and a **Seva role**.
+   Sydney-hosted tours offer the full SIMS seva-role list, including for visiting
+   applicants. Melbourne and Perth offer **Sevadar**, **Head Incharge**, and
+   **Second Incharge**. **Sevadar** is the default for every host. A bulk
+   assignment applies the same area and role to everyone selected.
    Use **Assign seva** to save. To change a draft role later, open **Allocations → Edit**.
    Full areas and duplicate placements cannot be selected. A person may serve
    in multiple distinct areas for the same event; each area counts once per

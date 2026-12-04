@@ -13,6 +13,7 @@ from app.core.time import utc_now
 from app.models.base import new_uuid
 from app.models.seva import SevaRole
 from app.models.seva_demand import SevaDemand
+from app.models.tour_allocation import TourAllocation
 from app.tests.test_allocation_report import (
     _add_seva,
     _make_centre,
@@ -124,5 +125,62 @@ def test_role_upgrade_roundtrip_and_refuse_losing_roles(tmp_path, monkeypatch):
                     sa.text(f"UPDATE {table} SET role='SEVADAR' WHERE id=:id"), {"id": ident}
                 )
                 assert not conn.execute(sa.text("PRAGMA foreign_key_check")).all()
+    finally:
+        engine.dispose()
+
+
+def test_sydney_roles_migration_accepts_catalogue_and_refuses_lossy_rollback(tmp_path, monkeypatch):
+    url = f"sqlite:///{tmp_path / 'sydney-roles.db'}"
+    monkeypatch.setenv("DB_URL", url)
+    cfg = Config("alembic.ini")
+    before, after = "0163_tour_review_comment", "0164_sydney_tour_roles"
+    command.upgrade(cfg, before)
+    engine = sa.create_engine(url)
+    sa.event.listen(engine, "connect", configure_sqlite_connection)
+    try:
+        with Session(engine) as db:
+            centre = _make_centre(db, "SYD", "Sydney")
+            et, _, _, leaf = _taxonomy(db, suffix="SYD", parent_centre_id=centre.id)
+            event = _make_event(db, centre_id=centre.id, event_type_id=et.id, name="Sydney Tour")
+            target = SevaDemand(event_id=event.id, seva_area_id=leaf.id, required_count=1)
+            db.add(target)
+            db.flush()
+            draft = TourAllocation(
+                event_id=event.id,
+                target_id=target.id,
+                source_centre_id=centre.id,
+                submission_id=new_uuid(),
+                reviewed_comment="Keep this comment",
+                version=2,
+            )
+            draft_id = draft.id
+            db.add(draft)
+            db.commit()
+
+        change = sa.text("UPDATE tour_eoi_allocation SET role=:role WHERE id=:id")
+        command.upgrade(cfg, after)
+        with engine.begin() as conn:
+            for role in SevaRole:
+                assert conn.execute(change, {"role": role.value, "id": draft_id}).rowcount == 1
+            conn.execute(change, {"role": "NATIONAL_TREASURER", "id": draft_id})
+        with pytest.raises(RuntimeError, match="Cannot downgrade"):
+            command.downgrade(cfg, before)
+        with engine.begin() as conn:
+            assert conn.execute(
+                sa.text("SELECT id, role, version, reviewed_comment FROM tour_eoi_allocation")
+            ).one() == (draft_id, "NATIONAL_TREASURER", 2, "Keep this comment")
+            conn.execute(change, {"role": "SEVADAR", "id": draft_id})
+        command.downgrade(cfg, before)
+        with engine.begin() as conn:
+            with pytest.raises(sa.exc.IntegrityError):
+                conn.execute(change, {"role": "NATIONAL_TREASURER", "id": draft_id})
+            assert not conn.execute(sa.text("PRAGMA foreign_key_check")).all()
+            # The older downgrade refuses non-null review comments and uses SQLite's
+            # native DROP COLUMN for role: the restored check must support that path.
+            conn.execute(sa.text("UPDATE tour_eoi_allocation SET reviewed_comment = NULL"))
+        command.downgrade(cfg, "0158_tour_event_seva_days")
+        assert "role" not in {
+            col["name"] for col in sa.inspect(engine).get_columns("tour_eoi_allocation")
+        }
     finally:
         engine.dispose()

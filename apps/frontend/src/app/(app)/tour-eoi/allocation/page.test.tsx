@@ -10,7 +10,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TourAllocationPage from "./page";
 import { TourEventWorkspace } from "./flow";
-const boardView = (host: "melbourne" | "perth" = "melbourne") => (
+const boardView = (host: "melbourne" | "sydney" | "perth" = "melbourne") => (
   <TourEventWorkspace host={host} eventId="e" />
 );
 import type { TourAllocationWorkspace } from "@/lib/api-types";
@@ -481,6 +481,118 @@ describe("Tour EOI allocation", () => {
           notes: "",
           submission_ids: ["sa", "sb"],
         },
+      }),
+    );
+  });
+  it.each(["single", "bulk"] as const)(
+    "offers all seva roles in Sydney for a %s allocation including regional guests",
+    async (mode) => {
+      const data = board("sydney");
+      data.configured_sources = ["sydney", "sydney-regional"];
+      data.candidates[0] = {
+        ...data.candidates[0],
+        identity_mode: "guest",
+        sevadar_id: null,
+        source_location_slug: "sydney-regional",
+        source_centre_name: "Sydney Regional",
+      };
+      mock.board.mockReturnValue({ data });
+      render(boardView("sydney"));
+      if (mode === "bulk") {
+        fireEvent.click(screen.getByLabelText("Select Person a"));
+        fireEvent.click(screen.getByLabelText("Select Person b"));
+        fireEvent.click(
+          screen.getByRole("button", { name: "Assign selected" }),
+        );
+      } else {
+        const row = screen.getByLabelText("Select Person a").closest("tr")!;
+        fireEvent.click(
+          within(row).getByRole("button", { name: "Assign seva to Person a" }),
+        );
+      }
+      const role = screen.getByRole("combobox", { name: "Seva role" });
+      const offered = Array.from(
+        (role as HTMLSelectElement).options,
+        (o) => o.value,
+      );
+      expect(offered.sort()).toEqual([
+        "ASSISTANT_SECRETARY",
+        "CHAIRMAN",
+        "CONVENOR",
+        "HEAD_SEVADAR",
+        "NATIONAL_TREASURER",
+        "RELIEF_SEVADAR",
+        "REPRESENTATIVE",
+        "SECONDARY",
+        "SECONDARY_AFTER",
+        "SECONDARY_BEFORE",
+        "SECOND_INCHARGE",
+        "SECRETARY",
+        "SEVADAR",
+        "THIRD_INCHARGE",
+        "TREASURER",
+      ]);
+      expect(role).toHaveValue("SEVADAR");
+      await userEvent.selectOptions(role, "SECONDARY_AFTER");
+      await chooseParking();
+      fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
+      await waitFor(() =>
+        expect(mock.change).toHaveBeenCalledWith({
+          action: mode === "bulk" ? "bulk" : "create",
+          body: {
+            role: "SECONDARY_AFTER",
+            target_id: "t",
+            notes: "",
+            ...(mode === "bulk"
+              ? { submission_ids: ["sa", "sb"] }
+              : { submission_id: "sa" }),
+          },
+        }),
+      );
+    },
+  );
+  it("retains the standard three roles in the Perth roster", () => {
+    render(boardView("perth"));
+    const row = screen.getByLabelText("Select WA a").closest("tr")!;
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Assign seva to WA a" }),
+    );
+    const role = screen.getByRole("combobox", { name: "Seva role" });
+    expect(
+      Array.from((role as HTMLSelectElement).options, (o) => o.text),
+    ).toEqual(["Sevadar", "Head Incharge", "Second Incharge"]);
+  });
+  it("can view and change a Sydney-specific role on a saved allocation", async () => {
+    const data = board("sydney");
+    data.assignments = [
+      {
+        id: "allocation",
+        display_name: "Person a",
+        submission_id: "sa",
+        sevadar_id: "a",
+        source_centre_name: "Canberra",
+        target_id: "t",
+        target_label: "Parking",
+        eligible: true,
+        notes: "",
+        role: "RELIEF_SEVADAR",
+        version: 2,
+      },
+    ];
+    mock.board.mockReturnValue({ data });
+    render(boardView("sydney"));
+    fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+    expect(screen.getByText("Role: Relief Sevadar")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const role = screen.getByRole("combobox", { name: "Seva role" });
+    expect(role).toHaveValue("RELIEF_SEVADAR");
+    await userEvent.selectOptions(role, "THIRD_INCHARGE");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(mock.change).toHaveBeenCalledWith({
+        action: "update",
+        id: "allocation",
+        body: { role: "THIRD_INCHARGE", target_id: "t", notes: "", version: 2 },
       }),
     );
   });
