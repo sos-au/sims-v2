@@ -14,6 +14,7 @@ const targets = [
 it("previews the whole group in the picker and keeps the selected area's forecast current", async () => {
   const user = userEvent.setup();
   const props = {
+    host: "melbourne" as const,
     targets,
     count: 7,
     placements: [],
@@ -63,6 +64,7 @@ it("doesn't count the same person's place twice when editing a full area", async
   };
   render(
     <PlacementForm
+      host="melbourne"
       targets={[targets[0], { ...targets[2], assigned_count: 8 }]}
       count={1}
       current={current}

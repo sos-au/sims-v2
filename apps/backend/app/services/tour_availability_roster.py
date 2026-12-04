@@ -235,9 +235,9 @@ def get_roster(
         days = _source_days(sub, questions.get((sub.centre_id, sub.location_slug, sub.form_id), {}))
         role = {
             "HEAD_SEVADAR": "Head Incharge",
-            "SECOND_INCHARGE": "Second Incharge",
-            "SEVADAR": "Sevadar",
-        }[draft.role]
+            "SECONDARY_BEFORE": "Secondary (Before)",
+            "SECONDARY_AFTER": "Secondary (After)",
+        }.get(draft.role, draft.role.value.replace("_", " ").title())
         locked = (
             str(len(rows) + 1),
             draft.target_label,

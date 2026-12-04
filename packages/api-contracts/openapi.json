@@ -19976,7 +19976,7 @@
             "type": "string"
           },
           "role": {
-            "$ref": "#/components/schemas/TourAllocationRole",
+            "$ref": "#/components/schemas/SevaRole",
             "default": "SEVADAR"
           },
           "submission_ids": {
@@ -20053,7 +20053,7 @@
                 "type": "null"
               }
             ],
-            "description": "Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.",
+            "description": "Distinct attendance days in the selected period (last 12 months by default). Zero requires earlier dated attendance; null means no readable attendance evidence is available by the end of the period.",
             "title": "Attendance 12M"
           },
           "availability": {
@@ -20266,7 +20266,7 @@
             "type": "string"
           },
           "role": {
-            "$ref": "#/components/schemas/TourAllocationRole",
+            "$ref": "#/components/schemas/SevaRole",
             "default": "SEVADAR"
           },
           "submission_id": {
@@ -20347,7 +20347,7 @@
                 "type": "null"
               }
             ],
-            "description": "Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.",
+            "description": "Distinct attendance days in the selected period (last 12 months by default). Zero requires earlier dated attendance; null means no readable attendance evidence is available by the end of the period.",
             "title": "Attendance 12M"
           },
           "display_name": {
@@ -20454,7 +20454,7 @@
             "title": "Reviewed Tour Available"
           },
           "role": {
-            "$ref": "#/components/schemas/TourAllocationRole"
+            "$ref": "#/components/schemas/SevaRole"
           },
           "sevadar_id": {
             "anyOf": [
@@ -20529,15 +20529,6 @@
         ],
         "title": "TourAllocationRead",
         "type": "object"
-      },
-      "TourAllocationRole": {
-        "enum": [
-          "SEVADAR",
-          "HEAD_SEVADAR",
-          "SECOND_INCHARGE"
-        ],
-        "title": "TourAllocationRole",
-        "type": "string"
       },
       "TourAllocationSetup": {
         "description": "Public-to-planners event metadata, without any applicant data.",
@@ -20659,7 +20650,7 @@
           "role": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TourAllocationRole"
+                "$ref": "#/components/schemas/SevaRole"
               },
               {
                 "type": "null"
@@ -22936,7 +22927,7 @@
             "type": "array"
           },
           "role": {
-            "$ref": "#/components/schemas/TourAllocationRole"
+            "$ref": "#/components/schemas/SevaRole"
           },
           "skipped_dates": {
             "items": {
@@ -40424,6 +40415,56 @@
                 }
               ],
               "title": "Event Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_period",
+            "required": false,
+            "schema": {
+              "default": "12m",
+              "enum": [
+                "12m",
+                "6m",
+                "1m",
+                "custom"
+              ],
+              "title": "Attendance Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attendance_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attendance To"
             }
           }
         ],

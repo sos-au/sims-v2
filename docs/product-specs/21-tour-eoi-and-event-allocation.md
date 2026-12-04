@@ -28,7 +28,9 @@ parallel error files. No Excel as source of truth.
 - Saving a draft does not assign operational seva. A separate **Allocate seva to
   event** action lets a host's Tour Coordinator or a national tour planner
   preview and confirm dated event assignments. Each allocation carries a role
-  (Sevadar, Head Incharge or Second Incharge) for that person and area. Guests remain on
+  for that person and area. Sydney-hosted EOI allocations offer all operational
+  seva roles; Melbourne and Perth offer Sevadar, Head Incharge and Second Incharge.
+  Guests remain on
   the event roster; eligible local profiles also get date-bounded operational
   seva. This additive action does not declare final eligibility, replace an
   existing roster or notify participants.
@@ -39,6 +41,10 @@ parallel error files. No Excel as source of truth.
 - Visitors can be placed against their own EOI without a SIMS record. A
   verified interstate EOI with no local match is not the same as an ambiguous
   match or an initials mismatch. Only linked sevadars have SIMS history.
+- A verified Sydney-form EOI with no local candidate can qualify for Sydney
+  allocation by a unique exact legacy ID or full card and matching initials at
+  another home centre. The usual availability, access and active-profile rules
+  still apply. This does not extend to Sydney Regional or to guest matching.
 - Guest links can be reviewed and undone; a frozen, reproducible eligibility
   decision at tour cut-off is still outside the draft board.
 

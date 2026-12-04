@@ -10,6 +10,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import type { TourHost } from "@/lib/tour-allocation";
+import type { AllocationAttendanceWindow } from "@/lib/tour-allocation-api";
 import { AllocationRoster } from "./roster";
 
 const mutate = vi.hoisted(() => vi.fn());
@@ -42,6 +43,7 @@ const sample = {
 function setup(
   prepare?: (data: TourAllocationWorkspace) => void,
   host: TourHost = "melbourne",
+  attendanceWindow: AllocationAttendanceWindow = { period: "12m" },
 ) {
   const data: TourAllocationWorkspace = {
     can_publish_event_seva: false,
@@ -95,6 +97,8 @@ function setup(
   render(
     <AllocationRoster
       data={data}
+      attendanceWindow={attendanceWindow}
+      changeAttendanceWindow={vi.fn()}
       host={host}
       canPlanDemand={false}
       accessKey="test"
@@ -143,6 +147,37 @@ it("keeps frequent filters visible and identifies hidden criteria without cleari
   expect(
     screen.queryByRole("group", { name: "Additional filters" }),
   ).toBeNull();
+});
+it("compares multi-year roster counts above the EOI list API's 1,000-day limit", () => {
+  setup(
+    (data) => {
+      data.candidates[0] = { ...sample, attendance_12m: 1_350 };
+      data.candidates.push({
+        ...sample,
+        submission_id: "other",
+        sevadar_id: "other",
+        display_name: "Test Other",
+        attendance_12m: 1_000,
+      });
+    },
+    "melbourne",
+    { period: "custom", from: "2021-01-01", to: "2025-12-31" },
+  );
+  openMoreFilters();
+  const attendance = screen.getByRole("combobox", { name: /^Attendance \(/ });
+  fireEvent.change(attendance, { target: { value: "gt" } });
+  changeFilter("Attendance count", "1000");
+  expect(shownApplicants()).toEqual(["Volunteer"]);
+  fireEvent.change(attendance, { target: { value: "between" } });
+  changeFilter("Attendance count", "1200");
+  changeFilter("Attendance upper count", "1400");
+  expect(shownApplicants()).toEqual(["Volunteer"]);
+  fireEvent.click(screen.getByRole("button", { name: "Fewer filters (1)" }));
+  expect(
+    screen.getByRole("button", {
+      name: "Remove filter: Attendance: 1200–1400 days",
+    }),
+  ).toBeVisible();
 });
 it.each([
   [

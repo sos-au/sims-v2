@@ -371,16 +371,31 @@ def candidates(
     config = config or effective_settings(db)
     sub = TourEoiSubmission
     source = aliased(Centre)
+    # A verified Sydney-form applicant can belong to another SIMS home. Only
+    # trust a link that still has the exact ID, not a centre-local card suffix.
+    sydney_visitor = (
+        and_(
+            sub.location_slug == "sydney",
+            sub.identity_mode == "verified",
+            col(sub.centre_id) != col(Sangat.centre_id),
+            or_(
+                col(Sevadar.simsv1_sevadar_id) == col(sub.legacy_sevadar_id),
+                col(Sevadar.card_id) == col(sub.external_reference_id),
+            ),
+        )
+        if destination == "sydney"
+        else false()
+    )
+    use_form_identity = or_(sub.identity_mode == "guest", sydney_visitor)
     latest = (
         sa_select(
             col(sub.id).label("submission_id"),
             col(Sevadar.id).label("sevadar_id"),
-            case((sub.identity_mode == "guest", source.id), else_=col(Centre.id)).label(
-                "source_centre_id"
-            ),
-            case((sub.identity_mode == "guest", source.name), else_=col(Centre.name)).label(
+            case((use_form_identity, source.id), else_=col(Centre.id)).label("source_centre_id"),
+            case((use_form_identity, source.name), else_=col(Centre.name)).label(
                 "source_centre_name"
             ),
+            use_form_identity.label("use_form_identity"),
             col(Sangat.first_name),
             col(Sangat.last_name),
             col(sub.external_reference_id),
@@ -414,11 +429,45 @@ def candidates(
             col(Sevadar.status) == SevadarStatus.ACTIVE,
             col(Sangat.status) == SangatStatus.ACTIVE,
             col(Centre.is_active).is_(True),
-            _linked_profile_scope(destination, config),
+            or_(_linked_profile_scope(destination, config), sydney_visitor),
         )
     )
     if sevadar_id is not None:
         latest = latest.where(col(Sevadar.id) == sevadar_id)
+    if destination == "sydney":
+        # A newer response can be revoked or fail the initials check and thus
+        # have no SIMS link to rank. Never revive the visitor's older Yes.
+        other = aliased(TourEoiSubmission)
+        newest_for_visitor = (
+            sa_select(col(other.id))
+            .where(
+                other.centre_id == col(sub.centre_id),
+                other.location_slug == "sydney",
+                other.snapshot_present.is_(True),
+                other.identity_mode == "verified",
+                # Legacy numbers can repeat across centres. A confirmed match
+                # to someone else is not a newer response from this visitor.
+                or_(
+                    other.sevadar_id.is_(None),
+                    other.match_status != TourEoiMatchStatus.MATCHED.value,
+                    other.sevadar_id == col(Sevadar.id),
+                ),
+                or_(
+                    other.legacy_sevadar_id == col(Sevadar.simsv1_sevadar_id),
+                    other.external_reference_id == col(Sevadar.card_id),
+                ),
+            )
+            .order_by(
+                other.remote_submitted_at.desc(),
+                other.remote_updated_at.desc(),
+                other.remote_id,
+                other.id,
+            )
+            .limit(1)
+            .correlate(sub, Sevadar)
+            .scalar_subquery()
+        )
+        latest = latest.where(or_(~sydney_visitor, col(sub.id) == newest_for_visitor))
     ranked = latest.subquery()
     query = sa_select(ranked).where(
         ranked.c.position == 1,
@@ -437,7 +486,7 @@ def candidates(
             # The workspace enriches this with SIMS names only when the profile is readable.
             display_name=(
                 row["guest_name"] or row["initials"]
-                if row["identity_mode"] == "guest"
+                if row["use_form_identity"]
                 else " ".join(filter(None, (row["first_name"], row["last_name"])))
                 or row["initials"]
             ),

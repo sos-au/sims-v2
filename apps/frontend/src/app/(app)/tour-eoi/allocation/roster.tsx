@@ -30,9 +30,13 @@ import {
   type TourAllocationRole,
   type TourHost,
 } from "@/lib/tour-allocation";
-import { useChangeTourAllocation } from "@/lib/tour-allocation-api";
+import {
+  useChangeTourAllocation,
+  type AllocationAttendanceWindow,
+} from "@/lib/tour-allocation-api";
 import {
   ageFilterFor,
+  attendanceWindowLabel,
   initialFilters,
   lastTourSevaLabel,
   matchesApplicant,
@@ -48,6 +52,9 @@ import styles from "./workspace.module.css";
 type Placement = TourAllocationWorkspace["assignments"][number];
 const SIZE = 25;
 export function AllocationRoster({
+  attendanceWindow,
+  changeAttendanceWindow,
+  attendancePending = false,
   host,
   data,
   accessKey,
@@ -56,6 +63,9 @@ export function AllocationRoster({
   canOpenProfile,
   rosterTools,
 }: {
+  attendanceWindow: AllocationAttendanceWindow;
+  changeAttendanceWindow: (next: AllocationAttendanceWindow) => void;
+  attendancePending?: boolean;
   host: TourHost;
   data: TourAllocationWorkspace;
   accessKey: string;
@@ -111,6 +121,21 @@ export function AllocationRoster({
     setDirectId(null);
     setPeoplePage(0);
   };
+  const attendanceLabel = attendanceWindowLabel(attendanceWindow);
+  function applyAttendanceWindow(next: AllocationAttendanceWindow) {
+    if (
+      next.period === attendanceWindow.period &&
+      (next.period !== "custom" ||
+        (attendanceWindow.period === "custom" &&
+          next.from === attendanceWindow.from &&
+          next.to === attendanceWindow.to))
+    )
+      return;
+    resetRosterPage();
+    setSelected([]);
+    setBulkOpen(false);
+    changeAttendanceWindow(next);
+  }
   const options = useMemo(() => reviewOptions(data), [data]);
   const source = options.centres.find((c) => c.key === filters.centre);
   const bySubmission = useMemo(() => {
@@ -175,7 +200,7 @@ export function AllocationRoster({
     selected.length - matchingIds.filter((id) => pickedIds.has(id)).length;
   const pagePeople = people.slice(p * SIZE, (p + 1) * SIZE);
   const canAssign = !!event && !archived && data.targets.length > 0;
-  const selectionDisabled = !canAssign || change.isPending;
+  const selectionDisabled = !canAssign || change.isPending || attendancePending;
   // Filter changes preserve the basket; losing roster eligibility does not.
   // Review an updated basket explicitly if the server removes someone mid-edit.
   const eligibleSelection = selected.filter((id) => candidateById.has(id));
@@ -251,6 +276,7 @@ export function AllocationRoster({
     canAssign && picked.length > 0 && picked.length <= SELECTION_LIMIT ? (
       <PlacementForm
         key={directId ?? "bulk"}
+        host={host}
         personName={
           directId && picked.length === 1
             ? candidateById.get(directId)?.display_name
@@ -311,6 +337,8 @@ export function AllocationRoster({
           {rosterTools}
           <div className={`card rotation-board ${styles.filterPanel}`}>
             <ReviewFilters
+              attendanceWindow={attendanceWindow}
+              onAttendanceWindow={applyAttendanceWindow}
               filters={filters}
               options={options}
               allocationsView={false}
@@ -336,10 +364,15 @@ export function AllocationRoster({
               clear={() => {
                 resetRosterPage();
                 setFilters(initialFilters);
+                applyAttendanceWindow({ period: "12m" });
               }}
             />
           </div>
+          {attendancePending && (
+            <p role="status">Updating attendance for the selected period…</p>
+          )}
           <section
+            hidden={attendancePending}
             aria-label="Allocation workspace"
             className={`card rotation-board ${styles.workspace}`}
           >
@@ -428,7 +461,7 @@ export function AllocationRoster({
                         <span className="sr-only">Selection</span>
                       </th>
                       <th scope="col">Applicant</th>
-                      <th scope="col">Attendance (last 12 months)</th>
+                      <th scope="col">{attendanceLabel}</th>
                       <th scope="col">Availability</th>
                       <th scope="col">Current seva</th>
                       <th
@@ -444,6 +477,7 @@ export function AllocationRoster({
                     {pagePeople.map((c) => (
                       <Fragment key={c.submission_id}>
                         <ReviewRow
+                          attendanceLabel={attendanceLabel}
                           candidate={c}
                           placements={bySubmission.get(c.submission_id) ?? []}
                           checked={pickedIds.has(c.submission_id)}
@@ -645,6 +679,7 @@ export function AllocationRoster({
                             <td colSpan={canReviewAvailability ? 6 : 5}>
                               <SavedAllocationEditor
                                 key={editing.version}
+                                host={host}
                                 baseline={editing}
                                 latest={a}
                                 data={data}

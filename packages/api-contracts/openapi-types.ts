@@ -10666,7 +10666,7 @@ export interface components {
              */
             notes: string;
             /** @default SEVADAR */
-            role: components["schemas"]["TourAllocationRole"];
+            role: components["schemas"]["SevaRole"];
             /** Submission Ids */
             submission_ids: string[];
             /** Target Id */
@@ -10688,7 +10688,7 @@ export interface components {
             age?: number | null;
             /**
              * Attendance 12M
-             * @description Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.
+             * @description Distinct attendance days in the selected period (last 12 months by default). Zero requires earlier dated attendance; null means no readable attendance evidence is available by the end of the period.
              */
             attendance_12m?: number | null;
             /** Availability */
@@ -10749,7 +10749,7 @@ export interface components {
              */
             notes: string;
             /** @default SEVADAR */
-            role: components["schemas"]["TourAllocationRole"];
+            role: components["schemas"]["SevaRole"];
             /** Submission Id */
             submission_id: string;
             /** Target Id */
@@ -10772,7 +10772,7 @@ export interface components {
         TourAllocationRead: {
             /**
              * Attendance 12M
-             * @description Distinct attendance days in the last 12 months. Zero requires earlier dated attendance; null means no readable attendance evidence is available.
+             * @description Distinct attendance days in the selected period (last 12 months by default). Zero requires earlier dated attendance; null means no readable attendance evidence is available by the end of the period.
              */
             attendance_12m?: number | null;
             /** Display Name */
@@ -10801,7 +10801,7 @@ export interface components {
             reviewed_comment?: string | null;
             /** Reviewed Tour Available */
             reviewed_tour_available?: boolean | null;
-            role: components["schemas"]["TourAllocationRole"];
+            role: components["schemas"]["SevaRole"];
             /** Sevadar Id */
             sevadar_id: string | null;
             /** Source Centre Name */
@@ -10822,11 +10822,6 @@ export interface components {
             /** Version */
             version: number;
         };
-        /**
-         * TourAllocationRole
-         * @enum {string}
-         */
-        TourAllocationRole: "SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE";
         /**
          * TourAllocationSetup
          * @description Public-to-planners event metadata, without any applicant data.
@@ -10875,7 +10870,7 @@ export interface components {
              * @default
              */
             notes: string;
-            role?: components["schemas"]["TourAllocationRole"] | null;
+            role?: components["schemas"]["SevaRole"] | null;
             /** Target Id */
             target_id: string;
             /** Version */
@@ -11634,7 +11629,7 @@ export interface components {
             ready_dates: string[];
             /** Replacements */
             replacements?: components["schemas"]["TourEventSevaReplacement"][];
-            role: components["schemas"]["TourAllocationRole"];
+            role: components["schemas"]["SevaRole"];
             /** Skipped Dates */
             skipped_dates: components["schemas"]["TourEventSevaSkippedDate"][];
         };
@@ -20959,6 +20954,9 @@ export interface operations {
         parameters: {
             query?: {
                 event_id?: string | null;
+                attendance_period?: "12m" | "6m" | "1m" | "custom";
+                attendance_from?: string | null;
+                attendance_to?: string | null;
             };
             header?: never;
             path: {

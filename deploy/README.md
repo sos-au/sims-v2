@@ -434,7 +434,11 @@ Saving settings does not itself start a fetch or grant access to EOI records.
   sync stops before contacting the feed.
 - SIMS uses the verified EOI reference to look up a numeric legacy sevadar ID,
   an exact SIMS card ID, or the unpadded sequence of a card issued to a new
-  SIMS v2 sevadar. Card matching is limited to the configured home centres.
+  SIMS v2 sevadar. Short card sequences only match within the configured home
+  centres. On the **Sydney form** (not Sydney Regional), if there is no local
+  candidate, SIMS also checks other home centres for an exact full card or
+  legacy ID. An active visitor with a unique match and matching initials is
+  listed under Sydney in allocation; their SIMS home centre does not change.
   If these lookups identify different people, the EOI is
   **Ambiguous**: neither person is linked or credited in the coverage report.
   A single candidate must have matching initials to appear as matched.
@@ -494,10 +498,12 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    in Security in both years appears as **Security (2026)** and **Security (2025)**.
    Filtering by **Security** finds people who served in either year.
    Use **Placement status** to see who is assigned
-   or unassigned. The **Attendance (last 12 months)** column counts distinct
-   days attended. If SIMS has never recorded attendance for a person, their
-   count is **Unavailable**, not zero. Someone with earlier attendance but no
-   days in the last 12 months has **0 days**. A filter uses only people with
+   or unassigned. Attendance counts distinct days attended in the last 12 months
+   by default. Choose a shorter period or select **Custom dates** and apply a
+   start and end date. Both dates are included. The roster counts and attendance
+   filter use the same period. If SIMS has no readable attendance for someone
+   by the end of that period, their count is **Unavailable**. Someone with
+   earlier recorded attendance but no days in the period has **0 days**. A filter uses only people with
    data for that field, regardless of source centre. For example, an Adelaide
    applicant without attendance can still match an age filter if their age
    is known. To find missing data explicitly, choose **Unavailable** or
@@ -510,9 +516,11 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    Use **Assign area** in the table to open an editor beneath that person, or
    select checkboxes to assign several people together.
    Open **Seva area** to browse, or type part of an area or parent name.
-   Each option shows its remaining places. Choose an area and a **Seva role**:
-   **Sevadar** (the default), **Head Incharge**, or **Second Incharge**. A
-   bulk assignment applies the same area and role to everyone selected.
+   Each option shows its remaining places. Choose an area and a **Seva role**.
+   Sydney-hosted tours offer the full SIMS seva-role list, including for visiting
+   applicants. Melbourne and Perth offer **Sevadar**, **Head Incharge**, and
+   **Second Incharge**. **Sevadar** is the default for every host. A bulk
+   assignment applies the same area and role to everyone selected.
    Use **Assign seva** to save. To change a draft role later, open **Allocations → Edit**.
    Full areas and duplicate placements cannot be selected. A person may serve
    in multiple distinct areas for the same event; each area counts once per
@@ -552,8 +560,11 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    Allocate seva to event**. Choose days inside the event’s start and end
    dates. Review each applicant, area, role and day before confirming. The action
    covers the event's saved allocations, not just the current table filters.
-   Unavailable or unconfirmed partial days are skipped; the preview explains
-   why. Applying the same plan twice does not create duplicate assignments.
+   The days you select determine the roster dates for eligible applicants.
+   EOI date answers are for reference only: a day can be assigned even if the
+   applicant marked it unavailable, left it unanswered, or was never asked
+   about it. The preview explains any skipped days, such as when an area is
+   full. Applying the same plan twice does not create duplicate assignments.
 
    The saved event roster includes visitors and guests even without a local profile.
    For an eligible SIMS sevadar with a home or active placement at the host,
@@ -623,7 +634,7 @@ A SIMS link is optional for a guest. On the event roster, national tour planners
 can choose **Find match** next to an unmatched guest, search by name or SIMS ID,
 and confirm the correct person without leaving the roster. Manual search includes
 active sevadars in the guest's source area and the tour's host centre, not other
-centres. Automatic matching by card or legacy ID remains source-scoped. Check independent
+centres. The Sydney verified-ID exception does not widen guest search. Check independent
 evidence before confirming: a shared name alone does not establish identity.
 Matching links the guest’s history; it does not allocate seva. The host's
 **Match guest records (optional)** tool on tour setup is still available for

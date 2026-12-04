@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { Pagination } from "@/components/pagination";
-import { roleLabel } from "@/components/primitives";
 import {
   Dialog,
   DialogContent,
@@ -400,9 +399,10 @@ function PublishDialog({
             ) : (
               <div className={styles.body}>
                 <p>
-                  This includes all planned allocations for this event,
-                  regardless of the filters on the table. You’ll see who can be
-                  assigned on each day before anything is saved.
+                  Choose days for all planned allocations, regardless of table
+                  filters. EOI date answers do not restrict these dates, even
+                  when someone marked a day unavailable. Review the assignments
+                  before saving.
                 </p>
                 <fieldset disabled={pending}>
                   <DateSelection
@@ -535,12 +535,7 @@ function PublishedRoster({
                 </td>
                 <td>
                   {row.seva_area_label}{" "}
-                  <small>
-                    Role:{" "}
-                    {row.role === "HEAD_SEVADAR"
-                      ? tourRoleLabel(row.role)
-                      : roleLabel(row.role ?? "SEVADAR")}
-                  </small>
+                  <small>Role: {tourRoleLabel(row.role)}</small>
                 </td>
                 <td>{labelDate(row.service_date)}</td>
               </tr>

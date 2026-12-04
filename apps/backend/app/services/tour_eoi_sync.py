@@ -282,7 +282,7 @@ def _matching_directory(
     session: Session,
     legacy_ids: set[int],
     card_ids: set[str],
-    homes: set[str],
+    homes: set[str] | None,
     scope_legacy: bool,
 ) -> tuple[dict[int, list[SevadarCandidate]], dict[str, list[SevadarCandidate]]]:
     by_legacy: dict[int, list[SevadarCandidate]] = {}
@@ -295,7 +295,7 @@ def _matching_directory(
         col(Sangat.middle_name),
         col(Sangat.last_name),
     ).join(Sangat, Sangat.id == Sevadar.sangat_id)
-    at_home = query.where(col(Sangat.centre_id).in_(homes))
+    at_home = query.where(col(Sangat.centre_id).in_(homes)) if homes is not None else query
     # Old single-site installations intentionally look up v1 IDs across centres.
     # Do not extend that exception to the new card lookup.
     legacy_query = at_home if scope_legacy else query
@@ -303,7 +303,8 @@ def _matching_directory(
     # cards use these aliases: migrated v1 people still match by their v1 ID.
     aliases: dict[str, str] = {}
     prefixes = set(SIMSV1_STATE_PREFIXES.values())
-    for reference in card_ids:
+    # A short sequence is not an identifier outside the configured homes.
+    for reference in card_ids if homes is not None else ():
         if len(reference) <= 6 and reference[0] != "0":
             for prefix in prefixes:
                 aliases[f"{prefix}{int(reference):06d}"] = reference
@@ -325,6 +326,31 @@ def _matching_directory(
             if p.legacy_sevadar_id is None and p.card_id in aliases:
                 by_card[aliases[p.card_id]].append(p)
     return by_legacy, by_card
+
+
+def _sydney_visitor_ids(
+    session: Session,
+    references: set[str],
+    by_legacy: dict[int, list[SevadarCandidate]],
+    by_card: dict[str, list[SevadarCandidate]],
+    scope_legacy: bool,
+) -> dict[str, list[SevadarCandidate]]:
+    """Look beyond Sydney only on exact IDs, in batches and without breaking local ties."""
+    # Old single-site v1 lookups already include all homes. Check their exact card
+    # collisions too, rather than treating a nationwide v1 result as a Sydney one.
+    missing = {}
+    for ref in references:
+        lid = legacy_id_for(ref)
+        if scope_legacy and ((lid is not None and lid in by_legacy) or ref in by_card):
+            continue
+        missing[ref] = lid
+    legacy, cards = _matching_directory(
+        session, {lid for lid in missing.values() if lid is not None}, set(missing), None, False
+    )
+    return {
+        ref: (legacy.get(lid, []) if lid is not None else []) + cards.get(ref, [])
+        for ref, lid in missing.items()
+    }
 
 
 def _same_verified_identity(item: RemoteSubmission, row: TourEoiSubmission) -> bool:
@@ -480,12 +506,12 @@ def _apply_snapshot(
         ],
     )
     homes = matching_home_centre_ids(session, location, centre_id, config)
-    sevadars, card_owners = _matching_directory(
-        session,
-        legacy_ids,
-        card_ids,
-        homes,
-        config.tour_eoi_scope_legacy or source_uses_host(location, config),
+    scope_legacy = config.tour_eoi_scope_legacy or source_uses_host(location, config)
+    sevadars, card_owners = _matching_directory(session, legacy_ids, card_ids, homes, scope_legacy)
+    visitors = (
+        _sydney_visitor_ids(session, card_ids, sevadars, card_owners, scope_legacy)
+        if location == "sydney"
+        else {}
     )
 
     created = updated = 0
@@ -516,12 +542,17 @@ def _apply_snapshot(
             if row and not unchanged:
                 guest_version += 1
         else:
+            legacy = sevadars.get(legacy_id, []) if legacy_id is not None else []
+            cards = card_owners.get(item.external_reference_id, []) if item.access_active else []
+            extra = visitors.get(item.external_reference_id, []) if item.access_active else []
             match_status, sevadar_id = match_submission(
                 item,
-                sevadars.get(legacy_id, []) if legacy_id is not None else [],
-                card_owners.get(item.external_reference_id, []) if item.access_active else [],
+                legacy,
+                cards + extra,
                 reviewed.get(row.id) if row else None,
             )
+            if extra and not (legacy or cards) and match_status != TourEoiMatchStatus.MATCHED.value:
+                sevadar_id = None  # Do not pin a visiting profile on a failed initials check.
         # Mirrored columns (copied or derived); a change in any counts as "updated".
         values = {
             "centre_id": centre_id,

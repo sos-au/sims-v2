@@ -10,10 +10,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TourAllocationPage from "./page";
 import { TourEventWorkspace } from "./flow";
-const boardView = (host: "melbourne" | "perth" = "melbourne") => (
+const boardView = (host: "melbourne" | "sydney" | "perth" = "melbourne") => (
   <TourEventWorkspace host={host} eventId="e" />
 );
 import type { TourAllocationWorkspace } from "@/lib/api-types";
+import type { AllocationAttendanceWindow } from "@/lib/tour-allocation-api";
 
 async function chooseParking() {
   const user = userEvent.setup();
@@ -127,6 +128,86 @@ function openGuestMatching() {
   expect(mock.guests).toHaveBeenCalledWith("sydney", "unmatched", 0);
 }
 describe("Tour EOI allocation", () => {
+  it("applies inclusive custom attendance dates without losing other roster filters", () => {
+    let pending = true;
+    mock.board.mockImplementation(
+      (_host, _event, _access, window: AllocationAttendanceWindow) => {
+        const data = board();
+        if (window.period === "custom" && !pending)
+          data.candidates[0].attendance_12m = 1;
+        return {
+          data,
+          isPlaceholderData: window.period === "custom" && pending,
+        };
+      },
+    );
+    const view = render(boardView());
+    const period = screen.getByRole("combobox", { name: "Attendance period" });
+    expect(period).toHaveValue("12m");
+    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Attendance (last 12 months)" }),
+      { target: { value: "gte" } },
+    );
+    fireEvent.change(screen.getByLabelText("Attendance count"), {
+      target: { value: "2" },
+    });
+    fireEvent.click(screen.getByLabelText("Select Person a"));
+    fireEvent.change(period, { target: { value: "custom" } });
+    const apply = screen.getByRole("button", { name: "Apply dates" });
+    fireEvent.change(screen.getByLabelText("Attendance from"), {
+      target: { value: "2026-11-20" },
+    });
+    expect(apply).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Attendance to"), {
+      target: { value: "2026-11-10" },
+    });
+    expect(apply).toBeDisabled();
+    expect(screen.getByText(/End date must be/)).toBeVisible();
+    expect(mock.board.mock.lastCall?.[3]).toEqual({ period: "12m" });
+    fireEvent.change(screen.getByLabelText("Attendance to"), {
+      target: { value: "2026-11-20" },
+    });
+    fireEvent.click(apply);
+    expect(mock.board.mock.lastCall?.[3]).toEqual({
+      period: "custom",
+      from: "2026-11-20",
+      to: "2026-11-20",
+    });
+    expect(screen.getByText(/Updating attendance/)).toBeVisible();
+    expect(
+      screen.queryByRole("table", { name: "Eligible EOI roster" }),
+    ).toBeNull();
+    pending = false;
+    view.rerender(boardView());
+    const label = "Attendance (20 Nov 2026 – 20 Nov 2026)";
+    expect(screen.getByRole("columnheader", { name: label })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: label })).toHaveValue("gte");
+    expect(screen.getByLabelText("Attendance count")).toHaveValue(2);
+    expect(screen.queryByLabelText("Select Person a")).toBeNull();
+    expect(screen.getByLabelText("Select Person b")).toBeVisible();
+    expect(screen.getByText("0 selected")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(period).toHaveValue("12m");
+    expect(screen.getByLabelText("Select Person a")).toBeVisible();
+    expect(screen.queryByLabelText("Attendance from")).toBeNull();
+  });
+  it("can change the attendance period without applying a count comparison", () => {
+    render(boardView());
+    const period = screen.getByLabelText("Attendance period");
+    for (const [value, title] of [
+      ["6m", "last 6 months"],
+      ["1m", "last month"],
+    ]) {
+      fireEvent.change(period, { target: { value } });
+      expect(mock.board.mock.lastCall?.[3]).toEqual({ period: value });
+      expect(
+        screen.getByRole("columnheader", { name: `Attendance (${title})` }),
+      ).toBeVisible();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(period).toHaveValue("12m");
+  });
   it("scopes Tour Coordinators to their assigned host and hides contact management", () => {
     mock.me.mockReturnValue({
       user: {
@@ -400,6 +481,118 @@ describe("Tour EOI allocation", () => {
           notes: "",
           submission_ids: ["sa", "sb"],
         },
+      }),
+    );
+  });
+  it.each(["single", "bulk"] as const)(
+    "offers all seva roles in Sydney for a %s allocation including regional guests",
+    async (mode) => {
+      const data = board("sydney");
+      data.configured_sources = ["sydney", "sydney-regional"];
+      data.candidates[0] = {
+        ...data.candidates[0],
+        identity_mode: "guest",
+        sevadar_id: null,
+        source_location_slug: "sydney-regional",
+        source_centre_name: "Sydney Regional",
+      };
+      mock.board.mockReturnValue({ data });
+      render(boardView("sydney"));
+      if (mode === "bulk") {
+        fireEvent.click(screen.getByLabelText("Select Person a"));
+        fireEvent.click(screen.getByLabelText("Select Person b"));
+        fireEvent.click(
+          screen.getByRole("button", { name: "Assign selected" }),
+        );
+      } else {
+        const row = screen.getByLabelText("Select Person a").closest("tr")!;
+        fireEvent.click(
+          within(row).getByRole("button", { name: "Assign seva to Person a" }),
+        );
+      }
+      const role = screen.getByRole("combobox", { name: "Seva role" });
+      const offered = Array.from(
+        (role as HTMLSelectElement).options,
+        (o) => o.value,
+      );
+      expect(offered.sort()).toEqual([
+        "ASSISTANT_SECRETARY",
+        "CHAIRMAN",
+        "CONVENOR",
+        "HEAD_SEVADAR",
+        "NATIONAL_TREASURER",
+        "RELIEF_SEVADAR",
+        "REPRESENTATIVE",
+        "SECONDARY",
+        "SECONDARY_AFTER",
+        "SECONDARY_BEFORE",
+        "SECOND_INCHARGE",
+        "SECRETARY",
+        "SEVADAR",
+        "THIRD_INCHARGE",
+        "TREASURER",
+      ]);
+      expect(role).toHaveValue("SEVADAR");
+      await userEvent.selectOptions(role, "SECONDARY_AFTER");
+      await chooseParking();
+      fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
+      await waitFor(() =>
+        expect(mock.change).toHaveBeenCalledWith({
+          action: mode === "bulk" ? "bulk" : "create",
+          body: {
+            role: "SECONDARY_AFTER",
+            target_id: "t",
+            notes: "",
+            ...(mode === "bulk"
+              ? { submission_ids: ["sa", "sb"] }
+              : { submission_id: "sa" }),
+          },
+        }),
+      );
+    },
+  );
+  it("retains the standard three roles in the Perth roster", () => {
+    render(boardView("perth"));
+    const row = screen.getByLabelText("Select WA a").closest("tr")!;
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Assign seva to WA a" }),
+    );
+    const role = screen.getByRole("combobox", { name: "Seva role" });
+    expect(
+      Array.from((role as HTMLSelectElement).options, (o) => o.text),
+    ).toEqual(["Sevadar", "Head Incharge", "Second Incharge"]);
+  });
+  it("can view and change a Sydney-specific role on a saved allocation", async () => {
+    const data = board("sydney");
+    data.assignments = [
+      {
+        id: "allocation",
+        display_name: "Person a",
+        submission_id: "sa",
+        sevadar_id: "a",
+        source_centre_name: "Canberra",
+        target_id: "t",
+        target_label: "Parking",
+        eligible: true,
+        notes: "",
+        role: "RELIEF_SEVADAR",
+        version: 2,
+      },
+    ];
+    mock.board.mockReturnValue({ data });
+    render(boardView("sydney"));
+    fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+    expect(screen.getByText("Role: Relief Sevadar")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const role = screen.getByRole("combobox", { name: "Seva role" });
+    expect(role).toHaveValue("RELIEF_SEVADAR");
+    await userEvent.selectOptions(role, "THIRD_INCHARGE");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(mock.change).toHaveBeenCalledWith({
+        action: "update",
+        id: "allocation",
+        body: { role: "THIRD_INCHARGE", target_id: "t", notes: "", version: 2 },
       }),
     );
   });

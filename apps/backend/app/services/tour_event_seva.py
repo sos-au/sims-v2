@@ -21,7 +21,7 @@ from app.models.seva_area import Event
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.tour_allocation import TourAllocation, TourAllocationContact, TourEventSevaDay
-from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission
+from app.models.tour_eoi import TourEoiSubmission
 from app.models.tour_event_seva import (
     TourEventSevaPreview,
     TourEventSevaPreviewRow,
@@ -34,7 +34,6 @@ from app.services import tour_allocation as plans
 from app.services.auth import EffectiveAccess
 from app.services.tour_allocation_candidates import Destination, current_source_filter
 from app.services.tour_eoi_settings import effective_settings
-from app.services.tour_event_dates import day_exclusions
 from app.services.tour_event_seva_replacement import (
     PUBLICATION_REASON,
     owned_publications,
@@ -107,26 +106,6 @@ def _build(
     if lock:
         contact_query = contact_query.with_for_update().execution_options(populate_existing=True)
     contacts = {c.submission_id: c for c in db.exec(contact_query)}
-    questions: dict[tuple[str, str | None, str], list[TourEoiQuestion]] = defaultdict(list)
-    relevant = (
-        select(TourEoiSubmission.id)
-        .where(
-            col(TourEoiSubmission.id).in_(source_ids),
-            TourEoiSubmission.centre_id == TourEoiQuestion.centre_id,
-            TourEoiSubmission.location_slug == TourEoiQuestion.location_slug,
-            TourEoiSubmission.form_id == TourEoiQuestion.form_id,
-        )
-        .exists()
-    )
-    question_query = select(TourEoiQuestion).where(
-        relevant,
-        col(TourEoiQuestion.active).is_(True),
-        TourEoiQuestion.question_type == "yes_no",
-    )
-    if lock:
-        question_query = question_query.with_for_update().execution_options(populate_existing=True)
-    for q in db.exec(question_query):
-        questions[q.centre_id, q.location_slug, q.form_id].append(q)
 
     target_query = select(SevaDemand).where(SevaDemand.event_id == event.id)
     if lock:
@@ -262,11 +241,6 @@ def _build(
             and (not sid or sid in active)
             and s.location_slug == draft.source_location_slug
         )
-        unavailable = (
-            day_exclusions(s, questions[s.centre_id, s.location_slug, s.form_id], dates)
-            if s and eligible
-            else {}
-        )
         fallback = f"EOI {draft.submission_id[-8:]}"
         source_label = (
             (s.guest_name if s.identity_mode == "guest" else s.initials) if s and eligible else None
@@ -275,6 +249,7 @@ def _build(
             v.display_name if eligible and (not sid or sid in readable_profiles) else source_label
         )
         intended_role = SevaRole(draft.role)
+        # Publish the planner's selected event days, independently of dated EOI answers.
         for d in dates:
             entry = _Day(
                 draft,
@@ -291,7 +266,7 @@ def _build(
                 target_error.get(target.id)
                 if eligible
                 else "The original applicant is no longer eligible."
-            ) or unavailable.get(d)
+            )
             if entry.reason:
                 continue
             entry.ordinary = sid is not None and (

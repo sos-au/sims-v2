@@ -7,6 +7,7 @@
  */
 import * as React from "react";
 import Image from "next/image";
+import { sevaRoleLabels } from "@/lib/seva-roles";
 
 // Deterministic avatar hue from name (monochrome slate, lightness varies)
 function hueFor(name: string) {
@@ -317,23 +318,7 @@ export function fullName(
 }
 
 /** Map the seva role enum to the labels used on the ground. */
-const ROLE_LABELS: Record<string, string> = {
-  SEVADAR: "Sevadar",
-  HEAD_SEVADAR: "Head Sevadar",
-  SECOND_INCHARGE: "Second Incharge",
-  RELIEF_SEVADAR: "Relief Sevadar",
-  ASSISTANT_SECRETARY: "Assistant Secretary",
-  TREASURER: "Treasurer",
-  CONVENOR: "Convenor",
-  SECRETARY: "Secretary",
-  NATIONAL_TREASURER: "National Treasurer",
-  CHAIRMAN: "Chairman",
-  REPRESENTATIVE: "Representative",
-  THIRD_INCHARGE: "Third Incharge",
-  SECONDARY: "Secondary",
-  SECONDARY_BEFORE: "Secondary (Before)",
-  SECONDARY_AFTER: "Secondary (After)",
-};
+const ROLE_LABELS: Readonly<Record<string, string>> = sevaRoleLabels;
 
 export function roleLabel(role: string | null | undefined): string {
   if (!role) return "—";

@@ -334,23 +334,31 @@ def _invalid(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
 
 
-def _attendance_window(
+def _custom_attendance_window(
     period: AttendancePeriod,
     start: date | None,
     end: date | None,
-    today: date,
-) -> tuple[date, date | None]:
-    """Inclusive [start, end] business days to count; end is None for the presets
-    (everything from the start up to now). A custom range needs both dates."""
+) -> tuple[date, date] | None:
+    """Validate the requested period before resolving any centre-local preset dates."""
     if period != "custom":
         if start is not None or end is not None:
             raise _invalid("attendance_from and attendance_to need attendance_period=custom.")
-        return _months_before(today, _ATTENDANCE_PERIOD_MONTHS[period]), None
+        return None
     if start is None or end is None:
         raise _invalid("A custom attendance period needs attendance_from and attendance_to.")
     if start > end:
         raise _invalid("attendance_from must not be after attendance_to.")
     return start, end
+
+
+def _attendance_window(
+    period: AttendancePeriod, start: date | None, end: date | None, today: date
+) -> tuple[date, date | None]:
+    """Inclusive business dates; presets have an open upper bound on the EOI list."""
+    return _custom_attendance_window(period, start, end) or (
+        _months_before(today, _ATTENDANCE_PERIOD_MONTHS[period]),
+        None,
+    )
 
 
 def _age_range(
