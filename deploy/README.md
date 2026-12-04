@@ -552,8 +552,11 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    Allocate seva to event**. Choose days inside the event’s start and end
    dates. Review each applicant, area, role and day before confirming. The action
    covers the event's saved allocations, not just the current table filters.
-   Unavailable or unconfirmed partial days are skipped; the preview explains
-   why. Applying the same plan twice does not create duplicate assignments.
+   The days you select determine the roster dates for eligible applicants.
+   EOI date answers are for reference only: a day can be assigned even if the
+   applicant marked it unavailable, left it unanswered, or was never asked
+   about it. The preview explains any skipped days, such as when an area is
+   full. Applying the same plan twice does not create duplicate assignments.
 
    The saved event roster includes visitors and guests even without a local profile.
    For an eligible SIMS sevadar with a home or active placement at the host,

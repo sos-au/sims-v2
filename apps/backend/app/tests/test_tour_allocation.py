@@ -329,7 +329,7 @@ def test_host_coordinator_can_apply_and_review_dated_seva(
     ] == ["profile"]
 
 
-def test_event_seva_groups_consecutive_days_without_bridging_unavailable_dates(
+def test_event_seva_groups_consecutive_days_without_bridging_unselected_dates(
     authz_client, session, data
 ):
     event = session.get(Event, data.event)
@@ -350,17 +350,18 @@ def test_event_seva_groups_consecutive_days_without_bridging_unavailable_dates(
     demand.seva_area_id = leaf.id
     submission = session.get(TourEoiSubmission, data.mel_eoi)
     submission.availability = "yes"
-    submission.unavailable_dates = [days[2].isoformat()]
+    submission.unavailable_dates = [days[3].isoformat()]
     session.add_all([event, demand, submission])
     session.commit()
 
     assert authz_client.post(data.url, json=_input(data.mel_eoi, data.a)).status_code == 204
     url = f"{BASE}/melbourne/{event.id}/event-seva"
-    payload = {"dates": [day.isoformat() for day in reversed(days)]}
+    selected_days = [days[0], days[1], days[3], days[4]]
+    payload = {"dates": [day.isoformat() for day in reversed(selected_days)]}
     preview = authz_client.post(url + "/preview", json=payload)
     assert preview.status_code == 200, preview.text
     assert preview.json()["ready_count"] == 4
-    assert preview.json()["skipped_count"] == 1
+    assert preview.json()["skipped_count"] == 0
     body = {**payload, "preview_token": preview.json()["preview_token"]}
     result = authz_client.post(url + "/confirm", json=body)
     assert result.status_code == 200, result.text

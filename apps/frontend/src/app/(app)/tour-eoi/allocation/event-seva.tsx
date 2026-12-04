@@ -400,9 +400,10 @@ function PublishDialog({
             ) : (
               <div className={styles.body}>
                 <p>
-                  This includes all planned allocations for this event,
-                  regardless of the filters on the table. You’ll see who can be
-                  assigned on each day before anything is saved.
+                  Choose days for all planned allocations, regardless of table
+                  filters. EOI date answers do not restrict these dates, even
+                  when someone marked a day unavailable. Review the assignments
+                  before saving.
                 </p>
                 <fieldset disabled={pending}>
                   <DateSelection
