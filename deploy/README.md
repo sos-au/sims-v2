@@ -346,10 +346,10 @@ SIMS_BACKUP_PASSPHRASE_FILE=/etc/sims/backup-passphrase
 ```
 
 `simsctl backup` quiesces the backend writer, checkpoints SQLite, reads the
-database revision from `alembic_version`, copies database/media/evidence and the
-application secret into restricted temporary state, writes checksums and
-encrypts the payload in an AES-encrypted ZIP. The archive is verified before it
-is retained. Temporary plaintext is removed. The archive remains sensitive.
+database revision from `alembic_version`, copies database, media and evidence
+into restricted temporary state, writes checksums and encrypts the payload in an
+AES-encrypted ZIP. The archive is verified before it is retained. Temporary
+plaintext is removed. The archive remains sensitive.
 
 Run an approved backup and verify a named archive:
 
@@ -387,12 +387,11 @@ SHA-256, recipient, receipt, retention and next restore date. Never copy
 `database.sqlite`, media, extracted payloads or the passphrase together.
 
 `simsctl restore ARCHIVE` verifies the encrypted archive, configured backend
-image and database integrity before it atomically restores database, media,
-retained evidence and application secret. If the backend was running, restore
-stops it and health-checks the restored backend before returning to the prior
-state. If it was stopped, restore leaves it stopped. Preserve the archive and
-operation journal if recovery reports an error; do not delete rollback files by
-hand.
+image and database integrity before it atomically restores database, media and
+retained evidence. If the backend was running, restore stops it and
+health-checks the restored backend before returning to the prior state. If it
+was stopped, restore leaves it stopped. Preserve the archive and operation
+journal if recovery reports an error; do not delete rollback files by hand.
 ## 10. Tour EOI sync
 
 The Tour EOIs page mirrors every configured location's submissions, answers and
@@ -773,9 +772,9 @@ restore health failure.
 5. Classify the exposed credential and contain it through its owning system:
    - QR/card credential: revoke or invalidate the affected credential and stop
      issuing it; reprint or map the card only after owner approval.
-   - Session or application secret: revoke active sessions, rotate the secret
-     under the approved secret procedure and plan reauthentication; old
-     secret-derived signatures and credentials no longer validate.
+   - Session: revoke active sessions and plan reauthentication.
+   - Application secret (`SIMS_SECRET_KEY`): rotate it as described in
+     "Lost-secret recovery" below. It protects only the saved Tour EOI feed key.
    - Cloudflare API token: revoke it through the DNS owner, issue a least-
      privilege replacement, update `.env` with mode `0600` and run the host-only
      ingress checks.
