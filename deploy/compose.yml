@@ -199,7 +199,6 @@ services:
     environment:
       APP_ENV: production
       DB_URL: sqlite:////data/database.sqlite
-      SECRET_KEY: ${SIMS_SECRET_KEY:?Set SIMS_SECRET_KEY}
       PUBLIC_APP_ORIGIN: https://${SIMS_CANONICAL_HOST:?Set SIMS_CANONICAL_HOST}
     volumes:
       - type: bind
@@ -235,7 +234,6 @@ services:
     image: ${SIMS_BACKEND_IMAGE:-sims-backend:production}
     user: "${SIMS_UID:-10001}:${SIMS_GID:-10001}"
     environment:
-      SIMS_SECRET_KEY: ${SIMS_SECRET_KEY:?Set SIMS_SECRET_KEY}
       SIMS_APP_REVISION: ${SIMS_APP_REVISION:-unknown}
       SIMS_BACKUP_RETENTION_COUNT: ${SIMS_BACKUP_RETENTION_COUNT:-}
       SIMS_BACKUP_IMAGE: ${SIMS_BACKEND_IMAGE:-sims-backend:production}

@@ -855,19 +855,16 @@ fi
 mv -- "$temporary" "$target"
 trap - EXIT HUP INT TERM
 ```
-- If `SIMS_SECRET_KEY` is exposed or lost, stop service and obtain Security and
-  centre-owner approval. Prefer restoring the application secret from a verified
-  archive after restoring its matching image/configuration. Without such an
-  archive, generate a new production secret, update `.env` with mode `0600`, and
-  plan reauthentication and QR/card credential consequences: signatures and
-  secret-derived credentials made with the old value will no longer validate.
-  Create and verify a new encrypted backup.
-- `.env` is not fully reconstructed by a backup: the archive restores the
-  application secret value, not host paths, DNS, image names or Cloudflare
-  credentials. Reconstruct those values from `deploy/.env.example`, the approved
+- `SIMS_SECRET_KEY` protects only the saved Tour EOI feed key. Backups do not
+  contain it. If it is exposed or lost, stop service and obtain Security and
+  centre-owner approval. Generate a new value with `openssl rand -hex 32`,
+  update `.env` with mode `0600`, and run `simsctl update`. Then a national
+  admin enters the feed key again in **Settings → Tour EOI feed**.
+- A backup does not contain `.env`. Reconstruct host paths, DNS, image names
+  and Cloudflare credentials from `deploy/.env.example`, the approved
   deployment register and the named network/DNS owner. Never reuse
   `replace-me` values. Rotate any Cloudflare token that may have been exposed,
-  and record which old archives are unusable after a passphrase or secret change.
+  and record which old archives are unusable after a passphrase change.
 
 ## 13. Operator acceptance record
 

@@ -410,7 +410,6 @@ recover_interrupted
 source "$SIMSCTL_TEST_SCRIPT"
 SIMS_DATA_DIR="$SIMS_STAGING_ROOT/data"
 SIMS_BACKUP_DIR="$SIMS_STAGING_ROOT/backups"
-SIMS_SECRET_KEY=$(printf 's%.0s' {1..32})
 SIMS_BACKEND_IMAGE='sims-backend:production'
 SIMS_MAX_BACKUP_BYTES=10000
 SIMS_MIN_FREE_BYTES=100
@@ -429,6 +428,7 @@ check_backup_staging_space
             )
 
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr, "")
 
     def test_recovery_falls_back_to_configured_image_name(self) -> None:
         environment = os.environ | {"SIMSCTL_TEST_SCRIPT": str(HOST_SETUP_SCRIPT)}

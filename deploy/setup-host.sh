@@ -975,7 +975,6 @@ PY
         "$SIMS_DATA_DIR/current/database.sqlite" \
         "$SIMS_DATA_DIR/current/media" \
         "$SIMS_DATA_DIR/retained-migration-evidence" \
-        "$(printf '%s' "$SIMS_SECRET_KEY" | wc -c)" \
         "${SIMS_APP_REVISION:-unknown}" \
         "sha256:$(printf '0%.0s' {1..64})" <<'PY'
 import json
@@ -984,9 +983,8 @@ import sys
 from pathlib import Path
 
 database, media, evidence = map(Path, sys.argv[1:4])
-secret_size = int(sys.argv[4])
-app_revision = sys.argv[5]
-image_revision = sys.argv[6]
+app_revision = sys.argv[4]
+image_revision = sys.argv[5]
 schema_revision_size = 64
 if database.is_file():
     try:
@@ -1022,8 +1020,6 @@ def collect(path: Path, relative: str) -> None:
 collect(database, "database.sqlite")
 collect(media, "media")
 collect(evidence, "evidence")
-directories.append("runtime")
-files.append(("runtime/application-secret", secret_size))
 records = [
     {"path": relative, "sha256": "0" * 64, "size": size}
     for relative, size in files
