@@ -41,6 +41,10 @@ parallel error files. No Excel as source of truth.
 - Visitors can be placed against their own EOI without a SIMS record. A
   verified interstate EOI with no local match is not the same as an ambiguous
   match or an initials mismatch. Only linked sevadars have SIMS history.
+- A verified Sydney-form EOI with no local candidate can qualify for Sydney
+  allocation by a unique exact legacy ID or full card and matching initials at
+  another home centre. The usual availability, access and active-profile rules
+  still apply. This does not extend to Sydney Regional or to guest matching.
 - Guest links can be reviewed and undone; a frozen, reproducible eligibility
   decision at tour cut-off is still outside the draft board.
 

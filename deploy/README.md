@@ -434,7 +434,11 @@ Saving settings does not itself start a fetch or grant access to EOI records.
   sync stops before contacting the feed.
 - SIMS uses the verified EOI reference to look up a numeric legacy sevadar ID,
   an exact SIMS card ID, or the unpadded sequence of a card issued to a new
-  SIMS v2 sevadar. Card matching is limited to the configured home centres.
+  SIMS v2 sevadar. Short card sequences only match within the configured home
+  centres. On the **Sydney form** (not Sydney Regional), if there is no local
+  candidate, SIMS also checks other home centres for an exact full card or
+  legacy ID. An active visitor with a unique match and matching initials is
+  listed under Sydney in allocation; their SIMS home centre does not change.
   If these lookups identify different people, the EOI is
   **Ambiguous**: neither person is linked or credited in the coverage report.
   A single candidate must have matching initials to appear as matched.
@@ -630,7 +634,7 @@ A SIMS link is optional for a guest. On the event roster, national tour planners
 can choose **Find match** next to an unmatched guest, search by name or SIMS ID,
 and confirm the correct person without leaving the roster. Manual search includes
 active sevadars in the guest's source area and the tour's host centre, not other
-centres. Automatic matching by card or legacy ID remains source-scoped. Check independent
+centres. The Sydney verified-ID exception does not widen guest search. Check independent
 evidence before confirming: a shared name alone does not establish identity.
 Matching links the guest’s history; it does not allocate seva. The host's
 **Match guest records (optional)** tool on tour setup is still available for
