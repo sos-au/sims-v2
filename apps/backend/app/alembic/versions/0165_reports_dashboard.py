@@ -1,7 +1,7 @@
 """Create saved_query, dashboard, and dashboard_card tables; seed permissions.
 
-Revision ID: 0164_reports_dashboard
-Revises: 0163_tour_review_comment
+Revision ID: 0165_reports_dashboard
+Revises: 0164_sydney_tour_roles
 """
 
 from __future__ import annotations
@@ -9,8 +9,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0164_reports_dashboard"
-down_revision = "0163_tour_review_comment"
+revision = "0165_reports_dashboard"
+down_revision = "0164_sydney_tour_roles"
 branch_labels = None
 depends_on = None
 

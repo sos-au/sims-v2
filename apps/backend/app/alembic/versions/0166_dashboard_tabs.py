@@ -3,8 +3,8 @@
 Every existing card gets its own tab named after its saved query, at the
 card's current position within the dashboard (README migration rule).
 
-Revision ID: 0165_dashboard_tabs
-Revises: 0164_reports_dashboard
+Revision ID: 0166_dashboard_tabs
+Revises: 0165_reports_dashboard
 """
 
 from __future__ import annotations
@@ -12,8 +12,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0165_dashboard_tabs"
-down_revision = "0164_reports_dashboard"
+revision = "0166_dashboard_tabs"
+down_revision = "0165_reports_dashboard"
 branch_labels = None
 depends_on = None
 
