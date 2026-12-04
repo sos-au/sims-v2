@@ -4,7 +4,11 @@ import { useId, useMemo, useRef, useState, type Ref } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Icon } from "@/components/icon";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
-import { tourRoleLabels, type TourAllocationRole } from "@/lib/tour-allocation";
+import {
+  tourRolesForHost,
+  type TourAllocationRole,
+  type TourHost,
+} from "@/lib/tour-allocation";
 import styles from "./placement-editor.module.css";
 
 type Placement = TourAllocationWorkspace["assignments"][number];
@@ -62,6 +66,7 @@ function filterArea(area: AreaChoice, query: string) {
 }
 
 export function PlacementForm({
+  host,
   targets,
   count,
   hiddenCount,
@@ -74,6 +79,7 @@ export function PlacementForm({
   onSave,
   onCancel,
 }: {
+  host: TourHost;
   targets: Target[];
   count: number;
   hiddenCount?: number;
@@ -263,7 +269,7 @@ export function PlacementForm({
           disabled={pending}
           onChange={(e) => setRole(e.target.value as TourAllocationRole)}
         >
-          {Object.entries(tourRoleLabels).map(([value, label]) => (
+          {Object.entries(tourRolesForHost(host)).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>

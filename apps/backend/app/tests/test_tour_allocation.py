@@ -24,10 +24,11 @@ from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, 
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.tour_allocation import TourAllocation, TourEventSevaDay
-from app.models.tour_eoi import TourEoiSubmission
+from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission
 from app.models.user import RolePermission
 from app.services import tour_allocation, tour_eoi_sync
 from app.services.auth import get_effective_access
+from app.services.tour_availability_roster import get_roster
 from app.tests.tour_eoi_support import (
     API,
     configure,
@@ -116,6 +117,12 @@ def _input(submission_id, target_id):
 def test_draft_roles_are_per_area_and_legacy_revisions_preserve_them(authz_client, session, data):
     url = data.url
     bulk = {"submission_ids": [data.adl, data.mel_eoi], "target_id": data.a}
+    assert (
+        authz_client.post(
+            url, json={**_input(data.adl, data.a), "role": "THIRD_INCHARGE"}
+        ).status_code
+        == 422
+    )
     assert authz_client.post(url + "/bulk", json={**bulk, "role": "SECRETARY"}).status_code == 422
     assert (
         authz_client.post(url + "/bulk", json={**bulk, "role": "HEAD_SEVADAR"}).status_code == 204
@@ -154,6 +161,111 @@ def test_draft_roles_are_per_area_and_legacy_revisions_preserve_them(authz_clien
         )
     ).one()
     assert (log.field, log.old_value, log.new_value) == ("role", "HEAD_SEVADAR", "SECOND_INCHARGE")
+
+
+def test_sydney_extended_roles_flow_from_drafts_to_published_local_and_regional_seva(
+    authz_client, session, data, monkeypatch
+):
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "sydney:SYD,sydney-regional:SYD")
+    monkeypatch.setattr(settings, "TOUR_EOI_INCLUDE_GUESTS", True)
+    event = session.get(Event, data.syd_event)
+    day = centre_today(session, event.centre_id) + timedelta(days=30)
+    event.start_date = event.end_date = day
+    area = SevaArea(
+        parent_centre_id=event.centre_id,
+        event_type_id=event.event_type_id,
+        name="Sydney team",
+        code="SYD-TEAM",
+        depth=1,
+    )
+    leaf = SevaArea(
+        parent_centre_id=event.centre_id,
+        event_type_id=event.event_type_id,
+        parent_id=area.id,
+        name="Sydney desk",
+        code="SYD-DESK",
+        depth=2,
+    )
+    target = SevaDemand(event_id=event.id, seva_area_id=leaf.id, required_count=2)
+    guest = TourEoiSubmission(
+        centre_id=event.centre_id,
+        location_slug="sydney-regional",
+        identity_mode="guest",
+        guest_name="Regional guest",
+        initials="",
+        external_reference_id="",
+        availability="yes",
+        match_status="NOT_FOUND",
+        remote_id=new_uuid(),
+        form_id=new_uuid(),
+        remote_submitted_at=utc_now(),
+        remote_updated_at=utc_now(),
+    )
+    question = TourEoiQuestion(
+        centre_id=event.centre_id,
+        location_slug="sydney-regional",
+        form_id=guest.form_id,
+        remote_id=new_uuid(),
+        question_type="yes_no",
+        prompt=f"Are you available for {day:%d %B %Y}?",
+    )
+    session.add_all([event, area, leaf, target, guest, question])
+    session.commit()
+    url = f"{BASE}/sydney/{event.id}"
+    assignments = url + "/assignments"
+
+    assert (
+        authz_client.post(
+            assignments,
+            json={
+                **_input(data.syd, target.id),
+                "role": "THIRD_INCHARGE",
+            },
+        ).status_code
+        == 204
+    )
+    assert (
+        authz_client.post(
+            assignments + "/bulk",
+            json={
+                "submission_ids": [guest.id],
+                "target_id": target.id,
+                "role": "SECONDARY_BEFORE",
+            },
+        ).status_code
+        == 204
+    )
+    drafts = {
+        p["submission_id"]: p for p in authz_client.get(f"{BASE}/sydney").json()["assignments"]
+    }
+    assert drafts[data.syd]["role"] == "THIRD_INCHARGE"
+    assert drafts[guest.id]["role"] == "SECONDARY_BEFORE"
+    edit = assignments + "/" + drafts[data.syd]["id"]
+    body = {"target_id": target.id, "notes": "", "version": drafts[data.syd]["version"]}
+    assert authz_client.put(edit, json={**body, "role": "NOT_A_ROLE"}).status_code == 422
+    assert authz_client.put(edit, json={**body, "role": "NATIONAL_TREASURER"}).status_code == 204
+
+    workbook = get_roster(
+        session, "sydney", event, settings, get_effective_access(session, data.actor)
+    )
+    assert {row.locked[5] for row in workbook.rows} == {"National Treasurer", "Secondary (Before)"}
+    dates = {"dates": [day.isoformat()]}
+    preview = authz_client.post(url + "/event-seva/preview", json=dates)
+    assert preview.status_code == 200, preview.text
+    assert {r["role"] for r in preview.json()["rows"]} == {"NATIONAL_TREASURER", "SECONDARY_BEFORE"}
+    confirm = authz_client.post(
+        url + "/event-seva/confirm",
+        json={
+            **dates,
+            "preview_token": preview.json()["preview_token"],
+        },
+    )
+    assert confirm.status_code == 200 and confirm.json()["created_count"] == 2, confirm.text
+    assert {d.submission_id: d.role.value for d in session.exec(select(TourEventSevaDay))} == {
+        data.syd: "NATIONAL_TREASURER",
+        guest.id: "SECONDARY_BEFORE",
+    }
+    assert session.exec(select(Seva.role)).one() == SevaRole.NATIONAL_TREASURER
 
 
 def test_event_seva_roster_is_scoped_and_survives_draft_removal(authz_client, session, data):

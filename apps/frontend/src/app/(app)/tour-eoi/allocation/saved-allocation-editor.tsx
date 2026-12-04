@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import { normalizeApiError } from "@/lib/api-error";
 import { feedback } from "@/lib/feedback";
+import type { TourHost } from "@/lib/tour-allocation";
 import type { AllocationChange } from "@/lib/tour-allocation-api";
 import { PlacementForm } from "./placement-form";
 
 type Placement = TourAllocationWorkspace["assignments"][number];
 
 export function SavedAllocationEditor({
+  host,
   baseline,
   latest,
   data,
@@ -16,6 +18,7 @@ export function SavedAllocationEditor({
   close,
   reload,
 }: {
+  host: TourHost;
   baseline: Placement;
   latest: Placement;
   data: TourAllocationWorkspace;
@@ -59,6 +62,7 @@ export function SavedAllocationEditor({
         </div>
       )}
       <PlacementForm
+        host={host}
         current={baseline}
         headingRef={heading}
         count={1}

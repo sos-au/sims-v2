@@ -25,6 +25,7 @@ from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.tour_allocation import (
+    STANDARD_TOUR_ROLES,
     TourAllocation,
     TourAllocationCandidate,
     TourAllocationContact,
@@ -750,6 +751,11 @@ def _capacity(
     return target.seva_area_id
 
 
+def _validate_role(destination: Destination, role: TourAllocationRole) -> None:
+    if destination != "sydney" and role not in STANDARD_TOUR_ROLES:
+        raise HTTPException(422, "This seva role is only available for Sydney EOI allocations.")
+
+
 def add(
     db: Session,
     destination: Destination,
@@ -762,6 +768,7 @@ def add(
     *,
     role: TourAllocationRole = TourAllocationRole.SEVADAR,
 ) -> None:
+    _validate_role(destination, role)
     if len(set(ids)) != len(ids):
         raise HTTPException(422, "Select each EOI only once.")
     area_id = _capacity(db, event, target_id, needed=len(ids))
@@ -877,6 +884,8 @@ def revise(
     role: TourAllocationRole | None = None,
 ) -> None:
     plan = _assignment(db, event, plan_id, version)
+    if role is not None:
+        _validate_role(destination, role)
     source = _source_rows(db, [plan.submission_id]).get(plan.submission_id)
     contact = _locked_contacts(db, [plan.submission_id]).get(plan.submission_id)
     people = candidates(db, destination, submission_id=plan.submission_id, config=config)

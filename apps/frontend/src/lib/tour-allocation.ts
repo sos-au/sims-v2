@@ -1,11 +1,20 @@
 import type { CurrentUser, TourAllocationCreate } from "@/lib/api-types";
+import { sevaRoleLabels } from "@/lib/seva-roles";
 
 export type TourAllocationRole = NonNullable<TourAllocationCreate["role"]>;
-export const tourRoleLabels = {
-  SEVADAR: "Sevadar",
+const standardTourRoles = {
+  SEVADAR: sevaRoleLabels.SEVADAR,
   HEAD_SEVADAR: "Head Incharge",
-  SECOND_INCHARGE: "Second Incharge",
+  SECOND_INCHARGE: sevaRoleLabels.SECOND_INCHARGE,
+} as const;
+const tourRoleLabels = {
+  ...sevaRoleLabels,
+  ...standardTourRoles,
 } as const satisfies Record<TourAllocationRole, string>;
+
+export function tourRolesForHost(host: TourHost) {
+  return host === "sydney" ? tourRoleLabels : standardTourRoles;
+}
 
 export function tourRoleLabel(role: TourAllocationRole | null | undefined) {
   return tourRoleLabels[role ?? "SEVADAR"];

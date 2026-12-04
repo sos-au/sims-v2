@@ -276,6 +276,7 @@ export function AllocationRoster({
     canAssign && picked.length > 0 && picked.length <= SELECTION_LIMIT ? (
       <PlacementForm
         key={directId ?? "bulk"}
+        host={host}
         personName={
           directId && picked.length === 1
             ? candidateById.get(directId)?.display_name
@@ -678,6 +679,7 @@ export function AllocationRoster({
                             <td colSpan={canReviewAvailability ? 6 : 5}>
                               <SavedAllocationEditor
                                 key={editing.version}
+                                host={host}
                                 baseline={editing}
                                 latest={a}
                                 data={data}

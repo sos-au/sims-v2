@@ -10256,7 +10256,7 @@ export interface components {
              */
             notes: string;
             /** @default SEVADAR */
-            role: components["schemas"]["TourAllocationRole"];
+            role: components["schemas"]["SevaRole"];
             /** Submission Ids */
             submission_ids: string[];
             /** Target Id */
@@ -10339,7 +10339,7 @@ export interface components {
              */
             notes: string;
             /** @default SEVADAR */
-            role: components["schemas"]["TourAllocationRole"];
+            role: components["schemas"]["SevaRole"];
             /** Submission Id */
             submission_id: string;
             /** Target Id */
@@ -10391,7 +10391,7 @@ export interface components {
             reviewed_comment?: string | null;
             /** Reviewed Tour Available */
             reviewed_tour_available?: boolean | null;
-            role: components["schemas"]["TourAllocationRole"];
+            role: components["schemas"]["SevaRole"];
             /** Sevadar Id */
             sevadar_id: string | null;
             /** Source Centre Name */
@@ -10412,11 +10412,6 @@ export interface components {
             /** Version */
             version: number;
         };
-        /**
-         * TourAllocationRole
-         * @enum {string}
-         */
-        TourAllocationRole: "SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE";
         /**
          * TourAllocationSetup
          * @description Public-to-planners event metadata, without any applicant data.
@@ -10465,7 +10460,7 @@ export interface components {
              * @default
              */
             notes: string;
-            role?: components["schemas"]["TourAllocationRole"] | null;
+            role?: components["schemas"]["SevaRole"] | null;
             /** Target Id */
             target_id: string;
             /** Version */
@@ -11224,7 +11219,7 @@ export interface components {
             ready_dates: string[];
             /** Replacements */
             replacements?: components["schemas"]["TourEventSevaReplacement"][];
-            role: components["schemas"]["TourAllocationRole"];
+            role: components["schemas"]["SevaRole"];
             /** Skipped Dates */
             skipped_dates: components["schemas"]["TourEventSevaSkippedDate"][];
         };
