@@ -19,6 +19,7 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.file import File
 from app.models.role_enum import Role, permission_id, role_id
+from app.models.sangat import Sangat
 from app.models.seva import Seva, SevaRole
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
@@ -829,6 +830,82 @@ def test_photo_only_for_readable_current_linked_headshot(authz_client, session, 
         )
     )
     assert_photos(None, None)
+
+
+def test_sydney_visitor_profile_details_require_access_to_actual_home(authz_client, session, data):
+    event = session.get(Event, data.syd_event)
+    source = session.get(TourEoiSubmission, data.syd)
+    visitor = make_sevadar(
+        session,
+        session.get(Centre, data.mel),
+        821,
+        "Private",
+        "Visitor",
+        status=SevadarStatus.ACTIVE,
+        birth_year=1990,
+    )
+    home_record = session.get(Sangat, visitor.sangat_id)
+    home_record.mobile = "0400000011"
+    source.external_reference_id, source.legacy_sevadar_id = "821", 821
+    source.sevadar_id, source.initials = visitor.id, "P.V."
+    area = SevaArea(
+        name="Desk",
+        code="SYD-DESK",
+        depth=1,
+        parent_centre_id=event.centre_id,
+        event_type_id=event.event_type_id,
+    )
+    session.add_all([home_record, source, area])
+    session.flush()
+    demand = SevaDemand(event_id=event.id, seva_area_id=area.id, required_count=1)
+    session.add(demand)
+    session.commit()
+    thumbnail = f"/api/v1/files/{_headshot(session, visitor).id}?variant=thumbnail"
+    url = f"{BASE}/sydney/{event.id}/assignments"
+    response = authz_client.post(url, json=_input(source.id, demand.id))
+    assert response.status_code == 204, response.text
+
+    def read():
+        result = authz_client.get(f"{BASE}/sydney", params={"event_id": event.id})
+        assert result.status_code == 200, result.text
+        (candidate,) = result.json()["candidates"]
+        (plan,) = result.json()["assignments"]
+        assert candidate["source_centre_id"] == event.centre_id
+        assert plan["eligible"] and plan["source_centre_name"] == "Sydney"
+        return candidate, plan
+
+    candidate, plan = read()
+    assert candidate["display_name"] == plan["display_name"] == "Private Visitor"
+    assert candidate["profile_centre_id"] == data.mel
+    assert candidate["age"] and candidate["phone_number"] == "0400000011"
+    assert candidate["photo_url"] == plan["photo_url"] == thumbnail
+
+    # This planner can read profiles in Sydney, but not at the visitor's home.
+    authz_client.set_user(
+        user_with(
+            session,
+            "syd-planner@example.test",
+            (Role.TOUR_COORDINATOR, event.centre_id),
+            (Role.CENTRE_ADMIN, event.centre_id),
+        )
+    )
+    candidate, plan = read()
+    assert candidate["display_name"] == plan["display_name"] == "P.V."
+    assert plan["photo_url"] is None
+    assert all(
+        candidate[key] is None
+        for key in (
+            "first_name",
+            "last_name",
+            "phone_number",
+            "age",
+            "attendance_12m",
+            "existing_seva",
+            "tour_seva_history",
+            "photo_url",
+            "profile_centre_id",
+        )
+    )
 
 
 def test_workspace_attendance_distinguishes_missing_evidence_from_zero(authz_client, session, data):
