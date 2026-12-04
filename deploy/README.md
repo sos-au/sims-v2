@@ -858,7 +858,9 @@ trap - EXIT HUP INT TERM
   contain it. If it is exposed or lost, stop service and obtain Security and
   centre-owner approval. Generate a new value with `openssl rand -hex 32`,
   update `.env` with mode `0600`, and run `simsctl update`. Then a national
-  admin enters the feed key again in **Settings → Tour EOI feed**.
+  admin enters the feed key again in **Settings → Tour EOI feed**. If a copy of
+  the database or a backup may also be exposed, ask the tour EOI operator to
+  revoke the feed key and issue a new one, and enter the new key instead.
 - A backup does not contain `.env`. Reconstruct host paths, DNS, image names
   and Cloudflare credentials from `deploy/.env.example`, the approved
   deployment register and the named network/DNS owner. Never reuse
