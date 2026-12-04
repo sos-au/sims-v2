@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { Pagination } from "@/components/pagination";
-import { roleLabel } from "@/components/primitives";
 import {
   Dialog,
   DialogContent,
@@ -232,6 +231,14 @@ function ReviewRows({ preview }: { preview: TourEventSevaPreview }) {
                         {dates(row.already_assigned_dates)}
                       </div>
                     )}
+                    {row.replacements?.map((replacement, index) => (
+                      <div key={`${replacement.date}:${index}`}>
+                        <strong>
+                          Replace {replacement.previous_area_label}:
+                        </strong>{" "}
+                        {labels.get(replacement.date) ?? replacement.date}
+                      </div>
+                    ))}
                     {row.skipped_dates.map((s) => (
                       <div key={s.date}>
                         <strong>Skipped:</strong> {labels.get(s.date) ?? s.date}{" "}
@@ -276,6 +283,8 @@ function PublishDialog({
   const review = useEventSevaPreview(host, event.id);
   const confirm = useConfirmEventSeva(host, event.id);
   const pending = review.isPending || confirm.isPending;
+  const hasReplacements =
+    preview?.rows.some((row) => row.replacements?.length) ?? false;
   async function getPreview() {
     setError("");
     try {
@@ -297,6 +306,7 @@ function PublishDialog({
         await confirm.mutateAsync({
           dates: preview.dates,
           preview_token: preview.preview_token,
+          ...(hasReplacements ? { confirm_replacements: true } : {}),
         }),
       );
     } catch (err) {
@@ -345,10 +355,20 @@ function PublishDialog({
             <div className={styles.body} role="status">
               <p>
                 <strong>
-                  {countLabel(result.created_count, "assignment")} saved.
+                  {countLabel(result.created_count, "roster day")} saved.
                 </strong>{" "}
                 {result.already_assigned_count} already assigned ·{" "}
                 {result.skipped_count} skipped.
+                {!!result.replaced_count && (
+                  <>
+                    {" "}
+                    {countLabel(
+                      result.replaced_count,
+                      "previous team day",
+                    )}{" "}
+                    replaced.
+                  </>
+                )}
               </p>
             </div>
             <div className={dialog.footer}>
@@ -367,13 +387,22 @@ function PublishDialog({
         ) : (
           <>
             {preview ? (
-              <ReviewRows preview={preview} />
+              <>
+                {hasReplacements && (
+                  <p className={styles.body}>
+                    This replaces the previous published team on the listed
+                    dates. Manually added Seva stays in SIMS.
+                  </p>
+                )}
+                <ReviewRows preview={preview} />
+              </>
             ) : (
               <div className={styles.body}>
                 <p>
-                  This includes all planned allocations for this event,
-                  regardless of the filters on the table. You’ll see who can be
-                  assigned on each day before anything is saved.
+                  Choose days for all planned allocations, regardless of table
+                  filters. EOI date answers do not restrict these dates, even
+                  when someone marked a day unavailable. Review the assignments
+                  before saving.
                 </p>
                 <fieldset disabled={pending}>
                   <DateSelection
@@ -421,7 +450,9 @@ function PublishDialog({
                 >
                   {confirm.isPending
                     ? "Saving…"
-                    : `Save ${countLabel(preview.ready_count, "assignment")}`}
+                    : hasReplacements
+                      ? "Save and replace previous team"
+                      : `Save ${countLabel(preview.ready_count, "roster day")}`}
                 </button>
               ) : (
                 <button
@@ -504,12 +535,7 @@ function PublishedRoster({
                 </td>
                 <td>
                   {row.seva_area_label}{" "}
-                  <small>
-                    Role:{" "}
-                    {row.role === "HEAD_SEVADAR"
-                      ? tourRoleLabel(row.role)
-                      : roleLabel(row.role ?? "SEVADAR")}
-                  </small>
+                  <small>Role: {tourRoleLabel(row.role)}</small>
                 </td>
                 <td>{labelDate(row.service_date)}</td>
               </tr>

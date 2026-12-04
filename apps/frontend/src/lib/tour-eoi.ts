@@ -248,11 +248,11 @@ export function runSummary(run: TourEoiRun | null | undefined) {
   );
 }
 
-function toCount(raw: string): number | undefined {
+function toCount(raw: string, max: number): number | undefined {
   if (raw === "") return undefined;
   const n = Number(raw);
   return Number.isFinite(n)
-    ? Math.min(Math.max(Math.trunc(n), 0), ATTENDANCE_MAX)
+    ? Math.min(Math.max(Math.trunc(n), 0), max)
     : undefined;
 }
 
@@ -261,9 +261,10 @@ export function attendanceBounds(
   op: AttendanceOp,
   a: string,
   b: string,
+  max = ATTENDANCE_MAX,
 ): { min?: number; max?: number } | null {
-  const x = toCount(a);
-  const y = toCount(b);
+  const x = toCount(a, max);
+  const y = toCount(b, max);
   if (!op) return {};
   if (op === "between") {
     // Either box alone still filters: "between [ ] and 5" means 0 to 5.
@@ -275,7 +276,7 @@ export function attendanceBounds(
   if (x === undefined) return {};
   switch (op) {
     case "gt":
-      return x + 1 > ATTENDANCE_MAX ? null : { min: x + 1 };
+      return x === max ? null : { min: x + 1 };
     case "gte":
       return { min: x };
     case "lt":

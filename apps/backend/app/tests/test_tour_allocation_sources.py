@@ -11,15 +11,18 @@ from app.core.time import utc_now
 from app.models.audit_log import AuditLog
 from app.models.base import new_uuid
 from app.models.centre import Centre
-from app.models.role_enum import Role
+from app.models.role_enum import Role, permission_id, role_id
 from app.models.sangat import SangatStatus
 from app.models.sevadar import SevadarStatus
+from app.models.tour_allocation import TourAllocationContact
 from app.models.tour_eoi import TourEoiSubmission
+from app.models.user import RolePermission
 from app.services.tour_allocation_candidates import (
     candidates,
     host_centre,
     matching_home_centre_ids,
 )
+from app.services.tour_allocation_identity import identity_signature
 from app.tests.tour_eoi_support import (
     API,
     make_centre,
@@ -178,6 +181,9 @@ def test_guest_review_explicit_scoped_audited_and_reversible(session, authz_clie
     (guest,) = list_response.json()["items"]
     assert guest["guest_name"] == "Test Person" and guest["sevadar_id"] is None
     item_url = f"{base}/{row.id}"
+    detail = authz_client.get(item_url)
+    assert detail.status_code == 200 and detail.json() == guest
+    assert authz_client.get(item_url.replace("/melbourne/", "/sydney/")).status_code == 404
     assert authz_client.get(item_url + "/people?search=Test%20Person").json() == [
         {
             "sevadar_id": person.id,
@@ -205,9 +211,10 @@ def test_guest_review_explicit_scoped_audited_and_reversible(session, authz_clie
     ]
     with run_lock_held_elsewhere():
         assert match(person.id, guest["revision"]).status_code == 409
-    confirmed = match(person.id, guest["revision"])
+    confirmed = match(person.id, detail.json()["revision"])
     assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["sevadar_id"] == person.id
+    assert authz_client.get(item_url).json() == confirmed.json()
     assert match(None, guest["revision"]).status_code == 409
     assert authz_client.get(base + "?status=matched").json()["total"] == 1
     assert authz_client.get(base).json()["total"] == 0
@@ -285,12 +292,14 @@ def test_review_queue_rejects_foreign_verified_or_stale_rows_and_non_admins(
         hidden = _mirror(
             session, centres["HBA"], "tasmania", **({"identity_mode": "guest"} | flags)
         )
+        assert authz_client.get(f"{base}/{hidden.id}").status_code == 404
         assert authz_client.get(f"{base}/{hidden.id}/people?search=Test").status_code == 404
     assert authz_client.get(base).json()["total"] == 1
     authz_client.set_user(
         user_with(session, "coord@example.test", (Role.CENTRE_ADMIN, centres["HBA"].id))
     )
     assert authz_client.get(base).status_code == 403
+    assert authz_client.get(f"{base}/{row.id}").status_code == 403
     assert authz_client.get(f"{base}/{row.id}/people?search=Test").status_code == 403
     assert (
         authz_client.put(
@@ -308,6 +317,92 @@ def test_review_queue_rejects_foreign_verified_or_stale_rows_and_non_admins(
     )
 
 
+def test_guest_detail_excludes_host_only_planners_and_contact_confirmed_guests(
+    session, authz_client, centres, guest_case
+):
+    guest, person, _, planner = guest_case
+    url = f"{API}/tour-eoi/allocation/melbourne/guests/{guest.id}"
+    coordinator = user_with(
+        session, "host@example.test", (Role.TOUR_COORDINATOR, centres["MEL"].id)
+    )
+    authz_client.set_user(coordinator)
+    assert authz_client.get(url).status_code == 403
+
+    authz_client.set_user(planner)
+    session.add(
+        TourAllocationContact(
+            submission_id=guest.id,
+            identity_hash=identity_signature(guest),
+            confirmed_host="melbourne",
+            confirmed_sevadar_id=person.id,
+        )
+    )
+    session.commit()
+    assert authz_client.get(url).status_code == 404
+
+
+def test_guest_search_and_confirmation_require_current_read_at_the_sims_home_centre(
+    session, centres, authz_client, guest_case
+):
+    guest, source_person, _, _ = guest_case
+    host_person = _person(session, centres["MEL"])
+    url = f"{API}/tour-eoi/allocation/melbourne/guests/{guest.id}"
+    people = url + "/people?search=1234"
+    revision = authz_client.get(url).json()["revision"]
+    assert {p["sevadar_id"] for p in authz_client.get(people).json()} == {
+        source_person.id,
+        host_person.id,
+    }
+    linked_guest = _mirror(
+        session, centres["HBA"], "tasmania", identity_mode="guest", guest_name="Already Reviewed"
+    )
+    linked_url = f"{API}/tour-eoi/allocation/melbourne/guests/{linked_guest.id}"
+    linked = authz_client.put(
+        linked_url + "/match",
+        json={
+            "sevadar_id": host_person.id,
+            "revision": authz_client.get(linked_url).json()["revision"],
+        },
+    )
+    assert linked.status_code == 200, linked.text
+    # The planner keeps national tour management but now only has profile
+    # read permission at the guest's actual source home (Launceston).
+    grant = session.exec(
+        select(RolePermission).where(
+            RolePermission.role_id == role_id(Role.NATIONAL_ADMIN),
+            RolePermission.permission_id == permission_id("sevadar.read"),
+        )
+    ).one()
+    session.delete(grant)
+    session.commit()
+    authz_client.set_user(
+        user_with(
+            session,
+            "source-reader@example.test",
+            (Role.NATIONAL_ADMIN, None),
+            (Role.CENTRE_ADMIN, centres["LST"].id),
+        )
+    )
+    assert [p["sevadar_id"] for p in authz_client.get(people).json()] == [source_person.id]
+    denied = authz_client.put(
+        url + "/match", json={"sevadar_id": host_person.id, "revision": revision}
+    )
+    assert denied.status_code in {403, 422}
+    assert authz_client.get(url).json()["sevadar_id"] is None
+    # A hidden profile is not an unmatched guest. No overwriting the existing
+    # link, even with a fresh revision and a different, readable target.
+    protected = authz_client.get(linked_url).json()
+    assert protected["is_linked"] is True
+    assert protected["sevadar_id"] is None and protected["display_name"] is None
+    for target in (source_person.id, None):
+        denied = authz_client.put(
+            linked_url + "/match", json={"sevadar_id": target, "revision": protected["revision"]}
+        )
+        assert denied.status_code == 403
+    session.refresh(linked_guest)
+    assert linked_guest.sevadar_id == host_person.id
+
+
 def test_disabling_guest_feed_immediately_revokes_review_and_allocation(
     monkeypatch, session, authz_client, guest_case
 ):
@@ -321,6 +416,7 @@ def test_disabling_guest_feed_immediately_revokes_review_and_allocation(
     assert confirmed.status_code == 200
     monkeypatch.setattr(settings, "TOUR_EOI_INCLUDE_GUESTS", False)
     assert authz_client.get(base).json()["total"] == 0
+    assert authz_client.get(f"{base}/{guest.id}").status_code == 404
     assert (
         authz_client.put(
             url, json={"sevadar_id": None, "revision": confirmed.json()["revision"]}
@@ -438,7 +534,7 @@ def test_unlinked_verified_latest_per_source_ref_and_never_bypasses_match_uncert
     assert [p.submission_id for p in candidates(session, "melbourne")] == [current.id]
 
 
-def test_host_only_sources_do_not_inherit_host_identity_and_guest_search(
+def test_host_storage_does_not_infer_host_identity_but_guests_can_search_the_host(
     session, authz_client, monkeypatch
 ):
     monkeypatch.setattr(settings, "TOUR_EOI_INCLUDE_GUESTS", True)
@@ -468,14 +564,10 @@ def test_host_only_sources_do_not_inherit_host_identity_and_guest_search(
     base = f"{API}/tour-eoi/allocation/melbourne/guests"
     (pending,) = authz_client.get(base).json()["items"]
     assert pending["source_centre_name"] == "Adelaide"
-    assert authz_client.get(f"{base}/{guest.id}/people?search=1234").json() == []
-    assert (
-        authz_client.put(
-            f"{base}/{guest.id}/match",
-            json={"sevadar_id": local.id, "revision": pending["revision"]},
-        ).status_code
-        == 422
-    )
+    assert [
+        p["sevadar_id"] for p in authz_client.get(f"{base}/{guest.id}/people?search=1234").json()
+    ] == [local.id]
+    assert authz_client.get(f"{base}/{guest.id}").json()["sevadar_id"] is None
 
     old_link = _mirror(
         session, host, "adelaide", local, identity_mode="guest", guest_name="EOI applicant"
@@ -497,9 +589,9 @@ def test_host_only_sources_do_not_inherit_host_identity_and_guest_search(
     adl_person = _person(session, adl)
     for slug, home in [("adelaide", adl), ("tasmania", hobart), ("darwin", darwin)]:
         assert matching_home_centre_ids(session, slug, host.id) == {home.id}
-    assert [
+    assert {
         p["sevadar_id"] for p in authz_client.get(f"{base}/{guest.id}/people?search=1234").json()
-    ] == [adl_person.id]
+    } == {adl_person.id, local.id}
     # A new local record means verified Adelaide needs (re)sync for true matching.
     assert valid["adelaide"].id not in {c.submission_id for c in candidates(session, "melbourne")}
 

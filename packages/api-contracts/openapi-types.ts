@@ -3814,6 +3814,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-eoi/allocation/{destination}/guests/{guest_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Guest For Review
+         * @description Open one source-scoped guest for review without paging through the setup queue.
+         */
+        get: operations["get_guest_for_review_api_v1_tour_eoi_allocation__destination__guests__guest_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/allocation/{destination}/guests/{guest_id}/match": {
         parameters: {
             query?: never;
@@ -8439,6 +8459,11 @@ export interface components {
             guest_name: string | null;
             /** Id */
             id: string;
+            /**
+             * Is Linked
+             * @default false
+             */
+            is_linked: boolean;
             /** Revision */
             revision: string;
             /** Sevadar Id */
@@ -10231,7 +10256,7 @@ export interface components {
              */
             notes: string;
             /** @default SEVADAR */
-            role: components["schemas"]["TourAllocationRole"];
+            role: components["schemas"]["SevaRole"];
             /** Submission Ids */
             submission_ids: string[];
             /** Target Id */
@@ -10251,14 +10276,20 @@ export interface components {
              * @description Age reached this calendar year, from a readable SIMS profile.
              */
             age?: number | null;
-            /** Attendance 12M */
+            /**
+             * Attendance 12M
+             * @description Distinct attendance days in the selected period (last 12 months by default). Zero requires earlier dated attendance; null means no readable attendance evidence is available by the end of the period.
+             */
             attendance_12m?: number | null;
             /** Availability */
             availability: string;
             /** Display Name */
             display_name: string;
-            /** Existing Seva */
-            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][];
+            /**
+             * Existing Seva
+             * @description Current SIMS seva; null when the profile could not be assessed.
+             */
+            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][] | null;
             /** External Reference Id */
             external_reference_id: string | null;
             /** First Name */
@@ -10277,6 +10308,11 @@ export interface components {
             phone_number?: string | null;
             /** Photo Url */
             photo_url?: string | null;
+            /**
+             * Profile Centre Id
+             * @description SIMS profile home centre; present only when readable.
+             */
+            profile_centre_id?: string | null;
             /** Sevadar Id */
             sevadar_id: string | null;
             /** Source Centre Id */
@@ -10287,6 +10323,11 @@ export interface components {
             source_location_slug?: string | null;
             /** Submission Id */
             submission_id: string;
+            /**
+             * Tour Seva History
+             * @description Master Tour areas in the two calendar years before the selected event, newest year first. Null when the profile or selected event year is unavailable.
+             */
+            tour_seva_history?: components["schemas"]["TourSevaHistoryEntry"][] | null;
             /** Unavailable Dates */
             unavailable_dates: string[] | null;
         };
@@ -10298,7 +10339,7 @@ export interface components {
              */
             notes: string;
             /** @default SEVADAR */
-            role: components["schemas"]["TourAllocationRole"];
+            role: components["schemas"]["SevaRole"];
             /** Submission Id */
             submission_id: string;
             /** Target Id */
@@ -10319,14 +10360,20 @@ export interface components {
         };
         /** TourAllocationRead */
         TourAllocationRead: {
-            /** Attendance 12M */
+            /**
+             * Attendance 12M
+             * @description Distinct attendance days in the selected period (last 12 months by default). Zero requires earlier dated attendance; null means no readable attendance evidence is available by the end of the period.
+             */
             attendance_12m?: number | null;
             /** Display Name */
             display_name: string;
             /** Eligible */
             eligible: boolean;
-            /** Existing Seva */
-            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][];
+            /**
+             * Existing Seva
+             * @description Current SIMS seva; null when the profile could not be assessed.
+             */
+            existing_seva?: components["schemas"]["TourEoiExistingSevaRead"][] | null;
             /** Id */
             id: string;
             /** Last Tour Areas */
@@ -10344,7 +10391,7 @@ export interface components {
             reviewed_comment?: string | null;
             /** Reviewed Tour Available */
             reviewed_tour_available?: boolean | null;
-            role: components["schemas"]["TourAllocationRole"];
+            role: components["schemas"]["SevaRole"];
             /** Sevadar Id */
             sevadar_id: string | null;
             /** Source Centre Name */
@@ -10357,14 +10404,14 @@ export interface components {
             target_id: string;
             /** Target Label */
             target_label: string;
+            /**
+             * Tour Seva History
+             * @description Master Tour areas in the two calendar years before the selected event, newest year first. Null when the profile or selected event year is unavailable.
+             */
+            tour_seva_history?: components["schemas"]["TourSevaHistoryEntry"][] | null;
             /** Version */
             version: number;
         };
-        /**
-         * TourAllocationRole
-         * @enum {string}
-         */
-        TourAllocationRole: "SEVADAR" | "HEAD_SEVADAR" | "SECOND_INCHARGE";
         /**
          * TourAllocationSetup
          * @description Public-to-planners event metadata, without any applicant data.
@@ -10413,7 +10460,7 @@ export interface components {
              * @default
              */
             notes: string;
-            role?: components["schemas"]["TourAllocationRole"] | null;
+            role?: components["schemas"]["SevaRole"] | null;
             /** Target Id */
             target_id: string;
             /** Version */
@@ -11038,6 +11085,8 @@ export interface components {
             /** Sevadar Status */
             sevadar_status?: string | null;
             submission?: components["schemas"]["TourEoiRowSubmissionRead"] | null;
+            /** Tour Seva History */
+            tour_seva_history?: components["schemas"]["TourEoiTourSevaRead"][] | null;
         };
         /** TourEoiSourceCreate */
         TourEoiSourceCreate: {
@@ -11093,6 +11142,30 @@ export interface components {
             /** Stale */
             stale: boolean;
         };
+        /**
+         * TourEoiTourSevaRead
+         * @description One recorded Master Tour assignment or event-only roster day.
+         */
+        TourEoiTourSevaRead: {
+            /** Area */
+            area?: string | null;
+            /** Category */
+            category?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /** Event */
+            event: string;
+            /** Id */
+            id: string;
+            /** Role */
+            role: string;
+            /** Start Date */
+            start_date?: string | null;
+            /** Sub Area */
+            sub_area?: string | null;
+            /** Year */
+            year?: number | null;
+        };
         /** TourError */
         TourError: {
             /** Detail */
@@ -11102,6 +11175,11 @@ export interface components {
         };
         /** TourEventSevaConfirm */
         TourEventSevaConfirm: {
+            /**
+             * Confirm Replacements
+             * @default false
+             */
+            confirm_replacements: boolean;
             /** Dates */
             dates: string[];
             /** Preview Token */
@@ -11139,9 +11217,21 @@ export interface components {
             display_name: string;
             /** Ready Dates */
             ready_dates: string[];
-            role: components["schemas"]["TourAllocationRole"];
+            /** Replacements */
+            replacements?: components["schemas"]["TourEventSevaReplacement"][];
+            role: components["schemas"]["SevaRole"];
             /** Skipped Dates */
             skipped_dates: components["schemas"]["TourEventSevaSkippedDate"][];
+        };
+        /** TourEventSevaReplacement */
+        TourEventSevaReplacement: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Previous Area Label */
+            previous_area_label: string;
         };
         /** TourEventSevaResult */
         TourEventSevaResult: {
@@ -11149,6 +11239,11 @@ export interface components {
             already_assigned_count: number;
             /** Created Count */
             created_count: number;
+            /**
+             * Replaced Count
+             * @default 0
+             */
+            replaced_count: number;
             /** Skipped Count */
             skipped_count: number;
         };
@@ -11195,6 +11290,13 @@ export interface components {
             date: string;
             /** Reason */
             reason: string;
+        };
+        /** TourSevaHistoryEntry */
+        TourSevaHistoryEntry: {
+            /** Area */
+            area: string | null;
+            /** Year */
+            year: number;
         };
         /**
          * TourSignatureAlgorithm
@@ -19860,6 +19962,9 @@ export interface operations {
         parameters: {
             query?: {
                 event_id?: string | null;
+                attendance_period?: "12m" | "6m" | "1m" | "custom";
+                attendance_from?: string | null;
+                attendance_to?: string | null;
             };
             header?: never;
             path: {
@@ -20049,6 +20154,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GuestPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_guest_for_review_api_v1_tour_eoi_allocation__destination__guests__guest_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                destination: "melbourne" | "sydney" | "perth";
+                guest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewedGuest"];
                 };
             };
             /** @description Validation Error */

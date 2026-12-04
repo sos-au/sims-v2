@@ -7,6 +7,7 @@ from zipfile import ZipFile
 
 import pytest
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 from sqlmodel import select
 
 from app.api.deps import _get_current_auth_session
@@ -24,6 +25,7 @@ from app.services.tour_availability_workbook import (
     build_workbook,
     parse_workbook,
 )
+from app.tests.export_assertions import UUID_TEXT_RE
 from app.tests.test_tour_allocation import BASE, _input, data  # noqa: F401 (fixture)
 from app.tests.tour_eoi_support import user_with
 
@@ -75,7 +77,7 @@ def _archive(client, sheet):
     res = client.get(_url(sheet))
     assert res.status_code == 200, res.text[:200] if res.status_code != 200 else ""
     assert res.headers["content-type"].startswith("application/zip")
-    assert res.headers["content-disposition"].endswith('.zip"')
+    assert res.headers["content-disposition"] == 'attachment; filename="melbourne-allocations.zip"'
     with ZipFile(BytesIO(res.content)) as archive:
         return {name: archive.read(name) for name in archive.namelist()}
 
@@ -223,6 +225,33 @@ def test_area_comment_only_then_master_clear_preserves_planner_notes_and_other_a
 def test_archive_scopes_include_empty_areas_and_cannot_be_relabelled(authz_client, sheet):
     files = _archive(authz_client, sheet)
     assert set(files) == {"Master.xlsx", "Kitchen.xlsx", "Parking.xlsx"}
+    allocation_id = _row(authz_client, sheet)["id"]
+    for filename, payload in files.items():
+        with BytesIO(payload) as stream:
+            book = load_workbook(stream)
+        assert book.sheetnames == ["Allocations"]
+        ws = book["Allocations"]
+        assert ws.protection.sheet
+        allocation_column = next(c.column for c in ws[2] if c.value == "Allocation ID")
+        expected = {"B1": sheet.event}
+        if filename != "Master.xlsx":
+            expected["F1"] = sheet.a if filename == "Kitchen.xlsx" else sheet.b
+        if filename != "Parking.xlsx":
+            expected[f"{get_column_letter(allocation_column)}3"] = allocation_id
+        # Only the event, the optional area and the allocation ID may appear
+        # as UUIDs; all must be in protected, hidden round-trip metadata.
+        identifiers = {}
+        for row in ws.iter_rows():
+            for cell in row:
+                if UUID_TEXT_RE.search(str(cell.value)):
+                    assert cell.protection.locked
+                    assert (
+                        ws.row_dimensions[cell.row].hidden
+                        or ws.column_dimensions[cell.column_letter].hidden
+                    )
+                    identifiers[cell.coordinate] = cell.value
+        assert identifiers == expected
+        book.close()
     master, kitchen, parking = [parse_workbook(files[name]) for name in files]
     assert master.area_id is None and kitchen.area_id == sheet.a and parking.area_id == sheet.b
     assert len(master.rows) == len(kitchen.rows) == 1 and not parking.rows

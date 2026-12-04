@@ -18,7 +18,6 @@ from app.models.tour_allocation import TourAllocation, TourAllocationRole, TourE
 from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission
 from app.services import tour_event_seva
 from app.services.auth import get_effective_access
-from app.services.tour_event_dates import day_exclusions
 from app.tests.test_tour_allocation import _input, data  # noqa: F401
 from app.tests.tour_eoi_support import user_with
 
@@ -80,42 +79,41 @@ def set_draft_role(session, source, role):
     session.commit()
 
 
-def test_current_form_answers_only_negatives_win_and_unknowns_fail_closed(
-    session, scheduled, authz_client
+@pytest.mark.parametrize("availability", ["yes", "partial"])
+def test_planner_dates_override_dated_eoi_answers_even_if_answers_change_before_saving(
+    session, scheduled, authz_client, availability
 ):
     s = scheduled
     planned(s, authz_client, s.mel_eoi)
     sub = session.get(TourEoiSubmission, s.mel_eoi)
-    sub.availability = "partial"
+    sub.availability = availability
     sub.unavailable_dates = ["22 April 2090"]
-    sub.answers = {"tour": True, "other": True}
-    for remote, form, prompt in (
-        ("tour", sub.form_id, "Are you available for Tour Week — 21–22 April 2090?"),
-        ("other", new_uuid(), "Are you available on 23 April 2090?"),
-    ):
-        session.add(
-            TourEoiQuestion(
-                centre_id=s.mel,
-                location_slug="melbourne",
-                form_id=form,
-                remote_id=remote,
-                question_type="yes_no",
-                prompt=prompt,
-                position=1,
-            )
+    sub.answers = {"monday": False}
+    session.add(
+        TourEoiQuestion(
+            centre_id=s.mel,
+            location_slug="melbourne",
+            form_id=sub.form_id,
+            remote_id="monday",
+            question_type="yes_no",
+            prompt="Are you available on 21 April 2090?",
+            position=1,
         )
+    )
     session.add(sub)
     session.commit()
     state = show(session, s)
-    assert state.ready_count == 1 and state.skipped_count == 2
-    assert state.rows[0].ready_dates == [MON]
-    assert state.rows[0].skipped_dates[0].reason.startswith("The applicant")
-    assert state.rows[0].skipped_dates[1].reason.startswith("No confirmed")
-    assert apply(session, s, state).created_count == 1
-    rows = session.exec(select(Seva)).all()
-    assert [(r.start_date, r.end_date) for r in rows] == [(MON, MON)]
+    assert state.rows[0].ready_dates == DAYS
+    assert state.skipped_count == 0
+    sub.answers = {"monday": True}
     sub.unavailable_dates = ["Friday"]
-    assert set(day_exclusions(sub, [], DAYS)) == set(DAYS)
+    session.add(sub)
+    session.commit()
+    assert apply(session, s, state).created_count == 3
+    assert set(session.exec(select(TourEventSevaDay.service_date))) == set(DAYS)
+    seva = session.exec(select(Seva)).one()
+    assert (seva.start_date, seva.end_date) == (MON, WED)
+    assert sub.answers == {"monday": True} and sub.unavailable_dates == ["Friday"]
 
 
 def test_event_scoped_additive_retry_and_existing_ordinary_overlap(
@@ -141,6 +139,7 @@ def test_event_scoped_additive_retry_and_existing_ordinary_overlap(
         "created_count": 0,
         "already_assigned_count": 3,
         "skipped_count": 0,
+        "replaced_count": 0,
     }
     roster = session.exec(select(TourEventSevaDay).order_by(TourEventSevaDay.service_date)).all()
     assert [day.seva_id for day in roster[:2]] == [original.id, original.id]
@@ -162,9 +161,9 @@ def test_stale_preview_rollback_and_out_of_bounds(session, scheduled, authz_clie
     s = scheduled
     planned(s, authz_client, s.mel_eoi)
     state = show(session, s)
-    sub = session.get(TourEoiSubmission, s.mel_eoi)
-    sub.unavailable_dates = ["22 April 2090"]
-    session.add(sub)
+    target = session.get(SevaDemand, s.a)
+    target.required_count += 1
+    session.add(target)
     session.commit()
     with pytest.raises(HTTPException) as changed:
         apply(session, s, state)
@@ -334,23 +333,6 @@ def test_two_confirmations_and_draft_deletion_do_not_duplicate(
             assert len(db.exec(select(TourEventSevaDay)).all()) == 1
     finally:
         engine.dispose()
-
-
-def test_overall_yes_is_limited_to_form_dates_and_not_other_yes_no_prompts(session, scheduled):
-    sub = session.get(TourEoiSubmission, scheduled.mel_eoi)
-    other_year = date(2091, 4, 21)
-    availability = TourEoiQuestion(remote_id="dated", prompt="Are you available on 21 April 2090?")
-    unrelated = TourEoiQuestion(remote_id="meal", prompt="Are you available for catering?")
-    sub.answers = {"meal": False}
-    assert set(day_exclusions(sub, [availability, unrelated], [MON, TUE, other_year])) == {
-        TUE,
-        other_year,
-    }
-    assert day_exclusions(sub, [unrelated], [MON, TUE]) == {}
-    sub.availability = "partial"
-    sub.answers = {"meal": True, "dated": True}
-    availability.prompt = "Are you available on 31 April 2090?"
-    assert set(day_exclusions(sub, [availability, unrelated], DAYS)) == set(DAYS)
 
 
 def test_manual_change_to_published_seva_is_not_recreated_or_counted_as_live(

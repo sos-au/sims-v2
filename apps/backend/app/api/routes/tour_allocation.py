@@ -181,7 +181,14 @@ def confirm_tour_event_seva(
     access: CurrentAccess,
 ) -> TourEventSevaResult:
     return publication.confirm(
-        db, destination, event_id, body.dates, body.preview_token, access, user.id
+        db,
+        destination,
+        event_id,
+        body.dates,
+        body.preview_token,
+        access,
+        user.id,
+        confirm_replacements=body.confirm_replacements,
     )
 
 
@@ -255,8 +262,15 @@ def _readable_profiles(
 
 @router.get("/{destination}")
 def get_tour_allocation(
-    destination: Destination, db: SessionDep, access: CurrentAccess, event_id: str | None = None
+    destination: Destination,
+    db: SessionDep,
+    access: CurrentAccess,
+    event_id: str | None = None,
+    attendance_period: eoi.AttendancePeriod = "12m",
+    attendance_from: date | None = None,
+    attendance_to: date | None = None,
 ) -> TourAllocationWorkspace:
+    custom_window = eoi._custom_attendance_window(attendance_period, attendance_from, attendance_to)
     result = plans.workspace(db, destination, event_id, access=access)
     matched = [p for p in result.candidates if p.sevadar_id is not None]
     # Archived tours have no candidate rows. Workspace retains the validated
@@ -288,16 +302,23 @@ def get_tour_allocation(
         for person in matched:
             if person.sevadar_id and person.sevadar_id in profiles:
                 profile = profiles[person.sevadar_id]
+                person.profile_centre_id = profile.home_id
                 today = local_dates[profile.home_id]
                 person.photo_url = profile.photo_url
                 person.age = eoi._age(profile.birth_year, today.year)
                 groups[today].append(person)
         for today, people in groups.items():
-            start, _ = eoi._attendance_window("12m", None, None, today)
+            if custom_window is not None:
+                window = custom_window
+            else:
+                start, _ = eoi._attendance_window(attendance_period, None, None, today)
+                window = (start, today)
             for i in range(0, len(people), 500):
                 batch = people[i : i + 500]
                 ids = {person.sevadar_id for person in batch if person.sevadar_id is not None}
-                attendance = eoi._attendance_by_sevadar(db, ids, "all", (start, today))
+                attendance = eoi._attendance_by_sevadar(
+                    db, ids, "all", window, include_recorded_zeros=True
+                )
                 seva = eoi._existing_seva_by_sevadar(db, ids, paths, today, started_only=True)
                 prior = eoi._last_tour_history_by_sevadar(
                     db,
@@ -310,9 +331,11 @@ def get_tour_allocation(
                 for person in batch:
                     if person.sevadar_id is None:
                         continue
-                    person.attendance_12m = attendance.get(person.sevadar_id, 0)
+                    person.attendance_12m = attendance.get(person.sevadar_id)
                     person.existing_seva = seva.get(person.sevadar_id, [])
                     history = prior.get(person.sevadar_id)
+                    if tour_start is not None:
+                        person.tour_seva_history = history.prior_year_areas if history else []
                     if history is not None:
                         person.last_tour_seva = history.representative
                         person.last_tour_areas = history.areas
@@ -324,6 +347,7 @@ def get_tour_allocation(
                 draft.existing_seva = p.existing_seva
                 draft.last_tour_seva = p.last_tour_seva
                 draft.last_tour_areas = p.last_tour_areas
+                draft.tour_seva_history = p.tour_seva_history
     return result
 
 

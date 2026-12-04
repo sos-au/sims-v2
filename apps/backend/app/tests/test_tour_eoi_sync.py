@@ -21,9 +21,11 @@ from app.models.sevadar import SevadarStatus
 from app.models.tour_allocation import TourAllocationContact
 from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission, TourEoiSyncRun
 from app.services import tour_eoi_sync
+from app.services.tour_allocation_candidates import candidates
 from app.services.tour_allocation_identity import effective_person, identity_signature
 from app.services.tour_eoi_client import FORMAT_ERROR
 from app.tests.tour_eoi_support import (
+    API,
     KEY,
     answers_fixture_payload,
     configure,
@@ -241,6 +243,120 @@ def test_one_run_fetches_and_mirrors_every_configured_location(session, mel, mon
     assert rows[syd_item["id"]].sevadar_id == syd_person.id
 
 
+def test_sydney_verified_visitors_become_sydney_candidates_by_exact_id(session, mel, monkeypatch):
+    syd = make_centre(session, "SYD", "Sydney")
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "sydney:SYD")
+    legacy = make_sevadar(session, mel, 842, "Test", "Legacy", status=SevadarStatus.ACTIVE)
+    card = make_sevadar(session, mel, None, "Test", "Card", status=SevadarStatus.ACTIVE)
+    card.card_id = "00315"
+    session.add(card)
+    session.commit()
+    items = [item(1, "842", "T.L."), item(2, "00315", "TC", availability="partial")]
+    feed = {**payload(items), "location": "sydney"}
+
+    assert _sync(session, feed).status == "SUCCEEDED"
+    rows = _rows(session)
+    for entry, person in zip(items, (legacy, card), strict=True):
+        row = rows[entry["id"]]
+        assert (row.match_status, row.sevadar_id, row.centre_id) == ("MATCHED", person.id, syd.id)
+    assert {
+        (p.sevadar_id, p.source_location_slug, p.source_centre_id, p.source_centre_name)
+        for p in candidates(session, "sydney")
+    } == {(p.id, "sydney", syd.id, "Sydney") for p in (legacy, card)}
+    assert candidates(session, "melbourne") == []
+
+    # An unchanged remote response must be re-evaluated if its ID later has two owners.
+    perth = make_centre(session, "PER", "Perth")
+    make_sevadar(session, perth, 842, "Other", "Person", status=SevadarStatus.CLOSED)
+    assert _sync(session, feed).status == "SUCCEEDED"
+    ambiguous = _rows(session)[items[0]["id"]]
+    assert (ambiguous.match_status, ambiguous.sevadar_id) == ("AMBIGUOUS", None)
+    assert [p.sevadar_id for p in candidates(session, "sydney")] == [card.id]
+
+
+@pytest.mark.parametrize(
+    "change", [{"access_active": False}, {"availability": "no"}, {"initials": "ZZ"}]
+)
+def test_sydney_visitor_cannot_allocate_using_a_superseded_yes(session, mel, monkeypatch, change):
+    make_centre(session, "SYD", "Sydney")
+    make_sevadar(session, mel, 842, "Test", "Visitor", status=SevadarStatus.ACTIVE)
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "sydney:SYD")
+    first = item(1, "842", "TV")
+    later = item(2, "0842", "TV", submitted_at="2026-09-15T00:00:00Z") | change
+    assert _sync(session, {**payload([first, later]), "location": "sydney"}).status == "SUCCEEDED"
+    assert _rows(session)[first["id"]].match_status == "MATCHED"
+    assert candidates(session, "sydney") == []
+
+
+def test_newer_local_match_does_not_hide_sydney_visitor_with_same_legacy_id(
+    session, mel, monkeypatch
+):
+    syd = make_centre(session, "SYD", "Sydney")
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "sydney:SYD")
+    visitor = make_sevadar(session, mel, 842, "Test", "Visitor", status=SevadarStatus.ACTIVE)
+    local = make_sevadar(session, syd, 842, "Test", "Local", status=SevadarStatus.ACTIVE)
+    visitor.card_id = "4000999"
+    session.add(visitor)
+    session.commit()
+    first = item(1, "4000999", "TV")
+    later = item(2, "842", "TL", submitted_at="2026-09-15T00:00:00Z")
+    assert _sync(session, {**payload([first, later]), "location": "sydney"}).status == "SUCCEEDED"
+    assert {p.sevadar_id for p in candidates(session, "sydney")} == {visitor.id, local.id}
+
+
+def test_sydney_verified_visitors_do_not_bypass_conflicting_or_missing_evidence(
+    session, mel, monkeypatch
+):
+    syd = make_centre(session, "SYD", "Sydney")
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "sydney:SYD")
+    # Never fall back across centres to bypass a Sydney record's initials check.
+    local = make_sevadar(session, syd, 851, "Local", "Person", status=SevadarStatus.ACTIVE)
+    make_sevadar(session, mel, 851, "Test", "Person", status=SevadarStatus.ACTIVE)
+    make_sevadar(session, mel, 852, "Wrong", "Initials", status=SevadarStatus.ACTIVE)
+    make_sevadar(session, mel, 853, "Test", "Person", status=SevadarStatus.CLOSED)
+    card = make_sevadar(session, mel, None, "Test", "Person", status=SevadarStatus.ACTIVE)
+    card.card_id = "3000854"
+    colliding_card = make_sevadar(session, mel, None, "Test", "Person", status=SevadarStatus.ACTIVE)
+    make_sevadar(session, mel, 855, "Wrong", "Initials", status=SevadarStatus.ACTIVE)
+    colliding_card.card_id = "855"
+    session.add_all([card, colliding_card])
+    session.commit()
+    items = [
+        item(1, "851", "TP"),  # local mismatch takes precedence
+        item(2, "852", "TP"),  # exact foreign ID but wrong initials
+        item(3, "853", "TP"),  # closed profile
+        item(4, "854", "TP"),  # derived sequence is not an exact foreign card
+        item(5, "3000854", "TP", access_active=False),
+        item(6, "855", "TP"),  # exact card and legacy ID owned by different visitors
+    ]
+    assert _sync(session, {**payload(items), "location": "sydney"}).status == "SUCCEEDED"
+    mirrored = _rows(session)
+    rows = [mirrored[entry["id"]] for entry in items]
+    assert (rows[0].match_status, rows[0].sevadar_id) == ("CHECK_INITIALS", local.id)
+    assert rows[1].match_status != "MATCHED"
+    assert (rows[3].match_status, rows[3].sevadar_id) == ("NOT_FOUND", None)
+    assert (rows[5].match_status, rows[5].sevadar_id) == ("AMBIGUOUS", None)
+    assert candidates(session, "sydney") == []
+
+
+@pytest.mark.parametrize(
+    "source,code", [("melbourne", "MEL"), ("perth", "PER"), ("sydney-regional", "SYD")]
+)
+def test_other_verified_forms_do_not_use_sydney_visitor_id_matching(
+    session, source, code, monkeypatch
+):
+    make_centre(session, code, source.title())
+    other = make_centre(session, "ADL", "Adelaide")
+    person = make_sevadar(session, other, 801, "Test", "Person", status=SevadarStatus.ACTIVE)
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", f"{source}:{code}")
+    entry = item(1, "801", "TP")
+    assert _sync(session, {**payload([entry]), "location": source}).status == "SUCCEEDED"
+    row = _rows(session)[entry["id"]]
+    assert (row.match_status, row.sevadar_id) == ("NOT_FOUND", None)
+    destination = "sydney" if source == "sydney-regional" else source
+    assert candidates(session, destination, sevadar_id=person.id) == []
+
+
 def test_regional_guest_review_survives_resync_not_changed_evidence(session, mel, monkeypatch):
     syd = make_centre(session, "SYD", "Sydney")
     person = make_sevadar(session, syd, 102, "Sample", "Person")
@@ -277,6 +393,88 @@ def test_regional_guest_review_survives_resync_not_changed_evidence(session, mel
     sources["sydney-regional"] = []
     rows = sync()
     assert rows["sydney"].snapshot_present and not rows["sydney-regional"].snapshot_present
+
+
+@pytest.mark.parametrize("mapped_code", ["MEL", "DRW"])
+def test_darwin_guest_manual_host_match_survives_refresh_without_automatic_host_matching(
+    session, mel, authz_client, monkeypatch, mapped_code
+):
+    drw = make_centre(session, "DRW", "Darwin")
+    syd = make_centre(session, "SYD", "Sydney")
+    host = make_sevadar(session, mel, 1234, "Sample", "Host", status=SevadarStatus.ACTIVE)
+    source = make_sevadar(session, drw, 2345, "Sample", "Source", status=SevadarStatus.ACTIVE)
+    outsider = make_sevadar(session, syd, 3456, "Sample", "Other", status=SevadarStatus.ACTIVE)
+    make_sevadar(session, mel, 4567, "Sample", "Blocked", status=SevadarStatus.BLOCKED)
+    monkeypatch.setattr(
+        settings, "TOUR_EOI_LOCATION_CENTRES", f"melbourne:MEL,darwin:{mapped_code}"
+    )
+    monkeypatch.setattr(settings, "TOUR_EOI_INCLUDE_GUESTS", True)
+    authz_client.set_user(user_with(session, "planner@example.test", (Role.NATIONAL_ADMIN, None)))
+    guest = {**item(1, "", ""), "identity_mode": "guest", "guest_name": "Sample Host"}
+    duplicate = {**item(2, "", ""), "identity_mode": "guest", "guest_name": "Another Guest"}
+    verified = item(3, "1234", "S.H.")
+
+    def fetch(url, headers, timeout):
+        slug = url.rsplit("=", 1)[-1]
+        items = [guest, duplicate, verified] if slug == "darwin" else []
+        return transport_for({**payload(items), "location": slug})(url, headers, timeout)
+
+    assert _sync(session, fetch=fetch).status == "SUCCEEDED"
+    rows = _rows(session)
+    row, other = rows[guest["id"]], rows[duplicate["id"]]
+    assert row.sevadar_id is None
+    base = f"{API}/tour-eoi/allocation/melbourne/guests"
+    url = f"{base}/{row.id}"
+    other_url = f"{base}/{other.id}"
+    revision = authz_client.get(url).json()["revision"]
+    found = authz_client.get(url + "/people?search=samp")
+    assert found.status_code == 200, found.text
+    assert {(p["sevadar_id"], p["source_centre_name"]) for p in found.json()} == {
+        (source.id, "Darwin"),
+        (host.id, "Melbourne"),
+    }
+    assert (
+        authz_client.put(
+            url + "/match", json={"revision": revision, "sevadar_id": outsider.id}
+        ).status_code
+        == 422
+    )
+    linked = authz_client.put(url + "/match", json={"revision": revision, "sevadar_id": host.id})
+    assert linked.status_code == 200, linked.text
+    assert (
+        authz_client.put(
+            other_url + "/match",
+            json={
+                "revision": authz_client.get(other_url).json()["revision"],
+                "sevadar_id": host.id,
+            },
+        ).status_code
+        == 409
+    )
+
+    assert _sync(session, fetch=fetch).status == "SUCCEEDED"
+    detail = authz_client.get(url).json()
+    assert (detail["sevadar_id"], detail["display_name"], detail["source_centre_name"]) == (
+        host.id,
+        "Sample Host",
+        "Darwin",
+    )
+    (candidate,) = candidates(session, "melbourne", submission_id=row.id)
+    assert (candidate.sevadar_id, candidate.source_location_slug, candidate.source_centre_name) == (
+        host.id,
+        "darwin",
+        "Darwin",
+    )
+    assert _rows(session)[verified["id"]].sevadar_id is None
+    # A withdrawal and later regrant must not resurrect identity, even if
+    # upstream keeps the guest name and remote revision exactly the same.
+    guest["access_active"] = False
+    assert _sync(session, fetch=fetch).status == "SUCCEEDED"
+    assert authz_client.get(url).status_code == 404
+    assert not candidates(session, "melbourne", submission_id=row.id)
+    guest["access_active"] = True
+    assert _sync(session, fetch=fetch).status == "SUCCEEDED"
+    assert authz_client.get(url).json()["sevadar_id"] is None
 
 
 def test_legacy_mirror_adopted_only_by_original_source_even_when_synced_last(
@@ -485,6 +683,34 @@ def test_match_statuses(session, mel):
     }
     legacy = {int(r.remote_id[-2:]): r.legacy_sevadar_id for r in _rows(session).values()}
     assert legacy[1] == 101 and legacy[10] is None and legacy[12] is None
+
+
+def test_verified_canonical_card_sequence_matches_only_a_unique_native_v2_person(session, mel):
+    other = make_centre(session, "SYD", "Sydney")
+    local = make_sevadar(session, mel, None, "Ada", "Roy")
+    foreign = make_sevadar(session, other, None, "Ada", "Roy")
+    collision = make_sevadar(session, mel, None, "Bea", "Roy")
+    make_sevadar(session, mel, 781, "Another", "Person")
+    local.card_id, foreign.card_id, collision.card_id = "3000780", "2000780", "3000781"
+    session.add_all([local, foreign, collision])
+    session.commit()
+    items = [
+        item(1, "780", "AR"),
+        item(2, "780", "WR"),
+        item(3, "780", "AR", access_active=False),
+        item(4, "781", "BR"),
+        item(5, "3000780", "AR"),
+    ]
+    run = _sync(session, payload(items))
+    assert run.status == "SUCCEEDED", run.error
+    found = _rows(session)
+    assert [(found[i["id"]].match_status, found[i["id"]].sevadar_id) for i in items] == [
+        ("MATCHED", local.id),
+        ("CHECK_INITIALS", None),
+        ("NOT_FOUND", None),
+        ("AMBIGUOUS", None),
+        ("MATCHED", local.id),
+    ]
 
 
 def test_overlong_reference_is_truncated_and_invalid(session, mel):

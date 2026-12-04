@@ -10,6 +10,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import type { TourHost } from "@/lib/tour-allocation";
+import type { AllocationAttendanceWindow } from "@/lib/tour-allocation-api";
 import { AllocationRoster } from "./roster";
 
 const mutate = vi.hoisted(() => vi.fn());
@@ -30,23 +31,25 @@ const sample = {
   existing_seva: [{ category: "Satsang", area: "Kitchen", role: "SEVADAR" }],
   last_tour_seva: {
     category: "Master Tour",
-    area: "Hall",
+    area: "Legacy area",
     sub_area: "Portables",
     event: "Winter Tour",
     year: 2024,
     role: "SEVADAR",
   },
+  tour_seva_history: [{ area: "Hall", year: 2026 }],
   photo_url: "/api/v1/files/synthetic-thumbnail?variant=thumbnail",
 };
 function setup(
   prepare?: (data: TourAllocationWorkspace) => void,
   host: TourHost = "melbourne",
+  attendanceWindow: AllocationAttendanceWindow = { period: "12m" },
 ) {
   const data: TourAllocationWorkspace = {
     can_publish_event_seva: false,
     event_id: "event",
     can_review_availability: true,
-    events: [{ id: "event", name: "Master Tour", archived: false }],
+    events: [{ id: "event", name: "Master Tour 2027", archived: false }],
     configured_sources: ["melbourne", "adelaide"],
     guest_feed_enabled: true,
     candidates: [
@@ -65,6 +68,7 @@ function setup(
         attendance_12m: null,
         existing_seva: [],
         last_tour_seva: null,
+        tour_seva_history: null,
         photo_url: null,
       },
     ],
@@ -93,6 +97,8 @@ function setup(
   render(
     <AllocationRoster
       data={data}
+      attendanceWindow={attendanceWindow}
+      changeAttendanceWindow={vi.fn()}
       host={host}
       canPlanDemand={false}
       accessKey="test"
@@ -102,6 +108,7 @@ function setup(
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
 const attendanceLabel = "Attendance (last 12 months)";
+const tourHistoryLabel = "Last Tour Seva";
 function openMoreFilters() {
   const more = screen.queryByRole("button", { name: /^More filters/ });
   if (more) fireEvent.click(more);
@@ -112,7 +119,7 @@ const changeFilter = (label: string, value: string) => {
       attendanceLabel,
       "Age (approx.)",
       "Current seva",
-      "Last Master Tour seva",
+      tourHistoryLabel,
     ].includes(label)
   )
     openMoreFilters();
@@ -140,6 +147,37 @@ it("keeps frequent filters visible and identifies hidden criteria without cleari
   expect(
     screen.queryByRole("group", { name: "Additional filters" }),
   ).toBeNull();
+});
+it("compares multi-year roster counts above the EOI list API's 1,000-day limit", () => {
+  setup(
+    (data) => {
+      data.candidates[0] = { ...sample, attendance_12m: 1_350 };
+      data.candidates.push({
+        ...sample,
+        submission_id: "other",
+        sevadar_id: "other",
+        display_name: "Test Other",
+        attendance_12m: 1_000,
+      });
+    },
+    "melbourne",
+    { period: "custom", from: "2021-01-01", to: "2025-12-31" },
+  );
+  openMoreFilters();
+  const attendance = screen.getByRole("combobox", { name: /^Attendance \(/ });
+  fireEvent.change(attendance, { target: { value: "gt" } });
+  changeFilter("Attendance count", "1000");
+  expect(shownApplicants()).toEqual(["Volunteer"]);
+  fireEvent.change(attendance, { target: { value: "between" } });
+  changeFilter("Attendance count", "1200");
+  changeFilter("Attendance upper count", "1400");
+  expect(shownApplicants()).toEqual(["Volunteer"]);
+  fireEvent.click(screen.getByRole("button", { name: "Fewer filters (1)" }));
+  expect(
+    screen.getByRole("button", {
+      name: "Remove filter: Attendance: 1200–1400 days",
+    }),
+  ).toBeVisible();
 });
 it.each([
   [
@@ -291,7 +329,7 @@ function attendanceRoster() {
       ["Unknown", null],
       ["Interstate", 8],
     ] as const) {
-      const interstate = name === "Interstate";
+      const interstate = name === "Interstate" || name === "Unknown";
       data.candidates.push({
         ...sample,
         display_name: "Test " + name,
@@ -397,6 +435,31 @@ it("opens the empty Allocations tab using the keyboard and returns to the roster
     screen.getByRole("table", { name: "Eligible EOI roster" }),
   ).toBeVisible();
 });
+it("shows the approximate age in the applicant cell without opening filters", () => {
+  setup((data) => {
+    data.candidates[0] = { ...sample, age: null };
+    data.candidates[1].age = 99; // Unlinked applicants cannot expose profile age.
+    for (const age of [42, 0]) {
+      data.candidates.push({
+        ...sample,
+        display_name: `Test Age ${age}`,
+        submission_id: `eoi-${age}`,
+        sevadar_id: `sim-${age}`,
+        age,
+      });
+    }
+  });
+  for (const [name, age] of [
+    ["Test Age 42", "Age (approx.): 42"],
+    ["Test Age 0", "Age (approx.): 0"],
+    ["Test Volunteer", "Age unknown"],
+    ["Test Guest", "Age unknown"],
+  ]) {
+    const cell = screen.getByText(name).closest("td")!;
+    expect(within(cell).getByText(age)).toBeVisible();
+  }
+  expect(screen.queryByText("Age (approx.): 99")).not.toBeInTheDocument();
+});
 it("filters by the same non-overlapping age bands as Tour EOIs, keeping unknown ages separate", () => {
   setup((data) => {
     data.candidates[0] = { ...sample, age: null };
@@ -450,7 +513,7 @@ it("supports one-sided and inclusive custom age bounds and selects only matching
     });
   });
   changeFilter(ageLabel, "custom");
-  expect(shownApplicants()).toEqual(["Guest", "Older", "Volunteer"]);
+  expect(shownApplicants()).toEqual(["Older", "Volunteer"]);
   changeFilter("Maximum age", "21");
   expect(shownApplicants()).toEqual(["Volunteer"]);
   changeFilter("Minimum age", "65"); // reversed bounds normalize to 21–65
@@ -470,8 +533,8 @@ it("shows matched history without expanding, falls back to initials if the photo
   const row = screen.getByRole("row", { name: /Select Test Volunteer/ });
   expect(within(row).getByRole("cell", { name: /8 days$/ })).toBeVisible();
   expect(within(row).getByText("Kitchen (Sunday)")).toBeVisible();
-  const history = within(row).getByText("Last Master Tour seva").closest("td");
-  expect(history).toHaveTextContent(/^Last Master Tour sevaHall$/);
+  const history = within(row).getByText(tourHistoryLabel).closest("td");
+  expect(history).toHaveTextContent("Hall (2026)");
   const photo = within(row).getByRole("img", { name: "Test Volunteer" });
   expect((photo as HTMLImageElement).src).toBe(
     new URL(sample.photo_url, window.location.href).href,
@@ -479,8 +542,11 @@ it("shows matched history without expanding, falls back to initials if the photo
   fireEvent.error(photo);
   expect(within(row).getByText("TV")).toBeVisible();
   const choose = changeFilter;
+  const applicant = within(row).getByText(sample.display_name).closest("td");
+  expect(applicant).not.toHaveTextContent("Verified EOI");
+  expect(applicant).not.toHaveTextContent(sample.external_reference_id);
   choose("Current seva", "area:Kitchen (Sunday)");
-  choose("Last Master Tour seva", "area:Hall");
+  choose(tourHistoryLabel, "area:Hall");
   choose("Allocation status", "assigned");
   choose("Search people", "12345");
   expect(
@@ -530,6 +596,13 @@ it("summarises current seva by area and category and filters by the same labels"
         submission_id: "e-none",
         existing_seva: [],
       },
+      {
+        ...sample,
+        display_name: "Test Unknown",
+        sevadar_id: "s-unknown",
+        submission_id: "e-unknown",
+        existing_seva: null,
+      },
     );
   });
   const label = "Current seva";
@@ -549,6 +622,7 @@ it("summarises current seva by area and category and filters by the same labels"
     /Gardens|Sangat Pickup|Bus|Vehicles|Sevadar|→/i,
   );
   expect(cell("Guest")).toHaveTextContent(/Unavailable$/);
+  expect(cell("Unknown")).toHaveTextContent(/Unavailable$/);
   expect(cell("None")).toHaveTextContent(/None recorded$/);
   changeFilter(label, "");
   const filter = screen.getByLabelText(label);
@@ -557,6 +631,7 @@ it("summarises current seva by area and category and filters by the same labels"
     ["Transport (Sunday)", ["Volunteer"]],
     ["Maintenance (Property)", ["Volunteer"]],
     ["None recorded", ["None"]],
+    ["Unavailable", ["Guest", "Unknown"]],
     ["No local SIMS match", ["Guest"]],
   ] as const) {
     const option = within(filter).getByRole<HTMLOptionElement>("option", {
@@ -658,21 +733,21 @@ it("deallocates only the confirmed area of the selected people, using their save
 });
 it("filters last-tour history by area only and distinguishes missing, empty and unlinked history", () => {
   setup((data) => {
-    for (const [name, history] of [
-      ["Same", { ...sample.last_tour_seva, area: " Hall ", sub_area: "Stage" }],
-      ["Incomplete", { ...sample.last_tour_seva, area: " " }],
-      ["None", null],
-    ] as const) {
+    for (const { name, history } of [
+      { name: "Same", history: [{ area: "Hall", year: 2025 }] },
+      { name: "Incomplete", history: [{ area: null, year: 2025 }] },
+      { name: "None", history: [] },
+    ]) {
       data.candidates.push({
         ...sample,
         display_name: "Test " + name,
         submission_id: "eoi-" + name,
         sevadar_id: "sim-" + name,
-        last_tour_seva: history,
+        tour_seva_history: history,
       });
     }
   });
-  const label = "Last Master Tour seva";
+  const label = tourHistoryLabel;
   changeFilter(label, "area:Hall");
   expect(shownApplicants()).toEqual(["Same", "Volunteer"]);
   const options = within(screen.getByLabelText(label)).getAllByRole("option");
@@ -681,10 +756,11 @@ it("filters last-tour history by area only and distinguishes missing, empty and 
     "Hall",
     "None recorded",
     "Area not recorded",
+    "Unavailable",
     "No local SIMS match",
   ]);
   for (const [value, name, text] of [
-    ["missing-area", "Incomplete", "Area not recorded"],
+    ["missing-area", "Incomplete", "Area not recorded (2025)"],
     ["none", "None", "None recorded"],
     ["unmatched", "Guest", "Unavailable"],
   ]) {
@@ -696,41 +772,56 @@ it("filters last-tour history by area only and distinguishes missing, empty and 
     );
   }
 });
-it("shows each distinct area from the last tour and finds the applicant by any of them", () => {
+it("shows areas with their years, preserves repeat service across years and filters by area alone", () => {
   setup((data) => {
     data.candidates[0] = {
       ...data.candidates[0],
-      last_tour_areas: ["Cleaning", "Security", "Cleaning", null],
+      tour_seva_history: [
+        { area: "Cleaning", year: 2026 },
+        { area: "Security", year: 2026 },
+        { area: "Cleaning", year: 2025 },
+        { area: null, year: 2025 },
+      ],
     };
     // Even if a mismatched feed includes history, don't expose it on an unlinked row.
     data.candidates[1] = {
       ...data.candidates[1],
-      last_tour_areas: ["Guest-only area"],
+      tour_seva_history: [{ area: "Guest-only area", year: 2026 }],
     };
     data.candidates.push({
       ...sample,
       display_name: "Test None",
       submission_id: "eoi-none",
       sevadar_id: "sim-none",
-      last_tour_areas: [],
+      last_tour_areas: ["Legacy area"],
+      tour_seva_history: [],
     });
   });
-  const label = "Last Master Tour seva";
+  const label = tourHistoryLabel;
+  expect(screen.getByRole("columnheader", { name: label })).toBeVisible();
   const historyCell = (name: string) =>
     within(screen.getByLabelText("Select Test " + name).closest("tr")!)
       .getByText(label)
       .closest("td")!;
   const cell = historyCell("Volunteer");
-  for (const area of ["Cleaning", "Security", "Area not recorded"]) {
+  for (const area of [
+    "Cleaning (2026)",
+    "Security (2026)",
+    "Cleaning (2025)",
+    "Area not recorded (2025)",
+  ]) {
     expect(within(cell).getByText(area)).toBeVisible();
   }
-  expect(cell).not.toHaveTextContent(/Hall|Portables|Winter Tour|SEVADAR/i);
+  expect(cell).not.toHaveTextContent(
+    /Legacy area|2024|Portables|Winter Tour|SEVADAR/i,
+  );
   expect(historyCell("None")).toHaveTextContent(/None recorded$/);
   expect(historyCell("Guest")).toHaveTextContent(/Unavailable$/);
   changeFilter(label, "");
   const filter = within(screen.getByLabelText(label));
   expect(filter.queryByRole("option", { name: "Guest-only area" })).toBeNull();
-  expect(filter.queryByRole("option", { name: "Hall" })).toBeNull();
+  expect(filter.queryByRole("option", { name: "Legacy area" })).toBeNull();
+  expect(filter.queryByRole("option", { name: /202[56]/ })).toBeNull();
   for (const [name, expectedApplicant] of [
     ["Cleaning", "Volunteer"],
     ["Security", "Volunteer"],
@@ -742,6 +833,43 @@ it("shows each distinct area from the last tour and finds the applicant by any o
     changeFilter(label, option.value);
     expect(shownApplicants()).toEqual([expectedApplicant]);
   }
+});
+it("does not substitute unbounded legacy history when windowed history is unavailable", () => {
+  setup((data) => {
+    const linked = data.candidates[0];
+    linked.last_tour_areas = ["Legacy area"];
+    // Also simulate an older server that omits the field entirely.
+    const olderResponse = {
+      ...linked,
+      display_name: "Test Legacy",
+      submission_id: "e-legacy",
+      sevadar_id: "s-legacy",
+    };
+    Reflect.deleteProperty(olderResponse, "tour_seva_history");
+    data.candidates.push(olderResponse);
+    linked.tour_seva_history = null;
+  });
+  for (const name of ["Volunteer", "Legacy"]) {
+    const row = screen.getByLabelText("Select Test " + name).closest("tr")!;
+    const cell = within(row).getByText(tourHistoryLabel).closest("td")!;
+    expect(cell).toHaveTextContent("Unavailable");
+    expect(cell).not.toHaveTextContent(/Legacy area|2024/);
+  }
+  openMoreFilters();
+  expect(
+    within(screen.getByLabelText(tourHistoryLabel)).queryByRole("option", {
+      name: "Legacy area",
+    }),
+  ).toBeNull();
+  changeFilter(tourHistoryLabel, "none");
+  expect(shownApplicants()).toEqual([]);
+  const unavailable = within(
+    screen.getByLabelText(tourHistoryLabel),
+  ).getByRole<HTMLOptionElement>("option", { name: "Unavailable" });
+  changeFilter(tourHistoryLabel, unavailable.value);
+  expect(shownApplicants()).toEqual(["Guest", "Legacy", "Volunteer"]);
+  changeFilter(tourHistoryLabel, "unmatched");
+  expect(shownApplicants()).toEqual(["Guest"]);
 });
 it("shows an interstate applicant's contact name and phone even without a local SIMS match", () => {
   setup((data) => {
@@ -804,10 +932,31 @@ it.each([
   (operator, count, names) => {
     attendanceRoster();
     changeFilter(attendanceLabel, operator);
-    if (count) changeFilter("Attendance count", count);
+    if (count) {
+      expect(shownApplicants()).toEqual([
+        "Interstate",
+        "One",
+        "Volunteer",
+        "Zero",
+      ]);
+      changeFilter("Attendance count", count);
+    }
     expect(shownApplicants()).toEqual(names);
   },
 );
+it("keeps Adelaide applicants with attendance and excludes only those missing it while that filter is active", () => {
+  attendanceRoster();
+  changeFilter("Source centre", "adelaide");
+  expect(shownApplicants()).toEqual(["Guest", "Interstate", "Unknown"]);
+  changeFilter(attendanceLabel, "between");
+  expect(shownApplicants()).toEqual(["Interstate"]);
+  changeFilter("Attendance upper count", "0");
+  expect(shownApplicants()).toEqual([]);
+  changeFilter(attendanceLabel, "unavailable");
+  expect(shownApplicants()).toEqual(["Guest", "Unknown"]);
+  changeFilter(attendanceLabel, "");
+  expect(shownApplicants()).toEqual(["Guest", "Interstate", "Unknown"]);
+});
 it("keeps both ends of an attendance range and selects only table rows matching both attendance and centre", () => {
   attendanceRoster();
   changeFilter(attendanceLabel, "between");

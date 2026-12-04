@@ -355,7 +355,7 @@ def get_seva(
 ) -> SevaRecord:
     """Get one seva, enriched with resolved area names + event name."""
     seva = db.get(Seva, seva_id)
-    if seva is None:
+    if seva is None or seva.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva not found.")
     assert_centre_access(access, _seva_centre_id(db, seva_id))
     return seva_service._to_record(db, seva)
@@ -381,7 +381,7 @@ def update_seva(
     the enums; a blank comment clears the stored one.
     """
     seva = db.get(Seva, seva_id)
-    if seva is None:
+    if seva is None or seva.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Seva not found.")
     assert_centre_access(access, _seva_centre_id(db, seva_id))
     return seva_service.update_seva(db, seva_id, body, current_user.id)

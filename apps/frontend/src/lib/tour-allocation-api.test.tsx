@@ -8,12 +8,14 @@ import {
   useAllocationReport,
 } from "./allocation-api";
 import {
+  type AllocationAttendanceWindow,
   useStartedTourAllocations,
   useTourAllocation,
   useTourAllocationSetup,
   useChangeTourAllocation,
 } from "./tour-allocation-api";
 import {
+  useAllocationGuest,
   useAllocationGuests,
   useMatchAllocationGuest,
   useGuestMatchOptions,
@@ -194,6 +196,50 @@ it("keys and fetches the workspace by host and event, without retaining the prev
     expect.objectContaining({ params: { event_id: "e2" } }),
   );
 });
+it("fetches each custom attendance range and only keeps placeholder data for the same access scope", async () => {
+  const march = {
+    period: "custom",
+    from: "2026-03-01",
+    to: "2026-03-31",
+  } as const;
+  const april = { ...march, from: "2026-04-01", to: "2026-04-30" };
+  http.get
+    .mockResolvedValueOnce({ data: { event_id: "e1", candidates: ["march"] } })
+    .mockImplementation(() => new Promise(() => {}));
+  const { result, rerender } = renderHook(
+    ({
+      period,
+      access,
+    }: {
+      period: AllocationAttendanceWindow;
+      access: string;
+    }) => useTourAllocation("melbourne", "e1", access, period),
+    {
+      wrapper: provider(),
+      initialProps: {
+        period: march as AllocationAttendanceWindow,
+        access: "admin",
+      },
+    },
+  );
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  rerender({ period: april, access: "admin" });
+  expect(http.get).toHaveBeenLastCalledWith(
+    "/api/v1/tour-eoi/allocation/melbourne",
+    expect.objectContaining({
+      params: {
+        event_id: "e1",
+        attendance_period: "custom",
+        attendance_from: april.from,
+        attendance_to: april.to,
+      },
+    }),
+  );
+  expect(result.current.isPlaceholderData).toBe(true);
+  rerender({ period: april, access: "coordinator" });
+  expect(result.current.data).toBeUndefined();
+});
+
 it("refreshes both the demand totals and the filtered report for every placement operation", async () => {
   let allocated = 0;
   http.get.mockImplementation(async () => ({
@@ -299,6 +345,23 @@ it("sends all placement operations to the selected host/event and preserves revi
     params: { version: 2 },
   });
 });
+it("loads only the opened guest's current review revision without writing a match", async () => {
+  http.get.mockResolvedValueOnce({
+    data: { id: "guest/a", revision: "current" },
+  });
+  const { result } = renderHook(
+    () => useAllocationGuest("melbourne", "guest/a"),
+    {
+      wrapper: provider(),
+    },
+  );
+  await waitFor(() => expect(result.current.data?.revision).toBe("current"));
+  expect(http.get).toHaveBeenCalledExactlyOnceWith(
+    "/api/v1/tour-eoi/allocation/melbourne/guests/guest%2Fa",
+    expect.objectContaining({ signal: expect.anything() }),
+  );
+  expect(http.put).not.toHaveBeenCalled();
+});
 it("queries a centre-scoped guest queue, requires a search term and sends a revision on unlink", async () => {
   const base = "/api/v1/tour-eoi/allocation/sydney/guests";
   http.get.mockResolvedValue({ data: [] });
@@ -332,6 +395,7 @@ it("queries a centre-scoped guest queue, requires a search term and sends a revi
       source_centre_name: "Canberra",
       display_name: "Person",
       sevadar_id: "a",
+      is_linked: true,
       revision: "rev",
     },
     sevadarId: null,

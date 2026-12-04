@@ -24,11 +24,17 @@ class TourEventSevaDates(BaseModel):
 
 class TourEventSevaConfirm(TourEventSevaDates):
     preview_token: str = Field(pattern=r"^[a-f0-9]{64}$")
+    confirm_replacements: bool = False
 
 
 class TourEventSevaSkippedDate(BaseModel):
     date: date
     reason: str
+
+
+class TourEventSevaReplacement(BaseModel):
+    date: date
+    previous_area_label: str
 
 
 class TourEventSevaPreviewRow(BaseModel):
@@ -39,6 +45,7 @@ class TourEventSevaPreviewRow(BaseModel):
     ready_dates: list[date]
     already_assigned_dates: list[date]
     skipped_dates: list[TourEventSevaSkippedDate]
+    replacements: list[TourEventSevaReplacement] = Field(default_factory=list)
 
 
 class TourEventSevaPreview(BaseModel):
@@ -54,6 +61,7 @@ class TourEventSevaResult(BaseModel):
     created_count: int
     already_assigned_count: int
     skipped_count: int
+    replaced_count: int = 0
 
 
 class TourEventSevaRosterItem(BaseModel):

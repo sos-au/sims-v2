@@ -13,12 +13,14 @@ from sqlmodel import Session
 
 from app.core.time import centre_today, utc_now
 from app.models.attendance import SevadarAttendance
+from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.role_enum import Role
 from app.models.sangat import GenderEnum, Sangat, SangatStatus
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
 from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.tour_allocation import TourEventSevaDay
 from app.services import tour_eoi_sync
 from app.tests.tour_eoi_support import (
     API,
@@ -939,6 +941,23 @@ def test_last_tour_seva_column_and_filter(authz_client, session, people, centres
                 role=SevaRole.SECOND_INCHARGE,
             ),
             Seva(
+                sevadar_id=people["asha"].id,
+                event_id=events[2026].id,
+                seva_area_id=parking.id,
+                start_date=date(2026, 4, 11),
+            ),
+            TourEventSevaDay(
+                allocation_id=new_uuid(),
+                submission_id=new_uuid(),
+                source_location_slug="melbourne",
+                display_name="A.R.",
+                area_label="Cleaning",
+                event_id=events[2026].id,
+                seva_area_id=cleaning.id,
+                sevadar_id=people["asha"].id,
+                service_date=date(2026, 4, 12),
+            ),
+            Seva(
                 sevadar_id=people["bina"].id,
                 event_id=events[2025].id,
                 seva_area_id=cleaning.id,
@@ -975,6 +994,13 @@ def test_last_tour_seva_column_and_filter(authz_client, session, people, centres
     }
     assert rows[202]["last_tour_seva"]["area"] == "Cleaning"
     assert rows[303]["last_tour_seva"] is None
+    assert [(entry["year"], entry["area"]) for entry in rows[101]["tour_seva_history"]] == [
+        (2026, "Kitchen/Tea"),
+        (2026, "Cleaning"),
+        (2026, "Parking"),
+        (2025, "Parking"),
+    ]
+    assert rows[303]["tour_seva_history"] == []
     assert body["last_tour_areas"] == ["Cleaning", "Kitchen/Tea"]
 
     def names(value):
