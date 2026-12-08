@@ -522,7 +522,8 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    Each option shows its remaining places. Choose an area and a **Seva role**.
    Sydney-hosted tours offer the full SIMS seva-role list, including for visiting
    applicants. Melbourne and Perth offer **Sevadar**, **Head Incharge**, and
-   **Second Incharge**. **Sevadar** is the default for every host. A bulk
+   **Second Incharge**. Melbourne also offers **Third IC** and **Secondary Sevadar**.
+   **Sevadar** is the default for every host. A bulk
    assignment applies the same area and role to everyone selected.
    Use **Assign seva** to save. To change a draft role later, open **Allocations → Edit**.
    Full areas and duplicate placements cannot be selected. A person may serve

@@ -216,29 +216,32 @@ def test_interstate_and_guest_have_event_days_without_local_seva(
     assert not session.exec(select(Seva)).all()
 
 
+@pytest.mark.parametrize(
+    "role", [SevaRole.HEAD_SEVADAR, SevaRole.THIRD_INCHARGE, SevaRole.SECONDARY]
+)
 def test_draft_role_is_previewed_and_copied_to_event_and_profile_seva(
-    session, scheduled, authz_client
+    session, scheduled, authz_client, role
 ):
     s = scheduled
     planned(s, authz_client, s.mel_eoi)
     original = show(session, s, [MON])
-    set_draft_role(session, s.mel_eoi, TourAllocationRole.HEAD_SEVADAR)
+    set_draft_role(session, s.mel_eoi, role)
     with pytest.raises(HTTPException) as changed:
         apply(session, s, original)
     assert changed.value.status_code == 409
     assert not session.exec(select(Seva)).all()
     reviewed = show(session, s, [MON])
-    assert reviewed.rows[0].role == TourAllocationRole.HEAD_SEVADAR
+    assert reviewed.rows[0].role == role
     assert apply(session, s, reviewed).created_count == 1
     assert apply(session, s, reviewed).already_assigned_count == 1
-    assert session.exec(select(TourEventSevaDay)).one().role == TourAllocationRole.HEAD_SEVADAR
-    assert session.exec(select(Seva)).one().role == SevaRole.HEAD_SEVADAR
+    assert session.exec(select(TourEventSevaDay)).one().role == role
+    assert session.exec(select(Seva)).one().role == role
     set_draft_role(session, s.mel_eoi, TourAllocationRole.SECOND_INCHARGE)
     again = show(session, s, [MON])
     assert again.ready_count == again.already_assigned_count == 0
     assert "saved event role differs" in again.rows[0].skipped_dates[0].reason
     assert apply(session, s, again).created_count == 0
-    assert session.exec(select(Seva)).one().role == SevaRole.HEAD_SEVADAR
+    assert session.exec(select(Seva)).one().role == role
 
 
 def test_conflicting_manual_roles_are_reviewed_not_overwritten(session, scheduled, authz_client):

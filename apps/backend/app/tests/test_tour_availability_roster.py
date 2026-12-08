@@ -66,8 +66,11 @@ def test_roster_only_uses_explicit_dates_from_each_current_form(
     sg.gender = GenderEnum.FEMALE
     session.add_all([adl, mel, sd, sg])
     session.commit()
-    for sub in (adl, mel):
-        assert authz_client.post(data.url, json=_input(sub.id, data.a)).status_code == 204
+    for sub, role in ((adl, "SECONDARY"), (mel, "THIRD_INCHARGE")):
+        assert (
+            authz_client.post(data.url, json={**_input(sub.id, data.a), "role": role}).status_code
+            == 204
+        )
 
     access = get_effective_access(session, data.actor)
 
@@ -85,6 +88,7 @@ def test_roster_only_uses_explicit_dates_from_each_current_form(
         r.tour_available is None for r in result.rows
     )  # EOI yes/partial is not reconfirmation.
     assert set(rows["Melbourne"].days.values()) == {True}
+    assert rows["Melbourne"].locked[5] == "Third IC"
     assert date(year, 4, 27) not in rows["Melbourne"].days
     a = rows["Adelaide"]
     assert a.days == {
@@ -94,7 +98,7 @@ def test_roster_only_uses_explicit_dates_from_each_current_form(
     assert a.locked[3:] == (
         "Test",
         "Adelaide",
-        "Sevadar",
+        "Secondary Sevadar",
         "0000000000",
         "test@example.invalid",
         "41",

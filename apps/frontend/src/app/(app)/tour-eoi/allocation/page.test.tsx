@@ -468,8 +468,14 @@ describe("Tour EOI allocation", () => {
       within(role)
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["Sevadar", "Head Incharge", "Second Incharge"]);
-    await user.selectOptions(role, "HEAD_SEVADAR");
+    ).toEqual([
+      "Sevadar",
+      "Head Incharge",
+      "Second Incharge",
+      "Third IC",
+      "Secondary Sevadar",
+    ]);
+    await user.selectOptions(role, "SECONDARY");
     expect(mock.change).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
     await waitFor(() =>
@@ -477,7 +483,7 @@ describe("Tour EOI allocation", () => {
         action: "bulk",
         body: {
           target_id: "t",
-          role: "HEAD_SEVADAR",
+          role: "SECONDARY",
           notes: "",
           submission_ids: ["sa", "sb"],
         },
@@ -562,40 +568,57 @@ describe("Tour EOI allocation", () => {
       Array.from((role as HTMLSelectElement).options, (o) => o.text),
     ).toEqual(["Sevadar", "Head Incharge", "Second Incharge"]);
   });
-  it("can view and change a Sydney-specific role on a saved allocation", async () => {
-    const data = board("sydney");
-    data.assignments = [
-      {
-        id: "allocation",
-        display_name: "Person a",
-        submission_id: "sa",
-        sevadar_id: "a",
-        source_centre_name: "Canberra",
-        target_id: "t",
-        target_label: "Parking",
-        eligible: true,
-        notes: "",
-        role: "RELIEF_SEVADAR",
-        version: 2,
-      },
-    ];
-    mock.board.mockReturnValue({ data });
-    render(boardView("sydney"));
-    fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
-    expect(screen.getByText("Role: Relief Sevadar")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    const role = screen.getByRole("combobox", { name: "Seva role" });
-    expect(role).toHaveValue("RELIEF_SEVADAR");
-    await userEvent.selectOptions(role, "THIRD_INCHARGE");
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() =>
-      expect(mock.change).toHaveBeenCalledWith({
-        action: "update",
-        id: "allocation",
-        body: { role: "THIRD_INCHARGE", target_id: "t", notes: "", version: 2 },
-      }),
-    );
-  });
+  it.each([
+    ["sydney", "RELIEF_SEVADAR", "Relief Sevadar"],
+    ["melbourne", "SECONDARY", "Secondary Sevadar"],
+  ] as const)(
+    "can view and change a host-specific role on a saved %s allocation",
+    async (host, savedRole, label) => {
+      const data = board(host);
+      data.assignments = [
+        {
+          id: "allocation",
+          display_name: "Person a",
+          submission_id: "sa",
+          sevadar_id: "a",
+          source_centre_name: "Canberra",
+          target_id: "t",
+          target_label: "Parking",
+          eligible: true,
+          notes: "",
+          role: savedRole,
+          version: 2,
+        },
+      ];
+      mock.board.mockReturnValue({ data });
+      render(boardView(host));
+      expect(screen.getByText(`Role: ${label}`)).toBeVisible();
+      fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+      expect(screen.getByText(`Role: ${label}`)).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      const role = screen.getByRole("combobox", { name: "Seva role" });
+      expect(role).toHaveValue(savedRole);
+      expect(
+        within(role).getByRole("option", {
+          name: host === "melbourne" ? "Third IC" : "Third Incharge",
+        }),
+      ).toHaveValue("THIRD_INCHARGE");
+      await userEvent.selectOptions(role, "THIRD_INCHARGE");
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      await waitFor(() =>
+        expect(mock.change).toHaveBeenCalledWith({
+          action: "update",
+          id: "allocation",
+          body: {
+            role: "THIRD_INCHARGE",
+            target_id: "t",
+            notes: "",
+            version: 2,
+          },
+        }),
+      );
+    },
+  );
   it("selects every matching EOI across pages and clears the full selection from a later page", () => {
     const data = boardWithApplicants(33);
     data.candidates[0].source_centre_id = "adelaide";

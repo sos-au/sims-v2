@@ -15,7 +15,7 @@ import {
   type AttendanceOp,
 } from "@/lib/tour-eoi";
 import { ApplicantAvatar } from "./applicant-avatar";
-import { tourRoleLabel } from "@/lib/tour-allocation";
+import { tourRoleLabel, type TourHost } from "@/lib/tour-allocation";
 import styles from "./workspace.module.css";
 
 type Candidate = TourAllocationWorkspace["candidates"][number];
@@ -680,6 +680,7 @@ function FilterNumber({
   );
 }
 export function ReviewRow({
+  host,
   attendanceLabel,
   candidate: c,
   placements,
@@ -694,6 +695,7 @@ export function ReviewRow({
   expanded,
   profileHref,
 }: {
+  host: TourHost;
   attendanceLabel: string;
   candidate: Candidate;
   placements: Placement[];
@@ -829,7 +831,8 @@ export function ReviewRow({
           placements.map((a) => (
             <div className={styles.savedPlacement} key={a.id}>
               <span>
-                {a.target_label} <small>Role: {tourRoleLabel(a.role)}</small>
+                {a.target_label}{" "}
+                <small>Role: {tourRoleLabel(host, a.role)}</small>
               </span>
               {onRemove && (
                 <button

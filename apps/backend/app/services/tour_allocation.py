@@ -25,7 +25,7 @@ from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType
 from app.models.seva_demand import SevaDemand
 from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.tour_allocation import (
-    STANDARD_TOUR_ROLES,
+    TOUR_ROLES_BY_HOST,
     TourAllocation,
     TourAllocationCandidate,
     TourAllocationContact,
@@ -752,8 +752,10 @@ def _capacity(
 
 
 def _validate_role(destination: Destination, role: TourAllocationRole) -> None:
-    if destination != "sydney" and role not in STANDARD_TOUR_ROLES:
-        raise HTTPException(422, "This seva role is only available for Sydney EOI allocations.")
+    if role not in TOUR_ROLES_BY_HOST[destination]:
+        raise HTTPException(
+            422, f"This seva role is not available for {destination.title()} EOI allocations."
+        )
 
 
 def add(

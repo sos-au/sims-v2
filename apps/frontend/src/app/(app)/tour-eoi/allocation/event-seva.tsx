@@ -150,7 +150,13 @@ function DateSelection({
   );
 }
 
-function ReviewRows({ preview }: { preview: TourEventSevaPreview }) {
+function ReviewRows({
+  host,
+  preview,
+}: {
+  host: TourHost;
+  preview: TourEventSevaPreview;
+}) {
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState("all");
   const rows = useMemo(
@@ -217,7 +223,7 @@ function ReviewRows({ preview }: { preview: TourEventSevaPreview }) {
                   <td>{row.display_name}</td>
                   <td>
                     {row.area_label}{" "}
-                    <small>Role: {tourRoleLabel(row.role)}</small>
+                    <small>Role: {tourRoleLabel(host, row.role)}</small>
                   </td>
                   <td>
                     {row.ready_dates.length > 0 && (
@@ -394,7 +400,7 @@ function PublishDialog({
                     dates. Manually added Seva stays in SIMS.
                   </p>
                 )}
-                <ReviewRows preview={preview} />
+                <ReviewRows host={host} preview={preview} />
               </>
             ) : (
               <div className={styles.body}>
@@ -535,7 +541,7 @@ function PublishedRoster({
                 </td>
                 <td>
                   {row.seva_area_label}{" "}
-                  <small>Role: {tourRoleLabel(row.role)}</small>
+                  <small>Role: {tourRoleLabel(host, row.role)}</small>
                 </td>
                 <td>{labelDate(row.service_date)}</td>
               </tr>
