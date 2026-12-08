@@ -116,6 +116,40 @@ def test_disjoint_pools_include_statewide_tas_and_future_sydney_sources(session,
     assert host_centre(session, "perth").id == centres["PER"].id
 
 
+def test_only_melbourne_allocates_verified_matches_regardless_of_profile_status(session, centres):
+    cases = [
+        *((status, SangatStatus.ACTIVE) for status in SevadarStatus),
+        *(
+            (SevadarStatus.ACTIVE, status)
+            for status in SangatStatus
+            if status != SangatStatus.ACTIVE
+        ),
+        (SevadarStatus.PIPELINE, SangatStatus.LEFT_COUNTRY),
+    ]
+    for host, centre in (
+        ("melbourne", centres["MEL"]),
+        ("sydney", centres["SYD"]),
+        ("perth", centres["PER"]),
+    ):
+        expected = set()
+        for number, (seva_status, person_status) in enumerate(cases, 1000):
+            person = make_sevadar(
+                session,
+                centre,
+                number,
+                "Test",
+                "Person",
+                status=seva_status,
+                sangat_status=person_status,
+            )
+            row = _mirror(session, centre, host, person)
+            if host == "melbourne" or (
+                seva_status == SevadarStatus.ACTIVE and person_status == SangatStatus.ACTIVE
+            ):
+                expected.add((row.id, person.id))
+        assert {(p.submission_id, p.sevadar_id) for p in candidates(session, host)} == expected
+
+
 def test_wrong_centre_stale_duplicate_unavailable_or_not_verified_never_allocatable(
     session, centres
 ):
@@ -131,13 +165,17 @@ def test_wrong_centre_stale_duplicate_unavailable_or_not_verified_never_allocata
         {"location_slug": "sydney"},
         {"snapshot_present": False},
     ]:
-        _mirror(session, mel, "melbourne", _person(session, mel), **changes)
+        _mirror(
+            session,
+            mel,
+            "melbourne",
+            _person(session, mel, status=SevadarStatus.PIPELINE),
+            **changes,
+        )
     _mirror(
         session, mel, "melbourne", _person(session, syd)
     )  # same legacy number, wrong SIMS identity
-    _mirror(session, mel, "melbourne", _person(session, mel, status=SevadarStatus.BLOCKED))
-    _mirror(session, mel, "melbourne", _person(session, mel, sangat_status=SangatStatus.INACTIVE))
-    revised = _person(session, mel)
+    revised = _person(session, mel, sangat_status=SangatStatus.UNREACHABLE_BY_PHONE)
     t = utc_now()
     _mirror(session, mel, "melbourne", revised, remote_submitted_at=t - timedelta(days=2))
     _mirror(

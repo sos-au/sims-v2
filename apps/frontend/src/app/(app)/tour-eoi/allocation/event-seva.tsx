@@ -528,7 +528,7 @@ function PublishedRoster({
                 <td>
                   <strong>{row.display_name}</strong>
                   {row.assignment_kind === "event_only" && (
-                    <small>Event only · no linked profile</small>
+                    <small>Event roster only</small>
                   )}
                   {row.needs_review && (
                     <small>Needs review – linked seva changed</small>

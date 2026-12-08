@@ -28,6 +28,11 @@ from app.services.tour_eoi_settings import effective_settings, location_mapping_
 _MELBOURNE_SOURCES = frozenset({"melbourne", "adelaide", "tasmania", "darwin"})
 
 
+def requires_active_eoi_profile(destination: Destination | None) -> bool:
+    """Melbourne accepts an existing SIMS match regardless of role or person status."""
+    return destination != "melbourne"
+
+
 def source_destination(location_slug: str | None) -> Destination | None:
     if not location_slug:
         return None  # Old, not-yet-resynced rows have no authoritative source.
@@ -426,12 +431,14 @@ def candidates(
         .join(source, source.id == col(sub.centre_id))
         .where(
             current_source_filter(config),
-            col(Sevadar.status) == SevadarStatus.ACTIVE,
-            col(Sangat.status) == SangatStatus.ACTIVE,
             col(Centre.is_active).is_(True),
             or_(_linked_profile_scope(destination, config), sydney_visitor),
         )
     )
+    if requires_active_eoi_profile(destination):
+        latest = latest.where(
+            col(Sevadar.status) == SevadarStatus.ACTIVE, col(Sangat.status) == SangatStatus.ACTIVE
+        )
     if sevadar_id is not None:
         latest = latest.where(col(Sevadar.id) == sevadar_id)
     if destination == "sydney":
@@ -513,7 +520,7 @@ def _resolve_reviewed(
     """Only eligible EOIs can acquire an allocation-only profile; never expand the source pool.
 
     Native home/ID matching and source-local latest-response ranking happen first. Fail
-    closed if a later sync produces a competing native identity, a disabled profile, or
+    closed if a later sync produces a competing native identity, an ineligible profile, or
     an additional native response for this person in the same tour (even a newer No).
     """
     sub, contact = TourEoiSubmission, TourAllocationContact
@@ -566,8 +573,12 @@ def _resolve_reviewed(
             resolved[row.id] = (
                 pid
                 if pid
-                and role_status == SevadarStatus.ACTIVE
-                and person_status == SangatStatus.ACTIVE
+                and (
+                    not requires_active_eoi_profile(destination)
+                    or (
+                        role_status == SevadarStatus.ACTIVE and person_status == SangatStatus.ACTIVE
+                    )
+                )
                 and active_home
                 and not (claimants.get(pid, set()) - {row.id})
                 else None
