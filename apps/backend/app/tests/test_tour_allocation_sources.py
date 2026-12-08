@@ -13,8 +13,11 @@ from app.models.base import new_uuid
 from app.models.centre import Centre
 from app.models.role_enum import Role, permission_id, role_id
 from app.models.sangat import SangatStatus
+from app.models.seva import Seva
+from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
+from app.models.seva_demand import SevaDemand
 from app.models.sevadar import SevadarStatus
-from app.models.tour_allocation import TourAllocationContact
+from app.models.tour_allocation import TourAllocationContact, TourEventSevaDay
 from app.models.tour_eoi import TourEoiSubmission
 from app.models.user import RolePermission
 from app.services.tour_allocation_candidates import (
@@ -116,7 +119,7 @@ def test_disjoint_pools_include_statewide_tas_and_future_sydney_sources(session,
     assert host_centre(session, "perth").id == centres["PER"].id
 
 
-def test_only_melbourne_allocates_verified_matches_regardless_of_profile_status(session, centres):
+def test_all_hosts_allocate_verified_matches_regardless_of_profile_status(session, centres):
     cases = [
         *((status, SangatStatus.ACTIVE) for status in SevadarStatus),
         *(
@@ -143,11 +146,57 @@ def test_only_melbourne_allocates_verified_matches_regardless_of_profile_status(
                 sangat_status=person_status,
             )
             row = _mirror(session, centre, host, person)
-            if host == "melbourne" or (
-                seva_status == SevadarStatus.ACTIVE and person_status == SangatStatus.ACTIVE
-            ):
-                expected.add((row.id, person.id))
+            expected.add((row.id, person.id))
         assert {(p.submission_id, p.sevadar_id) for p in candidates(session, host)} == expected
+
+
+@pytest.mark.parametrize(
+    ("host", "source"),
+    [("melbourne", "adelaide"), ("sydney", "sydney-regional"), ("perth", "perth")],
+)
+def test_inactive_confirmed_guest_can_be_planned_and_published_at_each_host(
+    session, authz_client, centres, host, source
+):
+    home = centres[SOURCES[host]]
+    profile = _person(session, home, status=SevadarStatus.PIPELINE)
+    guest = _mirror(
+        session, centres[SOURCES[source]], source, identity_mode="guest", guest_name="Test Person"
+    )
+    # Use an already confirmed match: status-neutral allocation must not require a new search.
+    link = TourAllocationContact(
+        submission_id=guest.id,
+        identity_hash=identity_signature(guest),
+        confirmed_host=host,
+        confirmed_sevadar_id=profile.id,
+    )
+    when = utc_now().date() + timedelta(days=30)
+    kind = EventType(code=MASTER_TOUR_EVENT_TYPE_CODE, name="Master Tour")
+    event = Event(
+        centre_id=home.id, event_type_id=kind.id, name="Tour", start_date=when, end_date=when
+    )
+    area = SevaArea(
+        name="Kitchen", code="KITCHEN", depth=1, parent_centre_id=home.id, event_type_id=kind.id
+    )
+    target = SevaDemand(event_id=event.id, seva_area_id=area.id, required_count=1)
+    session.add_all([link, kind, event, area, target])
+    session.commit()
+    authz_client.set_user(user_with(session, "planner@example.test", (Role.NATIONAL_ADMIN, None)))
+    url = f"{API}/tour-eoi/allocation/{host}/{event.id}"
+    saved = authz_client.post(
+        url + "/assignments", json={"submission_id": guest.id, "target_id": target.id}
+    )
+    assert saved.status_code == 204, saved.text
+    dates = {"dates": [when.isoformat()]}
+    preview = authz_client.post(url + "/event-seva/preview", json=dates)
+    assert preview.status_code == 200 and preview.json()["ready_count"] == 1, preview.text
+    result = authz_client.post(
+        url + "/event-seva/confirm",
+        json={**dates, "preview_token": preview.json()["preview_token"]},
+    )
+    assert result.status_code == 200 and result.json()["created_count"] == 1, result.text
+    day = session.exec(select(TourEventSevaDay)).one()
+    assert (day.submission_id, day.sevadar_id, day.seva_id) == (guest.id, profile.id, None)
+    assert not session.exec(select(Seva.id)).all()
 
 
 def test_wrong_centre_stale_duplicate_unavailable_or_not_verified_never_allocatable(

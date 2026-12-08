@@ -571,7 +571,7 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    full. Applying the same plan twice does not create duplicate assignments.
 
    The saved event roster includes visitors and guests even without a local profile.
-   On the Melbourne tour, an existing SIMS match can be planned and added to
+   On every tour, an existing SIMS match can be planned and added to
    the event roster regardless of sevadar or person status. Doing so does not
    reactivate the profile or create operational seva for an inactive profile.
    For an active, eligible SIMS sevadar with a home or active placement at the host,
