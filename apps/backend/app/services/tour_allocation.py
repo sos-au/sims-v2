@@ -20,10 +20,10 @@ from app.core.config import Settings
 from app.core.time import centre_today, utc_now
 from app.core.tour_eoi_identity import identity_digest_v1, verified_reference_hash
 from app.models.centre import Centre
-from app.models.sangat import Sangat, SangatStatus
+from app.models.sangat import Sangat
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType
 from app.models.seva_demand import SevaDemand
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Sevadar
 from app.models.tour_allocation import (
     TOUR_ROLES_BY_HOST,
     TourAllocation,
@@ -47,7 +47,6 @@ from app.services.tour_allocation_candidates import (
     Destination,
     candidates,
     host_centre,
-    requires_active_eoi_profile,
     source_destination,
     unique_host_centre_code,
 )
@@ -328,9 +327,7 @@ def _current_source(
     )
 
 
-def _locked_contacts(
-    db: Session, ids: list[str], destination: Destination | None
-) -> dict[str, TourAllocationContact]:
+def _locked_contacts(db: Session, ids: list[str]) -> dict[str, TourAllocationContact]:
     contacts = {
         c.submission_id: c
         for c in db.exec(
@@ -351,10 +348,6 @@ def _locked_contacts(
             .join(Centre, col(Centre.id) == col(Sangat.centre_id))
             .where(col(Sevadar.id).in_(confirmed), col(Centre.is_active).is_(True))
         )
-        if requires_active_eoi_profile(destination):
-            query = query.where(
-                Sevadar.status == SevadarStatus.ACTIVE, Sangat.status == SangatStatus.ACTIVE
-            )
         eligible = set(db.exec(query.order_by(Sevadar.id).with_for_update()))
         if eligible != confirmed:
             raise HTTPException(409, "A confirmed SIMS profile is no longer eligible.")
@@ -375,9 +368,7 @@ def pin_submission(db: Session, submission: TourEoiSubmission, sevadar_id: str |
     ).all()
     if not plans:
         return
-    trail = _locked_contacts(db, [submission.id], source_destination(submission.location_slug)).get(
-        submission.id
-    )
+    trail = _locked_contacts(db, [submission.id]).get(submission.id)
     if (
         sevadar_id
         and trail
@@ -785,7 +776,7 @@ def add(
         raise HTTPException(409, "A selected EOI is not eligible for this destination.")
     # Never inspect or lock unrelated contact records on a caller-supplied ID.
     sources = _source_rows(db, ids)
-    contacts = _locked_contacts(db, ids, destination)
+    contacts = _locked_contacts(db, ids)
     drafts = _event_drafts(db, event.id)
     seen_people = set()
     seen_references = set()
@@ -890,7 +881,7 @@ def revise(
     if role is not None:
         _validate_role(destination, role)
     source = _source_rows(db, [plan.submission_id]).get(plan.submission_id)
-    contact = _locked_contacts(db, [plan.submission_id], destination).get(plan.submission_id)
+    contact = _locked_contacts(db, [plan.submission_id]).get(plan.submission_id)
     people = candidates(db, destination, submission_id=plan.submission_id, config=config)
     if (
         not _same_applicant(plan, source, contact)

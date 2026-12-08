@@ -32,11 +32,7 @@ from app.models.tour_event_seva import (
 from app.services import audit_service, seva_demand
 from app.services import tour_allocation as plans
 from app.services.auth import EffectiveAccess
-from app.services.tour_allocation_candidates import (
-    Destination,
-    current_source_filter,
-    requires_active_eoi_profile,
-)
+from app.services.tour_allocation_candidates import Destination, current_source_filter
 from app.services.tour_eoi_settings import effective_settings
 from app.services.tour_event_seva_replacement import (
     PUBLICATION_REASON,
@@ -208,8 +204,6 @@ def _build(
         for profile_id, centre_id, role_status, person_status in db.exec(profile_query):
             if role_status == SevadarStatus.ACTIVE and person_status == SangatStatus.ACTIVE:
                 operational_profiles.add(profile_id)
-            elif requires_active_eoi_profile(host):
-                continue
             eligible_profiles.add(profile_id)
             if "sevadar.read" in access.permissions_for(centre_id):
                 readable_profiles.add(profile_id)
@@ -276,7 +270,7 @@ def _build(
             )
             if entry.reason:
                 continue
-            # A matched Melbourne applicant may serve on the event roster without
+            # A matched applicant may serve on the event roster without
             # an active SIMS profile; do not create ordinary Seva for that profile.
             entry.ordinary = sid in operational_profiles and (
                 sid in home
