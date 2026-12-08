@@ -11,9 +11,11 @@ from sqlmodel import Session, create_engine, select
 from app.models.audit_log import AuditLog
 from app.models.base import new_uuid
 from app.models.role_enum import Role
+from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, SevaArea
 from app.models.seva_demand import SevaDemand
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.tour_allocation import TourAllocation, TourAllocationRole, TourEventSevaDay
 from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission
 from app.services import tour_event_seva
@@ -155,6 +157,40 @@ def test_event_scoped_additive_retry_and_existing_ordinary_overlap(
         len(session.exec(select(AuditLog).where(AuditLog.action == "tour_allocation.apply")).all())
         == 1
     )
+
+
+@pytest.mark.parametrize(
+    ("role_status", "person_status"),
+    [
+        (SevadarStatus.PIPELINE, SangatStatus.ACTIVE),
+        (SevadarStatus.ACTIVE, SangatStatus.UNREACHABLE_BY_PHONE),
+        (SevadarStatus.ACTIVE, SangatStatus.LEFT_COUNTRY),
+    ],
+)
+def test_melbourne_nonactive_match_publishes_event_days_without_creating_profile_seva(
+    session, scheduled, authz_client, role_status, person_status
+):
+    s = scheduled
+    planned(s, authz_client, s.mel_eoi)
+    original = show(session, s, [MON])
+    sub = session.get(TourEoiSubmission, s.mel_eoi)
+    profile = session.get(Sevadar, sub.sevadar_id)
+    person = session.get(Sangat, profile.sangat_id)
+    profile.status, person.status = role_status, person_status
+    session.add_all([profile, person])
+    session.commit()
+
+    with pytest.raises(HTTPException) as changed:
+        apply(session, s, original)
+    assert changed.value.status_code == 409
+    reviewed = show(session, s, [MON])
+    assert reviewed.rows[0].ready_dates == [MON] and not reviewed.skipped_count
+    assert apply(session, s, reviewed).created_count == 1
+    assert apply(session, s, reviewed).already_assigned_count == 1
+    day = session.exec(select(TourEventSevaDay)).one()
+    assert (day.service_date, day.sevadar_id, day.seva_id) == (MON, profile.id, None)
+    assert not session.exec(select(Seva)).all()
+    assert (profile.status, person.status) == (role_status, person_status)
 
 
 def test_stale_preview_rollback_and_out_of_bounds(session, scheduled, authz_client):

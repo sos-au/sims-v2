@@ -148,7 +148,7 @@ it("previews the selected event days before saving and shows the guest's event-o
     await screen.findByRole("table", { name: "Assigned event seva" }),
   );
   const guestRow = within(saved.getByRole("row", { name: /Guest One/ }));
-  expect(guestRow.getByText("Event only · no linked profile")).toBeVisible();
+  expect(guestRow.getByText("Event roster only")).toBeVisible();
   expect(
     within(saved.getByRole("row", { name: /Test Two/ })).getByText(
       "Needs review – linked seva changed",
