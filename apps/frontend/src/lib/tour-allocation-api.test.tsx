@@ -34,6 +34,7 @@ const reader = vi.hoisted(() => ({
   roles: ["NATIONAL_ADMIN"],
   national_permissions: [
     "tour_eoi.read",
+    "tour_eoi.allocate",
     "tour.manage",
     "reports.allocation.read",
   ],
@@ -47,6 +48,7 @@ afterEach(() => {
   vi.clearAllMocks();
   reader.national_permissions = [
     "tour_eoi.read",
+    "tour_eoi.allocate",
     "tour.manage",
     "reports.allocation.read",
   ];

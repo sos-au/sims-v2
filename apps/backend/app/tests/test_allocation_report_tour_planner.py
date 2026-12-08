@@ -18,6 +18,8 @@ from app.models.seva import SevaStatus
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType, SevaArea
 from app.models.seva_demand import SevaDemand
 from app.models.tour_allocation import TourAllocation, TourEventSevaDay
+from app.models.user import Permission, RolePermission, UserCentreRole
+from app.models.user import Role as RoleModel
 from app.tests.test_allocation_report import (
     _add_demand,
     _add_seva,
@@ -367,6 +369,72 @@ def test_master_tour_draft_visibility_requires_national_planner_authority(
     ]
     assert planner_view["allocated"] == 2
     assert planner_view["allocation_source"] == "tour_planner"
+
+
+TOUR_COMMITTEE_PERMISSIONS = (
+    "tour_eoi.read",
+    "tour_eoi.allocate",
+    "tour.manage",
+    "reports.allocation.read",
+)
+
+
+def _assign_national_custom(session: Session, user, permission_codes: tuple[str, ...]) -> None:
+    role = RoleModel(
+        name=f"CUSTOM_{user.username.upper()}",
+        label=f"Tour Committee {user.username}",
+        label_key=f"tour committee {user.username}".casefold(),
+        description="Test custom national role.",
+        is_system=False,
+        is_national=True,
+    )
+    session.add(role)
+    session.flush()
+    for code in permission_codes:
+        permission = session.exec(select(Permission).where(Permission.code == code)).one()
+        session.add(RolePermission(role_id=role.id, permission_id=permission.id))
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=None))
+    session.commit()
+
+
+def test_custom_national_role_with_tour_permissions_sees_planned_counts_and_people(
+    authz_client, session: Session
+) -> None:
+    world = _tour_world(session, "COMMITTEE")
+    _placement(session, world, target=world.demand_a, submission="committee-guest-one")
+    _placement(session, world, target=world.demand_a, submission="committee-guest-two")
+    committee = _make_user(session, "tour-committee@sims.org.au")
+    _assign_national_custom(session, committee, TOUR_COMMITTEE_PERMISSIONS)
+
+    row = _rows_by_area(_report(authz_client, committee, world.event.id))[world.leaf_a.id]
+    assert row["allocated"] == 2
+    assert row["allocation_source"] == "tour_planner"
+    assert row["can_view_people"] is True
+    detail = authz_client.get(f"{API}/demands/{world.demand_a.id}/people").json()
+    assert detail["allocation_source"] == "tour_planner"
+    planner_detail = _report(authz_client, world.planner, world.event.id)
+    assert _rows_by_area(planner_detail)[world.leaf_a.id]["allocated"] == 2
+    authz_client.set_user(world.planner)
+    assert authz_client.get(f"{API}/demands/{world.demand_a.id}/people").json() == detail
+
+
+@pytest.mark.parametrize(
+    ("missing", "suffix"),
+    [("tour_eoi.read", "NOREAD"), ("tour_eoi.allocate", "NOALLOC"), ("tour.manage", "NOMANAGE")],
+)
+def test_custom_national_role_without_every_planning_permission_sees_operational_counts(
+    authz_client, session: Session, missing: str, suffix: str
+) -> None:
+    world = _tour_world(session, suffix)
+    _placement(session, world, target=world.demand_a, submission="partial-guest")
+    viewer = _make_user(session, f"partial-{suffix.lower()}@sims.org.au")
+    _assign_national_custom(
+        session, viewer, tuple(code for code in TOUR_COMMITTEE_PERMISSIONS if code != missing)
+    )
+
+    row = _rows_by_area(_report(authz_client, viewer, world.event.id))[world.leaf_a.id]
+    assert row["allocated"] == 0
+    assert row["allocation_source"] == "operational_seva"
 
 
 def test_national_tour_planner_still_gets_distinct_operational_count_for_ordinary_event(

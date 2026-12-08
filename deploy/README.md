@@ -489,7 +489,10 @@ Saving settings does not itself start a fetch or grant access to EOI records.
    select **Next**. You can bookmark
    the table or use **Change tour or event** to switch. Set the required
    headcount on the event's allocatable areas before assigning.
-   A national tour planner can plan and confirm assignments across hosts. A
+   A national tour planner can plan and confirm assignments across hosts. Any
+   national role that holds `tour_eoi.read`, `tour_eoi.allocate` and
+   `tour.manage` is a national tour planner, whatever its name; National
+   administrator holds them by default. A
    Tour Coordinator can plan, confirm and read the event roster only for their
    assigned host tours. A contributing centre is not itself a host grant.
 5. The allocation table shows each applicant’s current seva beside their placement.

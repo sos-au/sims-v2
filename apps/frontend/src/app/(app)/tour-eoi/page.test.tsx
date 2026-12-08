@@ -405,12 +405,15 @@ describe("TourEoiPage", () => {
     ).not.toBeInTheDocument();
   });
   it("links to allocation only for national tour planners", () => {
-    signedIn(["tour_eoi.read", "tour.manage"]);
+    signedIn(["tour_eoi.read", "tour_eoi.allocate", "tour.manage"]);
     const view = render(<TourEoiPage />);
     expect(
       screen.getByRole("link", { name: "Allocate tour seva" }),
     ).toHaveAttribute("href", "/tour-eoi/allocation");
-    signedIn(["tour_eoi.read", "tour.manage"], ["CENTRE_ADMIN"]);
+    signedIn(
+      ["tour_eoi.read", "tour_eoi.allocate", "tour.manage"],
+      ["CENTRE_ADMIN"],
+    );
     view.rerender(<TourEoiPage />);
     expect(
       screen.queryByRole("link", { name: "Allocate tour seva" }),
