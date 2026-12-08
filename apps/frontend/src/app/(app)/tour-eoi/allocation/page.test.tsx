@@ -54,7 +54,7 @@ vi.mock("@/lib/tour-allocation-guests-api", () => ({
 const user = {
   is_national: true,
   roles: ["NATIONAL_ADMIN"],
-  national_permissions: ["tour_eoi.read", "tour.manage"],
+  national_permissions: ["tour_eoi.read", "tour_eoi.allocate", "tour.manage"],
 };
 function board(host = "melbourne"): TourAllocationWorkspace {
   return {
@@ -245,11 +245,11 @@ describe("Tour EOI allocation", () => {
   });
   it.each([
     { ...user, is_national: false },
-    { ...user, roles: ["CENTRE_ADMIN"] },
-    { ...user, national_permissions: ["tour_eoi.read"] },
-    { ...user, national_permissions: ["tour.manage"] },
+    { ...user, national_permissions: ["tour_eoi.read", "tour.manage"] },
+    { ...user, national_permissions: ["tour_eoi.read", "tour_eoi.allocate"] },
+    { ...user, national_permissions: ["tour_eoi.allocate", "tour.manage"] },
   ])(
-    "does not fetch a national roster without both permissions and admin role",
+    "does not fetch a national roster without every planning permission",
     (u) => {
       mock.me.mockReturnValue({ user: u, can: () => true });
       render(

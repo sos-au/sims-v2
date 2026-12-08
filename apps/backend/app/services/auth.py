@@ -28,6 +28,7 @@ from app.core.time import utc_now
 from app.models.centre import Centre
 from app.models.role_enum import (
     NATIONAL_ONLY_PERMISSIONS,
+    NATIONAL_TOUR_PLANNER_PERMISSIONS,
     PERMISSIONS,
     ROLE_META,
     ROLE_PERMISSIONS,
@@ -93,14 +94,9 @@ class EffectiveAccess:
 
     @property
     def can_plan_tours_nationally(self) -> bool:
-        """The original national administrator gate, including its permission checks."""
-        return (
-            self.is_national
-            and RoleEnum.NATIONAL_ADMIN.value in self.role_names
-            and {
-                "tour_eoi.read",
-                "tour.manage",
-            }.issubset(self.national_permissions)
+        """Any national role holding the tour planning permissions, whatever its name."""
+        return self.is_national and NATIONAL_TOUR_PLANNER_PERMISSIONS.issubset(
+            self.national_permissions
         )
 
     def can_plan_tour_for(self, centre_id: str | None) -> bool:

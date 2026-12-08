@@ -35,19 +35,23 @@ export const tourHosts = {
 
 export type TourHost = keyof typeof tourHosts;
 
+// Granted together on any national role, these make it a national tour planner.
+const NATIONAL_TOUR_PLANNER_PERMISSIONS = [
+  "tour_eoi.read",
+  "tour_eoi.allocate",
+  "tour.manage",
+] as const;
+
 // Aggregate permissions can include a grant for just one centre. That is
 // insufficient here: the allocation workspace combines multiple home centres.
 export function isNationalTourPlanner(
-  user?: Pick<
-    CurrentUser,
-    "roles" | "is_national" | "national_permissions"
-  > | null,
+  user?: Pick<CurrentUser, "is_national" | "national_permissions"> | null,
 ) {
   return !!(
     user?.is_national &&
-    user.roles.includes("NATIONAL_ADMIN") &&
-    user.national_permissions.includes("tour_eoi.read") &&
-    user.national_permissions.includes("tour.manage")
+    NATIONAL_TOUR_PLANNER_PERMISSIONS.every((permission) =>
+      user.national_permissions.includes(permission),
+    )
   );
 }
 
