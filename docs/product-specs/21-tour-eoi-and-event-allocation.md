@@ -29,7 +29,8 @@ parallel error files. No Excel as source of truth.
   event** action lets a host's Tour Coordinator or a national tour planner
   preview and confirm dated event assignments. Each allocation carries a role
   for that person and area. Sydney-hosted EOI allocations offer all operational
-  seva roles; Melbourne and Perth offer Sevadar, Head Incharge and Second Incharge.
+  seva roles; Perth offers Sevadar, Head Incharge and Second Incharge. Melbourne
+  offers those three plus Third IC and Secondary Sevadar.
   Guests remain on
   the event roster; eligible local profiles also get date-bounded operational
   seva. This additive action does not declare final eligibility, replace an

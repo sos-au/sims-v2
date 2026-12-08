@@ -12,12 +12,29 @@ const tourRoleLabels = {
   ...standardTourRoles,
 } as const satisfies Record<TourAllocationRole, string>;
 
+const rolesByHost: Record<
+  TourHost,
+  Partial<Record<TourAllocationRole, string>>
+> = {
+  melbourne: {
+    ...standardTourRoles,
+    THIRD_INCHARGE: "Third IC",
+    SECONDARY: "Secondary Sevadar",
+  },
+  perth: standardTourRoles,
+  sydney: tourRoleLabels,
+};
+
 export function tourRolesForHost(host: TourHost) {
-  return host === "sydney" ? tourRoleLabels : standardTourRoles;
+  return rolesByHost[host];
 }
 
-export function tourRoleLabel(role: TourAllocationRole | null | undefined) {
-  return tourRoleLabels[role ?? "SEVADAR"];
+export function tourRoleLabel(
+  host: TourHost,
+  role: TourAllocationRole | null | undefined,
+) {
+  const value = role ?? "SEVADAR";
+  return tourRolesForHost(host)[value] ?? tourRoleLabels[value];
 }
 
 export const tourHosts = {

@@ -220,6 +220,13 @@ def get_roster(
             }
         )
     rows: list[AvailabilityRow] = []
+    role_labels = {
+        "HEAD_SEVADAR": "Head Incharge",
+        "SECONDARY_BEFORE": "Secondary (Before)",
+        "SECONDARY_AFTER": "Secondary (After)",
+    }
+    if destination == "melbourne":
+        role_labels.update(THIRD_INCHARGE="Third IC", SECONDARY="Secondary Sevadar")
     for draft in drafts:
         sub = subs.get(draft.submission_id)
         if not sub or not sub.location_slug:
@@ -233,11 +240,7 @@ def get_roster(
         if not first and not last and c.identity_mode == "guest":
             first = c.display_name
         days = _source_days(sub, questions.get((sub.centre_id, sub.location_slug, sub.form_id), {}))
-        role = {
-            "HEAD_SEVADAR": "Head Incharge",
-            "SECONDARY_BEFORE": "Secondary (Before)",
-            "SECONDARY_AFTER": "Secondary (After)",
-        }.get(draft.role, draft.role.value.replace("_", " ").title())
+        role = role_labels.get(draft.role, draft.role.value.replace("_", " ").title())
         locked = (
             str(len(rows) + 1),
             draft.target_label,

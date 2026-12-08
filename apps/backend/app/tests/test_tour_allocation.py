@@ -115,19 +115,25 @@ def _input(submission_id, target_id):
     return dict(submission_id=submission_id, target_id=target_id, notes="Team briefing")
 
 
-def test_draft_roles_are_per_area_and_legacy_revisions_preserve_them(authz_client, session, data):
+@pytest.mark.parametrize(
+    ("initial", "revised"), [("HEAD_SEVADAR", "SECOND_INCHARGE"), ("THIRD_INCHARGE", "SECONDARY")]
+)
+def test_draft_roles_are_per_area_and_legacy_revisions_preserve_them(
+    authz_client, session, data, initial, revised
+):
     url = data.url
     bulk = {"submission_ids": [data.adl, data.mel_eoi], "target_id": data.a}
     assert (
         authz_client.post(
-            url, json={**_input(data.adl, data.a), "role": "THIRD_INCHARGE"}
+            url, json={**_input(data.adl, data.a), "role": "SECONDARY_BEFORE"}
         ).status_code
         == 422
     )
-    assert authz_client.post(url + "/bulk", json={**bulk, "role": "SECRETARY"}).status_code == 422
-    assert (
-        authz_client.post(url + "/bulk", json={**bulk, "role": "HEAD_SEVADAR"}).status_code == 204
-    )
+    for unsupported in ("SECONDARY_AFTER", "SECRETARY"):
+        assert (
+            authz_client.post(url + "/bulk", json={**bulk, "role": unsupported}).status_code == 422
+        )
+    assert authz_client.post(url + "/bulk", json={**bulk, "role": initial}).status_code == 204
     assert authz_client.post(url, json=_input(data.adl, data.b)).status_code == 204
 
     def get_plans():
@@ -135,25 +141,20 @@ def test_draft_roles_are_per_area_and_legacy_revisions_preserve_them(authz_clien
 
     plans = get_plans()
     assert {(row["submission_id"], row["target_id"], row["role"]) for row in plans} == {
-        (data.adl, data.a, "HEAD_SEVADAR"),
-        (data.mel_eoi, data.a, "HEAD_SEVADAR"),
+        (data.adl, data.a, initial),
+        (data.mel_eoi, data.a, initial),
         (data.adl, data.b, "SEVADAR"),
     }
     person = next(row for row in plans if row["submission_id"] == data.mel_eoi)
     edit = url + "/" + person["id"]
     body = {"target_id": data.a, "notes": "Retain existing role", "version": 1}
     assert authz_client.put(edit, json=body).status_code == 204
-    assert next(row for row in get_plans() if row["id"] == person["id"])["role"] == "HEAD_SEVADAR"
+    assert next(row for row in get_plans() if row["id"] == person["id"])["role"] == initial
     assert (
         authz_client.put(edit, json={**body, "version": 2, "role": "CHAIRMAN"}).status_code == 422
     )
-    assert (
-        authz_client.put(edit, json={**body, "version": 2, "role": "SECOND_INCHARGE"}).status_code
-        == 204
-    )
-    assert (
-        next(row for row in get_plans() if row["id"] == person["id"])["role"] == "SECOND_INCHARGE"
-    )
+    assert authz_client.put(edit, json={**body, "version": 2, "role": revised}).status_code == 204
+    assert next(row for row in get_plans() if row["id"] == person["id"])["role"] == revised
     log = session.exec(
         select(AuditLog).where(
             AuditLog.entity_id == person["id"],
@@ -161,7 +162,26 @@ def test_draft_roles_are_per_area_and_legacy_revisions_preserve_them(authz_clien
             AuditLog.subject_version == 3,
         )
     ).one()
-    assert (log.field, log.old_value, log.new_value) == ("role", "HEAD_SEVADAR", "SECOND_INCHARGE")
+    assert (log.field, log.old_value, log.new_value) == ("role", initial, revised)
+
+
+def test_perth_rejects_melbourne_only_extensions(authz_client, session, data, monkeypatch):
+    perth = make_centre(session, "PER", "Perth")
+    monkeypatch.setattr(settings, "TOUR_EOI_LOCATION_CENTRES", "perth:PER")
+    event = Event(
+        centre_id=perth.id,
+        event_type_id=session.get(Event, data.event).event_type_id,
+        name="Perth Tour",
+    )
+    session.add(event)
+    session.commit()
+    for role in ("THIRD_INCHARGE", "SECONDARY"):
+        response = authz_client.post(
+            f"{BASE}/perth/{event.id}/assignments",
+            json={**_input(data.adl, data.a), "role": role},
+        )
+        assert response.status_code == 422
+        assert "not available for Perth" in response.json()["detail"]
 
 
 def test_sydney_extended_roles_flow_from_drafts_to_published_local_and_regional_seva(

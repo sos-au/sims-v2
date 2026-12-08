@@ -477,6 +477,7 @@ export function AllocationRoster({
                     {pagePeople.map((c) => (
                       <Fragment key={c.submission_id}>
                         <ReviewRow
+                          host={host}
                           attendanceLabel={attendanceLabel}
                           candidate={c}
                           placements={bySubmission.get(c.submission_id) ?? []}
@@ -633,7 +634,7 @@ export function AllocationRoster({
                             {targetById.get(a.target_id)?.label ??
                               a.target_label}
                             <div>
-                              <small>Role: {tourRoleLabel(a.role)}</small>
+                              <small>Role: {tourRoleLabel(host, a.role)}</small>
                             </div>
                           </td>
                           {canReviewAvailability && (

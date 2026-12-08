@@ -38,7 +38,7 @@ const preview: TourEventSevaPreview = {
       allocation_id: "a",
       display_name: "Guest One",
       area_label: "Parking",
-      role: "HEAD_SEVADAR",
+      role: "THIRD_INCHARGE",
       ready_dates: [dates[0]],
       already_assigned_dates: [],
       skipped_dates: [{ date: dates[1], reason: "Area is full on this day." }],
@@ -47,7 +47,7 @@ const preview: TourEventSevaPreview = {
       allocation_id: "b",
       display_name: "Test Two",
       area_label: "Ushering",
-      role: "SECOND_INCHARGE",
+      role: "SECONDARY",
       ready_dates: [],
       already_assigned_dates: [dates[1]],
       skipped_dates: [{ date: dates[0], reason: "Conflicting role." }],
@@ -90,7 +90,7 @@ it("previews the selected event days before saving and shows the guest's event-o
           seva_area_label: "Parking",
           service_date: dates[0],
           assignment_kind: "event_only",
-          role: "HEAD_SEVADAR",
+          role: "THIRD_INCHARGE",
         },
         {
           id: "record-2",
@@ -125,12 +125,12 @@ it("previews the selected event days before saving and shows the guest's event-o
   });
   expect(
     table.getByRole("row", {
-      name: /Guest One Parking Role: Head Incharge Ready: 24 Apr 2027 Skipped: 25 Apr 2027/,
+      name: /Guest One Parking Role: Third IC Ready: 24 Apr 2027 Skipped: 25 Apr 2027/,
     }),
   ).toBeVisible();
   expect(
     table.getByRole("row", {
-      name: /Test Two Ushering Role: Second Incharge Already assigned:/,
+      name: /Test Two Ushering Role: Secondary Sevadar Already assigned:/,
     }),
   ).toBeVisible();
   await user.selectOptions(modal.getByRole("combobox"), "ready");
@@ -156,7 +156,7 @@ it("previews the selected event days before saving and shows the guest's event-o
   ).toBeVisible();
   expect(guestRow.getByRole("cell", { name: "Tasmania" })).toBeVisible();
   expect(
-    guestRow.getByRole("cell", { name: "Parking Role: Head Incharge" }),
+    guestRow.getByRole("cell", { name: "Parking Role: Third IC" }),
   ).toBeVisible();
   expect(
     within(saved.getByRole("row", { name: /Test Two/ })).getByText(
