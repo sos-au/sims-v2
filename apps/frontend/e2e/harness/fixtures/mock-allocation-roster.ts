@@ -2,10 +2,7 @@ import type { Page } from "@playwright/test";
 import type { TourAllocationWorkspace } from "../../../src/lib/api-types";
 
 /** Serve a local synthetic roster; unfamiliar API requests never hit a backend. */
-export async function mockAllocationRoster(
-  page: Page,
-  baseURL: string,
-) {
+export async function mockAllocationRoster(page: Page, baseURL: string) {
   await page
     .context()
     .addCookies([{ name: "sims_session", value: "test", url: baseURL }]);
