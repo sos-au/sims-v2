@@ -109,10 +109,13 @@ function setup(
 }
 beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
+// These workflows render, filter and re-render the full roster several times.
+// Their jsdom interactions can exceed Vitest's default under parallel coverage.
+const workflowBudget = { timeout: 20_000 };
 const attendanceLabel = "Attendance (last 12 months)";
 const tourHistoryLabel = "Last Tour Seva";
 function openMoreFilters() {
-  const more = screen.queryByRole("button", { name: /^More filters/ });
+  const more = screen.queryByText(/^More filters/, { selector: "button" });
   if (more) fireEvent.click(more);
 }
 const changeFilter = (label: string, value: string) => {
@@ -386,7 +389,7 @@ it("uses the EOI source instead of the storage centre, keeps real history discov
   ]);
   changeFilter("Source centre", "adelaide");
   expect(shownApplicants()).toEqual(["Guest"]);
-  const guest = screen.getByRole("row", { name: /Select Test Guest/ });
+  const guest = applicantRow("Test Guest");
   expect(within(guest).getByText("Adelaide")).toBeVisible();
   expect(
     screen.getByRole("tab", { name: /^Allocations\s*\(3\)$/ }),
@@ -650,7 +653,7 @@ it("confirms before replacing a selection, then finds candidates for the chosen 
   ).toBeNull();
   expect(screen.getByRole("button", { name: "Clear area" })).toBeVisible();
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 it("opens one area’s saved team by ID and lets planners clear the filter without losing retired placements", () => {
   setup((data) => {
     const original = data.assignments[0];
@@ -767,9 +770,16 @@ it("explains when an open event has no planned areas instead of claiming its sta
 });
 function shownApplicants() {
   return screen
-    .queryAllByRole("checkbox", { name: /^Select Test / })
+    .queryAllByLabelText(/^Select Test /, {
+      selector: 'input[type="checkbox"]',
+    })
     .map((box) => box.getAttribute("aria-label")!.slice("Select Test ".length))
     .sort();
+}
+function applicantRow(name: string) {
+  return screen
+    .getByLabelText("Select " + name, { selector: 'input[type="checkbox"]' })
+    .closest("tr")!;
 }
 const ageLabel = "Age (approx.)";
 it("filters roster applicants by recorded gender, combines filters and includes missing data only on request", () => {
@@ -822,7 +832,7 @@ it("filters roster applicants by recorded gender, combines filters and includes 
     "Unreadable",
     "Volunteer",
   ]);
-});
+}, 20_000);
 it("shows the allocated team's gender split for the event or selected area, independent of table filters", () => {
   setup((data) => {
     data.candidates[0].gender = "F";
@@ -965,6 +975,7 @@ it("filters saved allocations by their current EOI response, including guests, w
 });
 it.each(["Roster", "Allocations"])(
   "filters %s by confirmed availability on one specific date",
+  workflowBudget,
   (tab) => {
     const friday = "2027-04-16";
     const saturday = "2027-04-17";
@@ -1183,7 +1194,7 @@ it("filters by the same non-overlapping age bands as Tour EOIs, keeping unknown 
   expect(ageSelect).toHaveValue("");
   expect(shownApplicants()).toHaveLength(13);
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 it("supports one-sided and inclusive custom age bounds and selects only matching applicants", () => {
   setup((data) => {
     data.candidates[0] = { ...sample, age: 21 };
@@ -1210,11 +1221,11 @@ it("supports one-sided and inclusive custom age bounds and selects only matching
   expect(screen.queryByLabelText("Minimum age")).toBeNull();
   expect(shownApplicants()).toEqual(["Guest", "Older", "Volunteer"]);
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 it("shows matched history without expanding, falls back to initials if the photo fails and combines roster filters", async () => {
   const user = userEvent.setup();
   setup();
-  const row = screen.getByRole("row", { name: /Select Test Volunteer/ });
+  const row = applicantRow("Test Volunteer");
   expect(within(row).getByRole("cell", { name: /8 days$/ })).toBeVisible();
   expect(within(row).getByText("Kitchen (Sunday)")).toBeVisible();
   const history = within(row).getByText(tourHistoryLabel).closest("td");
@@ -1252,7 +1263,7 @@ it("shows matched history without expanding, falls back to initials if the photo
     screen.getByRole("checkbox", { name: "Select Test Guest" }),
   ).toBeVisible();
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 it("shows current seva leaves and categories while the parent filter includes all leaves", async () => {
   const user = userEvent.setup();
   const maintenance = {
@@ -1260,7 +1271,11 @@ it("shows current seva leaves and categories while the parent filter includes al
     category: "Property",
     role: "SEVADAR",
   };
-  const transport = { area: "Transport", category: "Satsang", role: "SEVADAR" };
+  const transport = {
+    area: "Transport",
+    category: "Satsang",
+    role: "SEVADAR",
+  };
   setup((data) => {
     data.candidates[0] = {
       ...data.candidates[0],
@@ -1297,7 +1312,7 @@ it("shows current seva leaves and categories while the parent filter includes al
   });
   const label = "Current seva";
   const cell = (name: string) =>
-    within(screen.getByLabelText("Select Test " + name).closest("tr")!)
+    within(applicantRow("Test " + name))
       .getByText(label)
       .closest("td")!;
   const volunteer = cell("Volunteer");
@@ -1324,8 +1339,8 @@ it("shows current seva leaves and categories while the parent filter includes al
     await chooseCurrentSeva(user, name);
     expect(shownApplicants()).toEqual(people);
   }
-});
-it("filters ordinary seva sub-areas on the roster by the same parent and category, independently of tour allocations", async () => {
+}, 20_000);
+function setupUsheringRoster() {
   const user = userEvent.setup();
   const ushering = { category: "Satsang", area: "Ushering", role: "SEVADAR" };
   const inside = { ...ushering, sub_area: "Inside Ushering" };
@@ -1369,6 +1384,12 @@ it("filters ordinary seva sub-areas on the roster by the same parent and categor
     };
   });
   const parent = screen.getByLabelText("Current seva", { selector: "input" });
+  const leafChoices = () => within(screen.getByRole("group", currentSubArea));
+  const button = (name: string) => leafChoices().getByRole("button", { name });
+  return { user, parent, leafChoices, button };
+}
+it("filters ordinary seva sub-areas independently of tour allocations", async () => {
+  const { user, parent, leafChoices, button } = setupUsheringRoster();
   expect(parent).toHaveAttribute("role", "combobox");
   expectNoCurrentSubArea();
   expect(screen.getByRole("button", { name: /^More filters/ })).toHaveAttribute(
@@ -1382,8 +1403,6 @@ it("filters ordinary seva sub-areas on the roster by the same parent and categor
   await user.click(
     await screen.findByRole("option", { name: "Ushering (Sunday)" }),
   );
-  const leafChoices = () => within(screen.getByRole("group", currentSubArea));
-  const button = (name: string) => leafChoices().getByRole("button", { name });
   expect(leafChoices().getAllByRole("button")).toHaveLength(3);
   expect(button("All sub-areas")).toHaveAttribute("aria-pressed", "true");
   expect(shownApplicants()).toEqual([
@@ -1396,7 +1415,7 @@ it("filters ordinary seva sub-areas on the roster by the same parent and categor
   await user.click(button("Inside Ushering"));
   expect(button("Inside Ushering")).toHaveAttribute("aria-pressed", "true");
   expect(shownApplicants()).toEqual(["Inside"]);
-  const row = within(screen.getByRole("row", { name: /Select Test Inside/ }));
+  const row = within(applicantRow("Test Inside"));
   const cell = row.getByText("Current seva").closest("td")!;
   expect(within(cell).getAllByText("Inside Ushering (Sunday)")).toHaveLength(1);
   await user.click(button("Outside Ushering"));
@@ -1410,6 +1429,11 @@ it("filters ordinary seva sub-areas on the roster by the same parent and categor
     "Outside",
     "Parent only",
   ]);
+  expect(mutate).not.toHaveBeenCalled();
+}, 20_000);
+it("resets the current sub-area when its parent area or service category changes", async () => {
+  const { user, leafChoices, button } = setupUsheringRoster();
+  await chooseCurrentSeva(user, "Ushering (Sunday)");
   await user.click(button("Outside Ushering"));
   await chooseCurrentSeva(user, "Ushering (Property)");
   expect(button("All sub-areas")).toHaveAttribute("aria-pressed", "true");
@@ -1423,7 +1447,12 @@ it("filters ordinary seva sub-areas on the roster by the same parent and categor
   expect(button("All sub-areas")).toHaveAttribute("aria-pressed", "true");
   await user.click(button("Inside Ushering"));
   expect(shownApplicants()).toEqual(["Other"]);
-
+  expect(mutate).not.toHaveBeenCalled();
+}, 20_000);
+it("clears a current sub-area independently and also resets it with all filters", async () => {
+  const { user, parent, button } = setupUsheringRoster();
+  await chooseCurrentSeva(user, "Reception (Sunday)");
+  await user.click(button("Inside Ushering"));
   changeFilter("Source centre", "melbourne");
   await user.click(parent);
   await user.click(screen.getByRole("button", { name: "Clear current seva" }));
@@ -1451,7 +1480,7 @@ it("filters ordinary seva sub-areas on the roster by the same parent and categor
     "Parent only",
   ]);
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 it("searches larger current seva sub-area lists and hides the second control when the leaf just repeats the area", async () => {
   const user = userEvent.setup();
   const facilities = {
@@ -1494,7 +1523,7 @@ it("searches larger current seva sub-area lists and hides the second control whe
   await chooseCurrentSeva(user, "Facilities (Property)");
   expect(shownApplicants()).toHaveLength(6);
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 it("preselects the only allocated area and lets the planner cancel without removing it", async () => {
   setup();
   fireEvent.click(screen.getByLabelText("Select Test Volunteer"));
@@ -1518,7 +1547,7 @@ it("preselects the only allocated area and lets the planner cancel without remov
   expect(mutate).not.toHaveBeenCalled();
   expect(screen.getByLabelText("Select Test Volunteer")).toBeChecked();
   expect(screen.getByLabelText("Select Test Guest")).toBeChecked();
-});
+}, 20_000);
 it("deallocates only the confirmed area of the selected people, using their saved IDs and versions", async () => {
   setup((data) => {
     data.candidates.push({
@@ -1584,7 +1613,7 @@ it("deallocates only the confirmed area of the selected people, using their save
     },
   });
   expect(request.body.assignments).toHaveLength(2);
-});
+}, 20_000);
 it("filters last-tour history by area only and distinguishes missing, empty and unlinked history", () => {
   setup((data) => {
     for (const { name, history } of [
@@ -1627,7 +1656,7 @@ it("filters last-tour history by area only and distinguishes missing, empty and 
       label + text,
     );
   }
-});
+}, 20_000);
 it("shows areas with their years, preserves repeat service across years and filters by area alone", () => {
   setup((data) => {
     data.candidates[0] = {
@@ -1689,7 +1718,7 @@ it("shows areas with their years, preserves repeat service across years and filt
     changeFilter(label, option.value);
     expect(shownApplicants()).toEqual([expectedApplicant]);
   }
-});
+}, 20_000);
 it("does not substitute unbounded legacy history when windowed history is unavailable", () => {
   setup((data) => {
     const linked = data.candidates[0];
@@ -1728,7 +1757,7 @@ it("does not substitute unbounded legacy history when windowed history is unavai
   expect(shownApplicants()).toEqual(["Guest", "Legacy", "Volunteer"]);
   changeFilter(tourHistoryLabel, "unmatched");
   expect(shownApplicants()).toEqual(["Guest"]);
-});
+}, 20_000);
 it("shows an interstate applicant's contact name and phone even without a local SIMS match", () => {
   setup((data) => {
     Object.assign(data.candidates[1], {
@@ -1739,7 +1768,7 @@ it("shows an interstate applicant's contact name and phone even without a local 
     });
   });
   changeFilter("Search people", "example");
-  const row = screen.getByRole("row", { name: /Select Example Volunteer/ });
+  const row = applicantRow("Example Volunteer");
   expect(within(row).getByText("Example Volunteer")).toBeVisible();
   expect(within(row).getByText("+61 491 570 006")).toBeVisible();
   fireEvent.click(within(row).getByText("Guest submission ID"));
@@ -1770,9 +1799,7 @@ it("puts attendance in its own table column, keeping zero distinct from missing 
     ["Guest", "Unavailable"],
     ["Unknown", "Unavailable"],
   ]) {
-    const row = roster.getByRole("row", {
-      name: new RegExp("Select Test " + name),
-    });
+    const row = applicantRow("Test " + name);
     const cell = within(row).getAllByRole("cell")[position];
     expect(cell).toHaveTextContent(new RegExp(expected + "$"));
     expect(within(cell).queryByText("Test " + name)).toBeNull();
@@ -1787,6 +1814,7 @@ it.each([
   ["unavailable", "", ["Guest", "Unknown"]],
 ] as const)(
   "applies the %s attendance comparison without treating missing as zero",
+  workflowBudget,
   (operator, count, names) => {
     attendanceRoster();
     changeFilter(attendanceLabel, operator);
@@ -1814,7 +1842,7 @@ it("keeps Adelaide applicants with attendance and excludes only those missing it
   expect(shownApplicants()).toEqual(["Guest", "Unknown"]);
   changeFilter(attendanceLabel, "");
   expect(shownApplicants()).toEqual(["Guest", "Interstate", "Unknown"]);
-});
+}, 20_000);
 it("keeps both ends of an attendance range and selects only table rows matching both attendance and centre", () => {
   attendanceRoster();
   changeFilter(attendanceLabel, "between");
@@ -1852,7 +1880,7 @@ it("keeps both ends of an attendance range and selects only table rows matching 
     "Zero",
   ]);
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 it("opens an inline area picker for a third distinct area, without duplicating an earlier EOI's area", async () => {
   setup((data) => {
     data.targets.push({
@@ -1902,7 +1930,7 @@ it("opens an inline area picker for a third distinct area, without duplicating a
       },
     }),
   );
-});
+}, 20_000);
 it("shows why an area cannot take the whole selected group and offers only areas with room for everyone", async () => {
   setup((data) => {
     data.targets.push(
@@ -1968,7 +1996,7 @@ it("offers a single roster table without a layout switcher and retains hidden se
 
 it("opens a nonmodal editor without replacing the row trigger, and returns to it on cancel", async () => {
   setup();
-  const row = screen.getByRole("row", { name: /Select Test Volunteer/ });
+  const row = applicantRow("Test Volunteer");
   const trigger = within(row).getByRole("button", {
     name: "Assign seva to Test Volunteer",
   });
@@ -2110,7 +2138,7 @@ it("opens one searchable picker for many areas and commits the intended path onl
 it("can start with a role in an unassigned row without allocating until an area is saved", async () => {
   const user = userEvent.setup();
   setup();
-  const guest = within(screen.getByRole("row", { name: /Select Test Guest/ }));
+  const guest = within(applicantRow("Test Guest"));
   const idleRole = guest.getByRole("combobox", {
     name: "Role for new allocation for Test Guest",
   });
@@ -2162,9 +2190,7 @@ it("edits the placement chosen from the applicant’s row and submits only its r
       assigned_count: 0,
     });
   });
-  const applicant = within(
-    screen.getByRole("row", { name: /Select Test Volunteer/ }),
-  );
+  const applicant = within(applicantRow("Test Volunteer"));
   const bus = within(
     applicant.getByRole("group", { name: "Saved allocation: Bus" }),
   );
