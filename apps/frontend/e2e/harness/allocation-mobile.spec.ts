@@ -142,6 +142,8 @@ test("filter current seva, return to the roster and select an applicant without 
       await expect(
         page.getByRole("combobox", { name: "Seva area" }),
       ).toBeVisible();
+      // The area picker opens with the editor. Dismiss its list before cancelling.
+      await page.getByRole("combobox", { name: "Seva area" }).press("Escape");
       await page.getByRole("button", { name: "Cancel", exact: true }).click();
       if (isMobile) await toggle.click();
       await expect(leaf(outside)).toHaveAttribute("aria-pressed", "true");
