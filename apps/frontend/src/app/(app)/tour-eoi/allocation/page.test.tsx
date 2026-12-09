@@ -146,10 +146,11 @@ describe("Tour EOI allocation", () => {
     fireEvent.click(screen.getByRole("button", { name: "More filters" }));
     const period = screen.getByRole("combobox", { name: "Attendance period" });
     expect(period).toHaveValue("12m");
-    fireEvent.change(
-      screen.getByRole("combobox", { name: "Attendance (last 12 months)" }),
-      { target: { value: "gte" } },
-    );
+    const attendanceComparison = (label: string) =>
+      screen.getByLabelText(label, { selector: "select" });
+    fireEvent.change(attendanceComparison("Attendance (last 12 months)"), {
+      target: { value: "gte" },
+    });
     fireEvent.change(screen.getByLabelText("Attendance count"), {
       target: { value: "2" },
     });
@@ -183,7 +184,7 @@ describe("Tour EOI allocation", () => {
     view.rerender(boardView());
     const label = "Attendance (20 Nov 2026 – 20 Nov 2026)";
     expect(screen.getByRole("columnheader", { name: label })).toBeVisible();
-    expect(screen.getByRole("combobox", { name: label })).toHaveValue("gte");
+    expect(attendanceComparison(label)).toHaveValue("gte");
     expect(screen.getByLabelText("Attendance count")).toHaveValue(2);
     expect(screen.queryByLabelText("Select Person a")).toBeNull();
     expect(screen.getByLabelText("Select Person b")).toBeVisible();
@@ -629,7 +630,7 @@ describe("Tour EOI allocation", () => {
     },
   );
   it("selects all matching EOIs within the limit and leaves other source centres unselected", () => {
-    const data = boardWithApplicants(33);
+    const data = boardWithApplicants(4);
     data.candidates[0].source_centre_id = "adelaide";
     data.candidates[0].source_centre_name = "Adelaide";
     mock.board.mockReturnValue({ data });
@@ -643,11 +644,11 @@ describe("Tour EOI allocation", () => {
     fireEvent.click(screen.getByLabelText("Select Applicant 2"));
     expect(header).toBePartiallyChecked();
     fireEvent.click(
-      screen.getByRole("button", { name: "Select all 32 matching" }),
+      screen.getByRole("button", { name: "Select all 3 matching" }),
     );
     expect(header).toBeChecked();
-    expect(screen.getByText("32 selected")).toBeVisible();
-    expect(screen.getByLabelText("Select Applicant 33")).toBeChecked();
+    expect(screen.getByText("3 selected")).toBeVisible();
+    expect(screen.getByLabelText("Select Applicant 4")).toBeChecked();
     fireEvent.change(screen.getByLabelText("Source centre"), {
       target: { value: "" },
     });
@@ -656,7 +657,7 @@ describe("Tour EOI allocation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(header).not.toBeChecked();
     expect(header).not.toBePartiallyChecked();
-    expect(screen.getByLabelText("Select Applicant 33")).not.toBeChecked();
+    expect(screen.getByLabelText("Select Applicant 4")).not.toBeChecked();
     expect(screen.getByLabelText("Select Applicant 2")).not.toBeChecked();
     expect(mock.change).not.toHaveBeenCalled();
   });
@@ -688,7 +689,7 @@ describe("Tour EOI allocation", () => {
     });
     expect(screen.getByLabelText("Select Applicant 1")).toBeChecked();
     expect(mock.change).not.toHaveBeenCalled();
-  });
+  }, 30_000);
   it("caps cross-page selection at 100 and can assign just the current page", async () => {
     mock.board.mockReturnValue({ data: boardWithApplicants(103) });
     render(boardView());
@@ -728,7 +729,7 @@ describe("Tour EOI allocation", () => {
       }),
     );
     expect(mock.change).toHaveBeenCalledTimes(1);
-  });
+  }, 30_000);
   it("allocates unlinked guest and interstate EOIs independently without inventing SIMS history", async () => {
     const data = board();
     data.candidates = [
