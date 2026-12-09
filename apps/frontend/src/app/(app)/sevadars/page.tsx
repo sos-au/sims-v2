@@ -30,6 +30,7 @@ import { fileUrl } from "@/lib/api";
 import { useCentre } from "@/components/centre-context";
 import { Pagination } from "@/components/pagination";
 import { SelectionActionBar } from "@/components/selection-action-bar";
+import { SevadarViewNav } from "@/components/sevadars/sevadar-view-nav";
 import { useSevaAreaGroups } from "@/lib/areas-api";
 import {
   downloadSevadarListCsv,
@@ -373,6 +374,8 @@ export default function SevadarsPage() {
           </Can>
         </div>
       </div>
+
+      <SevadarViewNav current="/sevadars" />
 
       {selected.size > 0 && (
         <SelectionActionBar count={selected.size} onClear={clearSelection}>

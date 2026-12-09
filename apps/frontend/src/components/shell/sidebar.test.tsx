@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "./sidebar";
 import { isTourCoordinatorOnly } from "@/lib/tour-allocation";
@@ -51,7 +51,57 @@ function signedIn(permissions: string[], roles: string[]) {
   });
 }
 
+describe("Sidebar Sevadars workspace", () => {
+  afterEach(() => {
+    pathname = "/";
+    cleanup();
+  });
+
+  it("keeps only Sevadars active on the assignments page without a standalone Seva section", () => {
+    pathname = "/sevadars/assignments";
+    signedIn(["sevadar.read"], ["VIEWER"]);
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    const current = screen.getAllByRole("link", { current: "page" });
+    expect(current).toHaveLength(1);
+    expect(current[0]).toHaveAccessibleName("Sevadars");
+    expect(current[0]).toHaveAttribute("href", "/sevadars");
+    expect(screen.queryByRole("group", { name: "Seva" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Seva" })).toBeNull();
+  });
+
+  it("keeps Sevadars visible without an Interstate Sevadars sidebar link", () => {
+    signedIn(["sevadar.read"], ["VIEWER"]);
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(screen.getByRole("link", { name: "Sevadars" })).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "Interstate Sevadars" }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("Sidebar Tour EOI authorization", () => {
+  it("groups Tour EOIs, tour seva allocation, allocation and phone tree under Tour", () => {
+    signedIn(
+      [
+        "tour_eoi.read",
+        "tour_eoi.allocate",
+        "seva_demand.read",
+        "phone_tree.read",
+      ],
+      ["TOUR_COORDINATOR", "VIEWER"],
+    );
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    const tour = within(screen.getByRole("group", { name: "Tour" }));
+    expect(
+      tour.getAllByRole("link").map((link) => link.getAttribute("href")),
+    ).toEqual([
+      "/tour-eoi",
+      "/tour-eoi/allocation",
+      "/allocation",
+      "/phone-tree",
+    ]);
+  });
+
   it("shows just the two tour links for a coordinator and preserves independent grants", () => {
     const grants = ["tour_eoi.read", "tour_eoi.allocate"];
     signedIn(grants, ["TOUR_COORDINATOR"]);
@@ -63,8 +113,8 @@ describe("Sidebar Tour EOI authorization", () => {
     signedIn([...grants, "sangat.read"], ["TOUR_COORDINATOR", "VIEWER"]);
     view.rerender(<Sidebar collapsed={false} onToggle={vi.fn()} />);
     expect(
-      screen.getByRole("link", { name: "Sangat and Households" }),
-    ).toBeVisible();
+      screen.getByRole("link", { name: "Sangat", exact: true }),
+    ).toHaveAttribute("href", "/sangat");
   });
   afterEach(cleanup);
 

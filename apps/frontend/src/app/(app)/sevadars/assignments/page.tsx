@@ -32,6 +32,7 @@ import { SelectionActionBar } from "@/components/selection-action-bar";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { BulkAssignDialog } from "@/components/sevadars/bulk-assign-dialog";
 import { FinishSevaDialog } from "@/components/sevadars/finish-seva-dialog";
+import { SevadarViewNav } from "@/components/sevadars/sevadar-view-nav";
 import { SevaDialog } from "@/components/sevadars/seva-dialog";
 import { useCentre } from "@/components/centre-context";
 import { feedback } from "@/lib/feedback";
@@ -334,10 +335,10 @@ export default function SevaAssignmentsPage() {
           <div className="eyebrow">
             {isAllCentres ? "All centres" : (centre?.name ?? "Centre")}
           </div>
-          <h1 className="title">Seva</h1>
+          <h1 className="title">Sevadars</h1>
           <p className="subtitle">
-            Every seva assignment in scope — assign in bulk, edit, finish and
-            export, like the legacy Seva page.
+            Review seva assignments, assign people in bulk, or finish an
+            assignment.
           </p>
         </div>
         <div className="row" style={{ gap: 8 }}>
@@ -363,6 +364,8 @@ export default function SevaAssignmentsPage() {
           </Can>
         </div>
       </div>
+
+      <SevadarViewNav current="/sevadars/assignments" />
 
       <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <div className="list-toolbar">
