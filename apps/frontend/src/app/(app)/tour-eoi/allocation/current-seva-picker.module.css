@@ -1,0 +1,31 @@
+.currentArea {
+  min-width: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.subAreas {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.subAreaLabel {
+  flex-basis: 100%;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.subAreaSearch {
+  width: min(100%, 22rem);
+}
+
+@media (max-width: 40rem) {
+  .currentArea {
+    grid-column: 1 / -1;
+  }
+  .subAreas button {
+    min-height: 2.75rem;
+  }
+}

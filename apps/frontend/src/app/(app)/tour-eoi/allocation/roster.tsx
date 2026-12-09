@@ -345,6 +345,8 @@ export function AllocationRoster({
               update={(k, v) => {
                 resetRosterPage();
                 setFilters((f) => {
+                  if (k === "current")
+                    return { ...f, current: v, currentSubArea: "" };
                   if (k === "ageBand")
                     return { ...f, ageBand: v, ageMin: "", ageMax: "" };
                   if (k !== "attendance") return { ...f, [k]: v };
