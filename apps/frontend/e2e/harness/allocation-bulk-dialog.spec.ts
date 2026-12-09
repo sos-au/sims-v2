@@ -40,6 +40,13 @@ test("bulk review keeps the selection and the planner's place deep in the roster
   await expect(
     dialog.getByRole("button", { name: "Assign seva" }),
   ).toBeDisabled();
+  await dialog.getByRole("combobox", { name: "Seva area" }).click();
+  await page
+    .getByRole("option", { name: /^Hall.*8 places left after allocation/ })
+    .click();
+  await expect(
+    dialog.getByRole("button", { name: "Assign seva" }),
+  ).toBeEnabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(assign).toBeFocused();
