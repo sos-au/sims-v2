@@ -6,6 +6,7 @@
  * Excel form (via `seva_area_id`); the footer button downloads the whole-cycle
  * form. Areas come from the cycle's proposals (distinct current sub-areas).
  */
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { Icon } from "@/components/icon";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -162,7 +163,7 @@ export function GenerateModal({
           className="card-pad"
           style={{ borderTop: "1px solid var(--line)" }}
         >
-          <button
+          <SimsActionButton
             className="btn btn-primary"
             style={{ width: "100%" }}
             disabled={state["__all__"] === "loading"}
@@ -175,7 +176,7 @@ export function GenerateModal({
                 <Icon name="download" /> Generate all {areas.length} forms
               </>
             )}
-          </button>
+          </SimsActionButton>
         </div>
       </DialogContent>
     </Dialog>

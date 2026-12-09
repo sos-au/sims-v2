@@ -7,9 +7,10 @@ from sqlmodel import Session
 from app.api.deps import allowed_centre_ids, assert_centre_permission
 from app.models.centre import Centre, CentreType
 from app.models.role_enum import ROLE_PERMISSIONS, Role, permission_id, role_id
+from app.models.user import Role as RoleModel
 from app.models.user import RolePermission, UserCentreRole
 from app.services.auth import get_effective_access
-from app.tests.tour_eoi_support import make_centre, user_with
+from app.tests.tour_eoi_support import make_centre, make_user, user_with
 
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
@@ -101,3 +102,43 @@ def test_national_viewer_plus_tour_role_is_not_a_national_planner(session):
     access = get_effective_access(session, user.id)
     assert access.is_national and access.can_plan_tour_for(host.id)
     assert not access.can_plan_tours_nationally and not access.can_plan_tour_for("unassigned")
+
+
+def _custom_role_user(session: Session, email: str, *, owner_centre_id: str | None) -> str:
+    """Give a user a custom role with the national planning permissions."""
+    user = make_user(session, email)
+    role = RoleModel(
+        name=f"CUSTOM_{user.username.upper()}",
+        label="Tour Committee",
+        label_key=f"tour committee {user.username}",
+        is_system=False,
+        is_national=owner_centre_id is None,
+        owner_centre_id=owner_centre_id,
+    )
+    session.add(role)
+    session.flush()
+    for code in ("tour_eoi.read", "tour_eoi.allocate", "tour.manage"):
+        session.add(RolePermission(role_id=role.id, permission_id=permission_id(code)))
+    session.add(UserCentreRole(user_id=user.id, role_id=role.id, centre_id=owner_centre_id))
+    session.commit()
+    return user.id
+
+
+def test_any_national_role_with_the_planning_permissions_plans_nationally(session):
+    host = make_centre(session, "MEL", "Melbourne")
+    access = get_effective_access(
+        session, _custom_role_user(session, "committee@example.test", owner_centre_id=None)
+    )
+    assert "NATIONAL_ADMIN" not in access.role_names
+    assert access.can_plan_tours_nationally and access.can_plan_tours
+    assert access.can_plan_tour_for(host.id)
+
+
+def test_centre_role_with_the_planning_permissions_is_not_a_national_planner(session):
+    host = make_centre(session, "MEL", "Melbourne")
+    access = get_effective_access(
+        session,
+        _custom_role_user(session, "centre-committee@example.test", owner_centre_id=host.id),
+    )
+    assert not access.can_plan_tours_nationally
+    assert not access.can_plan_tour_for(host.id)

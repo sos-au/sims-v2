@@ -7,6 +7,11 @@
  * (design parity); it links out to the full waitlist detail page (contact log,
  * planned-leave, assigned-caller chips) for anything that modal can't hold.
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -271,7 +276,7 @@ export default function WaitlistPage() {
         </div>
         <div className="row" style={{ gap: 10 }}>
           <Can permission="waitlist.export" centreId={centreId}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost"
               onClick={handleDownloadCsv}
@@ -279,13 +284,16 @@ export default function WaitlistPage() {
             >
               <Icon name="download" style={{ width: 14, height: 14 }} />
               {downloading ? "Downloading…" : "Download CSV"}
-            </button>
+            </SimsActionButton>
           </Can>
         </div>
       </div>
 
       {/* toolbar */}
-      <div className="card card-pad list-toolbar" style={{ marginBottom: 16 }}>
+      <SimsSurface
+        className="card card-pad list-toolbar"
+        style={{ marginBottom: 16 }}
+      >
         <div className="searchbar list-toolbar-search">
           <Icon name="search" />
           <input
@@ -342,21 +350,21 @@ export default function WaitlistPage() {
             </option>
           ))}
         </select>
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost btn-sm"
           onClick={clearAllFilters}
         >
           Clear All
-        </button>
+        </SimsActionButton>
         <span className="muted list-toolbar-results">
           {total === 1 ? "1 result" : `${total.toLocaleString()} results`}
         </span>
-      </div>
+      </SimsSurface>
 
       {/* bulk-assign bar — appears when one or more rows are ticked */}
       {selected.size > 0 && (
-        <div
+        <SimsSurface
           className="card card-pad"
           style={{
             display: "flex",
@@ -386,14 +394,14 @@ export default function WaitlistPage() {
               </option>
             ))}
           </select>
-          <button
+          <SimsActionButton
             className="btn btn-primary btn-sm"
             disabled={!bulkCaller || bulkAssign.isPending}
             onClick={assignBulk}
           >
             <Icon name="assign" style={{ width: 15, height: 15 }} />
             {bulkAssign.isPending ? "Assigning…" : `Assign to ${selected.size}`}
-          </button>
+          </SimsActionButton>
           <div
             style={{
               width: 1,
@@ -416,7 +424,7 @@ export default function WaitlistPage() {
               </option>
             ))}
           </select>
-          <button
+          <SimsActionButton
             className="btn btn-primary btn-sm"
             disabled={!bulkPref || bulkPrefUpdate.isPending}
             onClick={applyBulkPref}
@@ -425,7 +433,7 @@ export default function WaitlistPage() {
             {bulkPrefUpdate.isPending
               ? "Updating…"
               : `Set for ${selected.size}`}
-          </button>
+          </SimsActionButton>
           <div
             style={{
               width: 1,
@@ -434,20 +442,20 @@ export default function WaitlistPage() {
               opacity: 0.4,
             }}
           />
-          <button
+          <SimsActionButton
             className="btn btn-soft btn-sm"
             onClick={() => setAssignRotationOpen(true)}
           >
             <Icon name="rotation" style={{ width: 15, height: 15 }} /> Assign to
             rotation…
-          </button>
-          <button
+          </SimsActionButton>
+          <SimsActionButton
             className="btn btn-ghost btn-sm"
             onClick={() => setSelected(new Set())}
           >
             Clear
-          </button>
-        </div>
+          </SimsActionButton>
+        </SimsSurface>
       )}
 
       <Pagination
@@ -461,9 +469,12 @@ export default function WaitlistPage() {
 
       {/* Eleven columns fit a 1440px screen; on a narrower one the table
           scrolls inside its card, as the allocation and report tables do. */}
-      <div className="card" style={{ overflow: "hidden" }}>
+      <SimsSurface className="card" style={{ overflow: "hidden" }}>
         <ScrollCue>
-          <table className="tbl waitlist-tbl" style={{ minWidth: 1100 }}>
+          <SimsRecordsTable
+            className="tbl waitlist-tbl"
+            style={{ minWidth: 1100 }}
+          >
             <thead>
               <tr>
                 <th style={{ width: 40, textAlign: "center" }}>
@@ -712,9 +723,9 @@ export default function WaitlistPage() {
                 );
               })}
             </tbody>
-          </table>
+          </SimsRecordsTable>
         </ScrollCue>
-      </div>
+      </SimsSurface>
 
       <Pagination
         page={page}
@@ -870,7 +881,7 @@ function WaitlistEditModal({
         zIndex: 50,
       }}
     >
-      <div
+      <SimsSurface
         onClick={(e) => e.stopPropagation()}
         className="card"
         style={{
@@ -1030,21 +1041,25 @@ function WaitlistEditModal({
               className="row"
               style={{ gap: 10, justifyContent: "flex-end" }}
             >
-              <button type="button" className="btn btn-ghost" onClick={onClose}>
+              <SimsActionButton
+                type="button"
+                className="btn btn-ghost"
+                onClick={onClose}
+              >
                 Cancel
-              </button>
-              <button
+              </SimsActionButton>
+              <SimsActionButton
                 type="button"
                 className="btn btn-primary"
                 onClick={save}
                 disabled={update.isPending}
               >
                 {update.isPending ? "Saving…" : "Save"}
-              </button>
+              </SimsActionButton>
             </div>
           </>
         )}
-      </div>
+      </SimsSurface>
     </div>
   );
 }

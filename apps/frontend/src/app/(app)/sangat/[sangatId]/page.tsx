@@ -4,6 +4,10 @@
  * Sangat profile — FULL PAGE. Works for every sangat person (sevadar or not).
  * For sevadars it links through to the richer sevadar profile.
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -90,7 +94,10 @@ export default function SangatProfilePage() {
             <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Sangat
           </Link>
         </div>
-        <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ padding: "60px 30px" }}
+        >
           <span className="faint">
             {isError
               ? "Sangat person not found."
@@ -98,7 +105,7 @@ export default function SangatProfilePage() {
                 ? "Loading sangat person…"
                 : "Sangat person not found."}
           </span>
-        </div>
+        </SimsSurface>
       </div>
     );
   }
@@ -123,7 +130,7 @@ export default function SangatProfilePage() {
       </div>
 
       {/* header card */}
-      <div
+      <SimsSurface
         className="card sangat-profile-header"
         style={{ overflow: "hidden", marginBottom: 20 }}
       >
@@ -178,9 +185,8 @@ export default function SangatProfilePage() {
             <div className="row sangat-profile-actions" style={{ gap: 8 }}>
               {canInCentre("audit.read", m.centre_id) && m.human_ref && (
                 <Link
-                  className="btn btn-sm"
+                  className="btn btn-sm sangat-profile-action"
                   href={auditLogHref("sangat", m.human_ref)}
-                  style={{ color: "white", background: "oklch(0.42 0.05 262)" }}
                 >
                   <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
                   History
@@ -216,19 +222,19 @@ export default function SangatProfilePage() {
                 </Link>
               )}
               {canDelete && (
-                <button
+                <SimsActionButton
                   className="btn btn-danger btn-sm"
                   type="button"
                   onClick={() => setShowDelete(true)}
                 >
                   <Icon name="trash" style={{ width: 15, height: 15 }} /> Delete
                   permanently
-                </button>
+                </SimsActionButton>
               )}
             </div>
           </div>
         </div>
-      </div>
+      </SimsSurface>
 
       {/* body */}
       <div className="sangat-profile-grid">
@@ -264,14 +270,14 @@ export default function SangatProfilePage() {
           <div className="sangat-profile-section-heading">
             <h2 className="sec">Phone-tree form</h2>
           </div>
-          <div className="card card-pad sangat-profile-file-card">
+          <SimsSurface className="card card-pad sangat-profile-file-card">
             <PhoneTreeUpload
               familyId={m.family_id ?? null}
               sangatId={m.id}
               centreId={m.centre_id}
               current={m.phone_tree}
             />
-          </div>
+          </SimsSurface>
           <div
             className="row"
             style={{
@@ -295,16 +301,16 @@ export default function SangatProfilePage() {
                   householdLabel
                 ))}
             </h2>
-            <button
+            <SimsActionButton
               className="btn btn-ghost btn-sm"
               onClick={() => setShowFam((v) => !v)}
             >
               <Icon name="edit" style={{ width: 13, height: 13 }} />{" "}
               {m.family_id ? "Change family" : "Assign family"}
-            </button>
+            </SimsActionButton>
           </div>
           {showFam && (
-            <div className="card card-pad" style={{ marginBottom: 12 }}>
+            <SimsSurface className="card card-pad" style={{ marginBottom: 12 }}>
               <div className="col" style={{ gap: 10 }}>
                 <div
                   className="row"
@@ -317,7 +323,7 @@ export default function SangatProfilePage() {
                     pinnedFamilies={pinnedFamilies}
                     style={{ flex: 1, minWidth: 200 }}
                   />
-                  <button
+                  <SimsActionButton
                     className="btn btn-primary btn-sm"
                     disabled={!famChoice || assignFamily.isPending}
                     onClick={() =>
@@ -336,7 +342,7 @@ export default function SangatProfilePage() {
                     }
                   >
                     Assign
-                  </button>
+                  </SimsActionButton>
                 </div>
                 <div
                   className="row"
@@ -357,7 +363,7 @@ export default function SangatProfilePage() {
                     value={newSuburb}
                     onChange={(e) => setNewSuburb(e.target.value)}
                   />
-                  <button
+                  <SimsActionButton
                     className="btn btn-ghost btn-sm"
                     disabled={assignFamily.isPending || !newSuburb.trim()}
                     onClick={() =>
@@ -376,19 +382,19 @@ export default function SangatProfilePage() {
                     }
                   >
                     <Icon name="plus" style={{ width: 13, height: 13 }} /> New
-                  </button>
+                  </SimsActionButton>
                 </div>
               </div>
-            </div>
+            </SimsSurface>
           )}
           {m.household.length === 0 ? (
-            <div className="card card-pad">
+            <SimsSurface className="card card-pad">
               <p className="faint" style={{ fontSize: 13, margin: 0 }}>
                 Not linked to a household, or the only recorded sangat person.
               </p>
-            </div>
+            </SimsSurface>
           ) : (
-            <div className="card" style={{ overflow: "hidden" }}>
+            <SimsSurface className="card" style={{ overflow: "hidden" }}>
               {m.household.map((h, i) => {
                 const hname = fullName(h.first_name, h.last_name);
                 return (
@@ -428,7 +434,7 @@ export default function SangatProfilePage() {
                   </div>
                 );
               })}
-            </div>
+            </SimsSurface>
           )}
         </div>
       </div>

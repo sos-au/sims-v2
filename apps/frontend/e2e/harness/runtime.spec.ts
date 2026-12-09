@@ -158,7 +158,9 @@ harness.describe("generic browser runtime harness", () => {
         exact: true,
       });
       await expect(switchCentreLabel).toBeVisible();
-      await page.locator(".content").click({ position: { x: 12, y: 110 } });
+      await page
+        .locator(".MuiMenu-root .MuiBackdrop-root")
+        .click({ position: { x: 4, y: 4 } });
       await expect(switchCentreLabel).toBeHidden();
       await expect(
         page.getByRole("link", { name: "Add Sangat Person" }),

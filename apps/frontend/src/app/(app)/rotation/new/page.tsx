@@ -7,6 +7,10 @@
  *   3. Waitlist — bring sangat people in as NEW proposals (top N by position, or hand-pick)
  *   4. Start    — open the cycle for review (IN_REVIEW) and land on the board
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -225,7 +229,7 @@ export default function NewRotationPage() {
 
       {/* STEP 1 — setup */}
       {step === 0 && (
-        <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
           <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
             Rotation setup
           </h2>
@@ -279,21 +283,21 @@ export default function NewRotationPage() {
             className="row"
             style={{ justifyContent: "flex-end", marginTop: 18 }}
           >
-            <button
+            <SimsActionButton
               className="btn btn-primary"
               disabled={!categoryId || createCycle.isPending}
               onClick={onCreate}
             >
               {createCycle.isPending ? "Creating…" : "Create & continue"}{" "}
               <Icon name="chevRight" />
-            </button>
+            </SimsActionButton>
           </div>
-        </div>
+        </SimsSurface>
       )}
 
       {/* STEP 2 — sevadars */}
       {step === 1 && (
-        <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
           <h2 className="sec" style={{ fontSize: 14, marginBottom: 6 }}>
             Add sevadars
           </h2>
@@ -303,7 +307,7 @@ export default function NewRotationPage() {
             afterwards.
           </p>
           {sevadarCount === null ? (
-            <button
+            <SimsActionButton
               className="btn btn-primary"
               disabled={generate.isPending}
               onClick={onGenerate}
@@ -312,7 +316,7 @@ export default function NewRotationPage() {
               {generate.isPending
                 ? "Adding…"
                 : `Add all ${categoryName || "category"} sevadars`}
-            </button>
+            </SimsActionButton>
           ) : (
             <span className="chip on" style={{ display: "inline-flex" }}>
               <Icon name="check" /> {sevadarCount} sevadars added
@@ -322,23 +326,26 @@ export default function NewRotationPage() {
             className="row"
             style={{ justifyContent: "space-between", marginTop: 20 }}
           >
-            <button className="btn btn-ghost" onClick={() => setStep(0)}>
+            <SimsActionButton
+              className="btn btn-ghost"
+              onClick={() => setStep(0)}
+            >
               Back
-            </button>
-            <button
+            </SimsActionButton>
+            <SimsActionButton
               className="btn btn-primary"
               disabled={sevadarCount === null}
               onClick={() => setStep(2)}
             >
               Continue <Icon name="chevRight" />
-            </button>
+            </SimsActionButton>
           </div>
-        </div>
+        </SimsSurface>
       )}
 
       {/* STEP 3 — waitlist */}
       {step === 2 && (
-        <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
           <h2 className="sec" style={{ fontSize: 14, marginBottom: 6 }}>
             Bring in waitlist sangat people
           </h2>
@@ -383,7 +390,10 @@ export default function NewRotationPage() {
               />
             </label>
           ) : (
-            <div className="card" style={{ maxHeight: 320, overflow: "auto" }}>
+            <SimsSurface
+              className="card"
+              style={{ maxHeight: 320, overflow: "auto" }}
+            >
               {waitItems.length === 0 ? (
                 <p
                   className="faint"
@@ -425,18 +435,21 @@ export default function NewRotationPage() {
                   </label>
                 ))
               )}
-            </div>
+            </SimsSurface>
           )}
 
           <div
             className="row"
             style={{ justifyContent: "space-between", marginTop: 20 }}
           >
-            <button className="btn btn-ghost" onClick={() => setStep(1)}>
+            <SimsActionButton
+              className="btn btn-ghost"
+              onClick={() => setStep(1)}
+            >
               Back
-            </button>
+            </SimsActionButton>
             <div className="row" style={{ gap: 10 }}>
-              <button
+              <SimsActionButton
                 className="btn btn-ghost"
                 onClick={() => {
                   setIntakeCount(0);
@@ -444,8 +457,8 @@ export default function NewRotationPage() {
                 }}
               >
                 Skip
-              </button>
-              <button
+              </SimsActionButton>
+              <SimsActionButton
                 className="btn btn-primary"
                 disabled={intake.isPending || (pickMode && picked.size === 0)}
                 onClick={onIntake}
@@ -456,15 +469,15 @@ export default function NewRotationPage() {
                     ? `Bring in ${picked.size}`
                     : `Bring in top ${topN}`}{" "}
                 <Icon name="chevRight" />
-              </button>
+              </SimsActionButton>
             </div>
           </div>
-        </div>
+        </SimsSurface>
       )}
 
       {/* STEP 4 — review & start */}
       {step === 3 && (
-        <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
           <h2 className="sec" style={{ fontSize: 14, marginBottom: 6 }}>
             Review &amp; start
           </h2>
@@ -480,19 +493,22 @@ export default function NewRotationPage() {
             <Row label="Waitlist (NEW)" value={String(intakeCount ?? 0)} />
           </div>
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <button className="btn btn-ghost" onClick={() => setStep(2)}>
+            <SimsActionButton
+              className="btn btn-ghost"
+              onClick={() => setStep(2)}
+            >
               Back
-            </button>
-            <button
+            </SimsActionButton>
+            <SimsActionButton
               className="btn btn-primary"
               disabled={start.isPending}
               onClick={onStart}
             >
               <Icon name="check" />{" "}
               {start.isPending ? "Starting…" : "Start rotation"}
-            </button>
+            </SimsActionButton>
           </div>
-        </div>
+        </SimsSurface>
       )}
     </div>
   );

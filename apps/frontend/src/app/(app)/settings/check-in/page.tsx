@@ -1,5 +1,6 @@
 "use client";
 
+import { SectionSurface as SimsSectionSurface } from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
@@ -37,13 +38,13 @@ export default function CheckInSettingsPage() {
             </p>
           </div>
         </div>
-        <section className="settings-detail-card settings-unauthorised card card-pad">
+        <SimsSectionSurface className="settings-detail-card settings-unauthorised card card-pad">
           <Icon name="settings" className="settings-muted-icon" />
           <h2 className="settings-section-title">Not authorised</h2>
           <p className="settings-help">
             You need check-in policy permission for this centre.
           </p>
-        </section>
+        </SimsSectionSurface>
       </div>
     );
   }
@@ -141,7 +142,7 @@ export default function CheckInSettingsPage() {
         </div>
       </div>
 
-      <section
+      <SimsSectionSurface
         className="settings-detail-card card card-pad"
         style={{ maxWidth: 760 }}
       >
@@ -223,7 +224,7 @@ export default function CheckInSettingsPage() {
             ))}
           </div>
         </div>
-      </section>
+      </SimsSectionSurface>
     </div>
   );
 }

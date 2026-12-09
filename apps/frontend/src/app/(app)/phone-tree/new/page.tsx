@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -254,7 +259,7 @@ export default function NewPhoneTreePage() {
       />
 
       {step === 1 && (
-        <div className="card card-pad" style={{ maxWidth: 760 }}>
+        <SimsSurface className="card card-pad" style={{ maxWidth: 760 }}>
           <h2 style={{ marginTop: 0 }}>Name the phone tree</h2>
           <p className="faint">
             Use a clear name so this calling round is easy to find later.
@@ -278,20 +283,20 @@ export default function NewPhoneTreePage() {
             className="row"
             style={{ justifyContent: "flex-end", marginTop: 20 }}
           >
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-primary"
               onClick={continueFromName}
             >
               Select people <Icon name="chevRight" />
-            </button>
+            </SimsActionButton>
           </div>
-        </div>
+        </SimsSurface>
       )}
 
       {step === 2 && (
         <div className="col" style={{ gap: 14 }}>
-          <div className="card card-pad">
+          <SimsSurface className="card card-pad">
             <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
               <input
                 style={{ ...inputStyle, flex: "1 1 360px" }}
@@ -300,7 +305,7 @@ export default function NewPhoneTreePage() {
                 placeholder="Search by name or phone number"
                 aria-label="Search Sangat people"
               />
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => setShowFilters((current) => !current)}
@@ -310,7 +315,7 @@ export default function NewPhoneTreePage() {
                 {activeFilterCount > 0 && (
                   <span className="filter-count">{activeFilterCount}</span>
                 )}
-              </button>
+              </SimsActionButton>
               <strong style={{ marginLeft: "auto" }}>
                 {selected.size} selected
               </strong>
@@ -403,7 +408,7 @@ export default function NewPhoneTreePage() {
                 </span>
               </div>
             )}
-          </div>
+          </SimsSurface>
 
           <Pagination
             page={page}
@@ -413,8 +418,8 @@ export default function NewPhoneTreePage() {
             onPage={setPage}
           />
 
-          <div className="card" style={{ overflow: "hidden" }}>
-            <table className="tbl">
+          <SimsSurface className="card" style={{ overflow: "hidden" }}>
+            <SimsRecordsTable className="tbl">
               <thead>
                 <tr>
                   <th style={{ width: 48 }}>
@@ -499,32 +504,32 @@ export default function NewPhoneTreePage() {
                   );
                 })}
               </tbody>
-            </table>
-          </div>
+            </SimsRecordsTable>
+          </SimsSurface>
 
           <div className="row" style={{ justifyContent: "space-between" }}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost"
               onClick={() => setStep(1)}
             >
               <Icon name="chevLeft" /> Back
-            </button>
-            <button
+            </SimsActionButton>
+            <SimsActionButton
               type="button"
               className="btn btn-primary"
               disabled={selected.size === 0}
               onClick={continueFromPeople}
             >
               Set up teams <Icon name="chevRight" />
-            </button>
+            </SimsActionButton>
           </div>
         </div>
       )}
 
       {step === 3 && (
         <div className="col" style={{ gap: 18 }}>
-          <div className="card card-pad">
+          <SimsSurface className="card card-pad">
             <strong>
               {selected.size} {selected.size === 1 ? "person" : "people"}{" "}
               selected
@@ -532,14 +537,14 @@ export default function NewPhoneTreePage() {
             <span className="faint" style={{ marginLeft: 10 }}>
               They will be divided as evenly as possible across all callers.
             </span>
-          </div>
+          </SimsSurface>
 
           {teams.map((team, teamIndex) => (
-            <div key={team.key} className="card card-pad">
+            <SimsSurface key={team.key} className="card card-pad">
               <div className="row" style={{ gap: 12, marginBottom: 14 }}>
                 <strong style={{ flex: 1 }}>Team {teamIndex + 1}</strong>
                 {teams.length > 1 && (
-                  <button
+                  <SimsActionButton
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={() =>
@@ -549,7 +554,7 @@ export default function NewPhoneTreePage() {
                     }
                   >
                     Remove team
-                  </button>
+                  </SimsActionButton>
                 )}
               </div>
               <div
@@ -596,7 +601,7 @@ export default function NewPhoneTreePage() {
                       placeholder={`Caller ${callerIndex + 1} name`}
                     />
                     {team.callers.length > 1 && (
-                      <button
+                      <SimsActionButton
                         type="button"
                         className="btn btn-ghost btn-sm"
                         onClick={() =>
@@ -608,11 +613,11 @@ export default function NewPhoneTreePage() {
                         }
                       >
                         Remove
-                      </button>
+                      </SimsActionButton>
                     )}
                   </div>
                 ))}
-                <button
+                <SimsActionButton
                   type="button"
                   className="btn btn-ghost btn-sm"
                   style={{ alignSelf: "flex-start" }}
@@ -623,9 +628,9 @@ export default function NewPhoneTreePage() {
                   }
                 >
                   <Icon name="plus" /> Add caller
-                </button>
+                </SimsActionButton>
               </div>
-            </div>
+            </SimsSurface>
           ))}
 
           <div
@@ -633,14 +638,14 @@ export default function NewPhoneTreePage() {
             style={{ justifyContent: "space-between", gap: 12 }}
           >
             <div className="row" style={{ gap: 8 }}>
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => setStep(2)}
               >
                 <Icon name="chevLeft" /> Back
-              </button>
-              <button
+              </SimsActionButton>
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost"
                 onClick={() =>
@@ -651,16 +656,16 @@ export default function NewPhoneTreePage() {
                 }
               >
                 <Icon name="plus" /> Add team
-              </button>
+              </SimsActionButton>
             </div>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-primary"
               disabled={create.isPending}
               onClick={submit}
             >
               {create.isPending ? "Creating…" : "Create phone tree"}
-            </button>
+            </SimsActionButton>
           </div>
         </div>
       )}
@@ -685,7 +690,7 @@ function WizardSteps({
     { number: 3, label: "Teams and callers", enabled: canOpenTeams },
   ];
   return (
-    <div className="card card-pad" style={{ marginBottom: 18 }}>
+    <SimsSurface className="card card-pad" style={{ marginBottom: 18 }}>
       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
         {steps.map((item) => (
           <button
@@ -701,6 +706,6 @@ function WizardSteps({
           </button>
         ))}
       </div>
-    </div>
+    </SimsSurface>
   );
 }

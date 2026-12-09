@@ -1,8 +1,9 @@
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import { useEffect, useRef, useState } from "react";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import { normalizeApiError } from "@/lib/api-error";
 import { feedback } from "@/lib/feedback";
-import type { TourHost } from "@/lib/tour-allocation";
+import type { TourAllocationRole, TourHost } from "@/lib/tour-allocation";
 import type { AllocationChange } from "@/lib/tour-allocation-api";
 import { PlacementForm } from "./placement-form";
 
@@ -14,6 +15,9 @@ export function SavedAllocationEditor({
   latest,
   data,
   pending,
+  inline = false,
+  initialRole,
+  openAreaOnMount,
   update,
   close,
   reload,
@@ -23,6 +27,9 @@ export function SavedAllocationEditor({
   latest: Placement;
   data: TourAllocationWorkspace;
   pending: boolean;
+  inline?: boolean;
+  initialRole?: TourAllocationRole;
+  openAreaOnMount?: boolean;
   update: (
     change: Extract<AllocationChange, { action: "update" }>,
   ) => Promise<unknown>;
@@ -34,11 +41,11 @@ export function SavedAllocationEditor({
   const [error, setError] = useState("");
   useEffect(() => {
     mounted.current = true;
-    heading.current?.focus();
+    if (!inline) heading.current?.focus();
     return () => {
       mounted.current = false;
     };
-  }, []);
+  }, [inline]);
   const conflicted = !!error && latest.version !== baseline.version;
   return (
     <>
@@ -48,13 +55,13 @@ export function SavedAllocationEditor({
             <>
               The saved allocation has changed. Review the latest version before
               saving again.{" "}
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-outline btn-sm"
                 onClick={reload}
               >
                 Discard my edits and load latest
-              </button>
+              </SimsActionButton>
             </>
           ) : (
             error
@@ -64,6 +71,9 @@ export function SavedAllocationEditor({
       <PlacementForm
         host={host}
         current={baseline}
+        inline={inline}
+        initialRole={initialRole}
+        openAreaOnMount={openAreaOnMount}
         headingRef={heading}
         count={1}
         targets={data.targets}

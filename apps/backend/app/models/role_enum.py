@@ -155,6 +155,10 @@ READ_PERMISSIONS: frozenset[str] = frozenset(
 # Event Type management is national configuration; Seva Area management is
 # scoped to the parent centre catalogue.
 NATIONAL_ONLY_PERMISSIONS: frozenset[str] = frozenset({"event_type.manage"})
+# Granted together on any national role, these make it a national tour planner.
+NATIONAL_TOUR_PLANNER_PERMISSIONS: frozenset[str] = frozenset(
+    {"tour_eoi.read", "tour_eoi.allocate", "tour.manage"}
+)
 # Modules that CENTRE_ADMIN gets full read+write over (everything except deletes).
 _CENTRE_ADMIN_MODULES = {
     "centre",

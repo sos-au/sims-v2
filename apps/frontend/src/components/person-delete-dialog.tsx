@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import {
   Dialog,
@@ -300,14 +301,14 @@ function PersonDeleteDialogContent({
               }
             />
           )}
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost"
             onClick={() => onOpenChange(false)}
           >
             Cancel
-          </button>
-          <button
+          </SimsActionButton>
+          <SimsActionButton
             type="button"
             className="btn btn-danger"
             onClick={submit}
@@ -318,9 +319,9 @@ function PersonDeleteDialogContent({
               : deletion.error && !operationId
                 ? "Retry deletion"
                 : "Delete permanently"}
-          </button>
+          </SimsActionButton>
           {operationId && (
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost"
               onClick={() =>
@@ -329,7 +330,7 @@ function PersonDeleteDialogContent({
               disabled={retry.isPending}
             >
               {retry.isPending ? "Retrying…" : "Retry purge"}
-            </button>
+            </SimsActionButton>
           )}
         </DialogFooter>
       </DialogContent>

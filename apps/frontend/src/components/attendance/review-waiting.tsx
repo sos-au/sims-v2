@@ -4,6 +4,7 @@
  * Approver view: entries waiting for a decision. Approve and reject act on one
  * row; "Approve selected" sends up to 50 at once and lists every result.
  */
+import { RecordsTable as SimsRecordsTable } from "@/components/ui/material-controls";
 import * as React from "react";
 import { formatDisplayDate, formatDisplayTime } from "@/lib/utils";
 import { feedback } from "@/lib/feedback";
@@ -436,7 +437,7 @@ function WaitingTable({
   const [form, setForm] = React.useState<OpenForm>(null);
   return (
     <ScrollCue>
-      <table className="tbl tbl-static waiting-tbl">
+      <SimsRecordsTable className="tbl tbl-static waiting-tbl">
         <thead>
           <tr>
             <th scope="col">
@@ -467,7 +468,7 @@ function WaitingTable({
             />
           ))}
         </tbody>
-      </table>
+      </SimsRecordsTable>
     </ScrollCue>
   );
 }

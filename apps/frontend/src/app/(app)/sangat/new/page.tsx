@@ -4,7 +4,12 @@
  * Add sangat person — FULL PAGE form. Requires joining an existing family or
  * creating a household with suburb (Decision 031).
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
+import { Field, inputStyle } from "@/components/primitives";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { feedback } from "@/lib/feedback";
@@ -35,45 +40,6 @@ import type {
   Title,
 } from "@/lib/api-types";
 import type { UserFeedbackError } from "@/lib/api-error";
-
-const inputStyle: React.CSSProperties = {
-  border: "1px solid var(--line-strong)",
-  borderRadius: 9,
-  padding: "9px 12px",
-  fontSize: 14,
-  color: "var(--ink)",
-  background: "var(--surface)",
-  outline: "none",
-  width: "100%",
-};
-
-function Field({
-  label,
-  required,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="col" style={{ gap: 6 }}>
-      <span
-        style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)" }}
-      >
-        {label}
-        {required && (
-          <span aria-hidden="true" style={{ color: "var(--danger)" }}>
-            {" "}
-            *
-          </span>
-        )}
-        {required && <span className="sr-only"> (required)</span>}
-      </span>
-      {children}
-    </label>
-  );
-}
 
 const familyChoiceLabelStyle: React.CSSProperties = {
   fontSize: 12.5,
@@ -372,7 +338,7 @@ export default function AddSangatPage() {
       </div>
 
       {liveDuplicateCandidates.length > 0 && (
-        <div
+        <SimsSurface
           role="status"
           className="card col"
           style={{
@@ -401,10 +367,10 @@ export default function AddSangatPage() {
               <strong>{item.score}/100</strong>
             </div>
           ))}
-        </div>
+        </SimsSurface>
       )}
 
-      <div
+      <SimsSurface
         className="card col"
         style={{ gap: 18, padding: 22, maxWidth: 720, marginTop: 8 }}
       >
@@ -591,22 +557,22 @@ export default function AddSangatPage() {
                   event.target.value = "";
                 }}
               />
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() => phoneTreeInputRef.current?.click()}
               >
                 <Icon name="upload" style={{ width: 14, height: 14 }} />
                 {pendingPhoneTree ? "Replace form" : "Choose form"}
-              </button>
+              </SimsActionButton>
               {pendingPhoneTree ? (
-                <button
+                <SimsActionButton
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={clearPendingPhoneTree}
                 >
                   Remove
-                </button>
+                </SimsActionButton>
               ) : null}
             </div>
           </div>
@@ -641,7 +607,7 @@ export default function AddSangatPage() {
             </Field>
           </div>
         )}
-      </div>
+      </SimsSurface>
 
       {/* sticky footer */}
       <div
@@ -659,7 +625,7 @@ export default function AddSangatPage() {
         <Link className="btn btn-ghost" href="/sangat">
           Cancel
         </Link>
-        <button
+        <SimsActionButton
           className="btn btn-primary"
           disabled={!canSave || create.isPending || isUploadingPhoneTree}
           onClick={onSave}
@@ -670,7 +636,7 @@ export default function AddSangatPage() {
             : create.isPending
               ? "Saving…"
               : "Create Sangat Person"}
-        </button>
+        </SimsActionButton>
       </div>
       <DuplicateReviewDialog
         showEmail={false}

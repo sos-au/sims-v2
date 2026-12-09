@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -63,8 +68,8 @@ export default function PhoneTreePage() {
         </Can>
       </div>
 
-      <div className="card" style={{ overflow: "hidden" }}>
-        <table className="tbl">
+      <SimsSurface className="card" style={{ overflow: "hidden" }}>
+        <SimsRecordsTable className="tbl">
           <thead>
             <tr>
               <th>Phone tree</th>
@@ -151,7 +156,7 @@ export default function PhoneTreePage() {
                       style={{ gap: 4, justifyContent: "flex-end" }}
                     >
                       <Can permission="phone_tree.write" centreId={centreId}>
-                        <button
+                        <SimsActionButton
                           type="button"
                           className="btn btn-ghost btn-sm"
                           title={`Delete ${campaign.name}`}
@@ -168,7 +173,7 @@ export default function PhoneTreePage() {
                           style={{ color: "var(--discont)" }}
                         >
                           <Icon name="x" style={{ width: 15, height: 15 }} />
-                        </button>
+                        </SimsActionButton>
                       </Can>
                       <Icon
                         name="chevRight"
@@ -184,8 +189,8 @@ export default function PhoneTreePage() {
               );
             })}
           </tbody>
-        </table>
-      </div>
+        </SimsRecordsTable>
+      </SimsSurface>
     </div>
   );
 }

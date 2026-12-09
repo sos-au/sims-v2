@@ -1,4 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import MaterialButton from "@mui/material/Button";
+import MaterialIconButton from "@mui/material/IconButton";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
@@ -44,12 +46,44 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  render,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+  // Preserve Base UI's trigger composition and disabled-keyboard semantics;
+  // the rendered root is a single Material button (never nested buttons).
+  const materialSize =
+    size === "lg" || size === "icon-lg"
+      ? "large"
+      : size === "default" || size === "icon"
+        ? "medium"
+        : "small";
+  const color =
+    variant === "destructive"
+      ? "error"
+      : variant === "secondary"
+        ? "secondary"
+        : "primary";
+  const materialRoot = size?.startsWith("icon") ? (
+    <MaterialIconButton size={materialSize} color={color} />
+  ) : (
+    <MaterialButton
+      size={materialSize}
+      variant={
+        variant === "outline"
+          ? "outlined"
+          : variant === "default" || variant === "secondary"
+            ? "contained"
+            : "text"
+      }
+      color={color}
+      disableElevation
+    />
+  );
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
+      render={render ?? materialRoot}
       {...props}
     />
   );

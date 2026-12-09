@@ -9,6 +9,11 @@
  * the filtered list or the selected rows, per-row edit/finish, and bulk
  * assignment of one seva to many sevadars.
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
@@ -337,7 +342,7 @@ export default function SevaAssignmentsPage() {
         </div>
         <div className="row" style={{ gap: 8 }}>
           <Can permission="seva.export" centreId={centreId}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost"
               disabled={exporting || isLoading}
@@ -345,21 +350,21 @@ export default function SevaAssignmentsPage() {
             >
               <Icon name="download" style={{ width: 14, height: 14 }} />
               {exporting ? "Exporting…" : "Download CSV"}
-            </button>
+            </SimsActionButton>
           </Can>
           <Can permission="sevadar.write" centreId={centreId}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-primary"
               onClick={() => setAssignOpen(true)}
             >
               <Icon name="plus" style={{ width: 14, height: 14 }} /> Assign seva
-            </button>
+            </SimsActionButton>
           </Can>
         </div>
       </div>
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <div className="list-toolbar">
           <div className="searchbar list-toolbar-search">
             <Icon name="search" />
@@ -423,20 +428,20 @@ export default function SevaAssignmentsPage() {
               </option>
             ))}
           </select>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => setMoreOpen((v) => !v)}
           >
             More filters
-          </button>
-          <button
+          </SimsActionButton>
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={clearAllFilters}
           >
             Clear All
-          </button>
+          </SimsActionButton>
           <span className="muted list-toolbar-results">
             {total.toLocaleString()} results
           </span>
@@ -474,12 +479,12 @@ export default function SevaAssignmentsPage() {
             </Field>
           </div>
         )}
-      </div>
+      </SimsSurface>
 
       {selected.size > 0 && (
         <SelectionActionBar count={selected.size} onClear={clearSelection}>
           <Can permission="sevadar.write" centreId={centreId}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               disabled={selectedActiveIds.length === 0}
@@ -492,33 +497,38 @@ export default function SevaAssignmentsPage() {
             >
               <Icon name="flag" style={{ width: 14, height: 14 }} /> Finish
               selected ({selectedActiveIds.length} active)
-            </button>
+            </SimsActionButton>
           </Can>
         </SelectionActionBar>
       )}
 
       {isError && (
-        <div className="empty card card-pad" style={{ marginBottom: 16 }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ marginBottom: 16 }}
+        >
           Could not load seva assignments.{" "}
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => void refetch()}
           >
             Retry
-          </button>
-        </div>
+          </SimsActionButton>
+        </SimsSurface>
       )}
-      {isLoading && <div className="empty card card-pad">Loading…</div>}
+      {isLoading && (
+        <SimsSurface className="empty card card-pad">Loading…</SimsSurface>
+      )}
       {!isLoading && !isError && rows.length === 0 && (
-        <div className="empty card card-pad">
+        <SimsSurface className="empty card card-pad">
           No seva assignments match these filters.
-        </div>
+        </SimsSurface>
       )}
 
       {!isLoading && rows.length > 0 && (
-        <div className="card" style={{ overflow: "auto" }}>
-          <table className="tbl">
+        <SimsSurface className="card" style={{ overflow: "auto" }}>
+          <SimsRecordsTable className="tbl">
             <thead>
               <tr>
                 <th style={{ width: 36 }}>
@@ -601,7 +611,7 @@ export default function SevaAssignmentsPage() {
                       <Can permission="sevadar.write" centreId={row.centre_id}>
                         <div className="row" style={{ gap: 6 }}>
                           {row.status === "ACTIVE" && (
-                            <button
+                            <SimsActionButton
                               type="button"
                               className="btn btn-ghost btn-sm"
                               onClick={() => setFinishRow(row)}
@@ -611,9 +621,9 @@ export default function SevaAssignmentsPage() {
                                 style={{ width: 13, height: 13 }}
                               />{" "}
                               Finish
-                            </button>
+                            </SimsActionButton>
                           )}
-                          <button
+                          <SimsActionButton
                             type="button"
                             className="btn btn-ghost btn-sm"
                             onClick={() => setEditRow(row)}
@@ -623,7 +633,7 @@ export default function SevaAssignmentsPage() {
                               style={{ width: 13, height: 13 }}
                             />{" "}
                             Edit
-                          </button>
+                          </SimsActionButton>
                         </div>
                       </Can>
                     </td>
@@ -631,8 +641,8 @@ export default function SevaAssignmentsPage() {
                 );
               })}
             </tbody>
-          </table>
-        </div>
+          </SimsRecordsTable>
+        </SimsSurface>
       )}
 
       <Pagination
@@ -744,15 +754,15 @@ function BulkFinishDialog({
               className="row"
               style={{ justifyContent: "flex-end", gap: 10 }}
             >
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost"
                 disabled={running}
                 onClick={() => onOpenChange(false)}
               >
                 Cancel
-              </button>
-              <button
+              </SimsActionButton>
+              <SimsActionButton
                 type="button"
                 className="btn btn-primary"
                 disabled={running || !endDate || count === 0}
@@ -766,7 +776,7 @@ function BulkFinishDialog({
                 }}
               >
                 <Icon name="check" /> {running ? "Finishing…" : "Finish seva"}
-              </button>
+              </SimsActionButton>
             </div>
           </div>
         </DialogContent>

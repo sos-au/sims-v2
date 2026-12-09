@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useAllocationDemandPeople } from "@/lib/allocation-api";
 import { useChangeTourAllocation } from "@/lib/tour-allocation-api";
@@ -127,13 +128,13 @@ export function AllocatedPeople({
         ) : people.isError ? (
           <div role="alert">
             Could not load the people for this allocation.{" "}
-            <button
+            <SimsActionButton
               className="btn btn-ghost btn-sm"
               type="button"
               onClick={() => void people.refetch()}
             >
               Try again
-            </button>
+            </SimsActionButton>
           </div>
         ) : !data ? (
           <p role="status">Loading allocated people…</p>
@@ -184,7 +185,7 @@ export function AllocatedPeople({
                       </span>
                     </div>
                     {basis === "tour_planner" && person.removal && (
-                      <button
+                      <SimsActionButton
                         type="button"
                         id={id + "-remove-" + person.removal.assignment_id}
                         className="btn btn-ghost btn-sm"
@@ -200,7 +201,7 @@ export function AllocatedPeople({
                         }}
                       >
                         Remove
-                      </button>
+                      </SimsActionButton>
                     )}
                   </li>
                 ))}
@@ -293,7 +294,7 @@ function ConfirmRemoval({
         </p>
       )}
       <div className={styles.actions}>
-        <button
+        <SimsActionButton
           autoFocus
           type="button"
           className="btn btn-ghost btn-sm"
@@ -301,15 +302,15 @@ function ConfirmRemoval({
           onClick={cancel}
         >
           Cancel
-        </button>
-        <button
+        </SimsActionButton>
+        <SimsActionButton
           type="button"
           className="btn btn-danger btn-sm"
           disabled={stale || busy}
           onClick={() => void remove()}
         >
           {busy ? "Removing…" : "Confirm removal"}
-        </button>
+        </SimsActionButton>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
@@ -338,23 +339,23 @@ function Pager({
   const last = Math.min(total, first + PEOPLE_TABLE_PAGE_SIZE - 1);
   return (
     <nav className="import-pager" aria-label="Pages of people">
-      <button
+      <SimsActionButton
         type="button"
         className="btn btn-ghost"
         disabled={page === 0}
         onClick={() => onPage(page - 1)}
       >
         Previous
-      </button>
+      </SimsActionButton>
       <p>{pageRangeText(first, last, total)}</p>
-      <button
+      <SimsActionButton
         type="button"
         className="btn btn-ghost"
         disabled={last >= total}
         onClick={() => onPage(page + 1)}
       >
         Next
-      </button>
+      </SimsActionButton>
     </nav>
   );
 }

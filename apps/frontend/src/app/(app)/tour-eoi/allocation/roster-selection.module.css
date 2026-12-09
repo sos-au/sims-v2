@@ -1,0 +1,49 @@
+.pageToggle {
+  display: inline-flex;
+  min-height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.pageToggle input {
+  margin: 0;
+  accent-color: var(--action);
+}
+.pageToggle:has(input:disabled) {
+  cursor: not-allowed;
+}
+.toolbar,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.toolbar {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  gap: 0.35rem 0.75rem;
+  min-width: 0;
+  background: var(--surface);
+}
+.status {
+  color: var(--indigo-700);
+  font-size: 0.86rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.actions {
+  gap: 0.25rem 0.5rem;
+}
+@media (pointer: coarse) {
+  .pageToggle {
+    min-width: 2.5rem;
+    min-height: 2.75rem;
+  }
+}
+@media (max-width: 40rem) {
+  .pageToggle,
+  .toolbar button {
+    min-height: 2.75rem;
+  }
+}

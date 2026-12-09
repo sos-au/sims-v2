@@ -180,7 +180,8 @@ def _build(
 
     persons = {p.sevadar_id for p in work.assignments if p.eligible and p.sevadar_id}
     home: set[str] = set()
-    active: set[str] = set()
+    eligible_profiles: set[str] = set()
+    operational_profiles: set[str] = set()
     readable_profiles: set[str] = set()
     visiting: dict[str, list[SevadarOperationalPlacement]] = defaultdict(list)
     tz = centre_timezone(db, event.centre_id)
@@ -190,20 +191,20 @@ def _build(
     # and visiting EOIs remain real event assignments without changing membership.
     for chunk in _chunks(sorted(persons)):
         profile_query = (
-            select(Sevadar.id, Sangat.centre_id)
+            select(Sevadar.id, Sangat.centre_id, Sevadar.status, Sangat.status)
             .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
             .join(Centre, col(Centre.id) == col(Sangat.centre_id))
             .where(
                 col(Sevadar.id).in_(chunk),
-                Sevadar.status == SevadarStatus.ACTIVE,
-                Sangat.status == SangatStatus.ACTIVE,
                 col(Centre.is_active).is_(True),
             )
         )
         if lock:
             profile_query = profile_query.with_for_update()
-        for profile_id, centre_id in db.exec(profile_query):
-            active.add(profile_id)
+        for profile_id, centre_id, role_status, person_status in db.exec(profile_query):
+            if role_status == SevadarStatus.ACTIVE and person_status == SangatStatus.ACTIVE:
+                operational_profiles.add(profile_id)
+            eligible_profiles.add(profile_id)
             if "sevadar.read" in access.permissions_for(centre_id):
                 readable_profiles.add(profile_id)
             if centre_id == event.centre_id:
@@ -238,7 +239,7 @@ def _build(
             and s
             and plans._same_applicant(draft, s, contacts.get(s.id))
             and plans._current_source(s, person, host, contacts.get(s.id))
-            and (not sid or sid in active)
+            and (not sid or sid in eligible_profiles)
             and s.location_slug == draft.source_location_slug
         )
         fallback = f"EOI {draft.submission_id[-8:]}"
@@ -269,7 +270,9 @@ def _build(
             )
             if entry.reason:
                 continue
-            entry.ordinary = sid is not None and (
+            # A matched applicant may serve on the event roster without
+            # an active SIMS profile; do not create ordinary Seva for that profile.
+            entry.ordinary = sid in operational_profiles and (
                 sid in home
                 or any(
                     placement.valid_from.astimezone(tz).date() <= d

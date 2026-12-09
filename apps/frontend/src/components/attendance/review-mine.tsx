@@ -1,6 +1,7 @@
 "use client";
 
 /** Entries the signed-in person sent for approval. Read-only. */
+import { RecordsTable as SimsRecordsTable } from "@/components/ui/material-controls";
 import * as React from "react";
 import { ScrollCue } from "@/components/scroll-cue";
 import type { AttendanceReviewEntryRead } from "@/lib/api-types";
@@ -33,7 +34,7 @@ function DecisionCell({ entry }: { entry: AttendanceReviewEntryRead }) {
 function MineTable({ entries }: { entries: AttendanceReviewEntryRead[] }) {
   return (
     <ScrollCue>
-      <table className="tbl tbl-static">
+      <SimsRecordsTable className="tbl tbl-static">
         <thead>
           <tr>
             <th scope="col">Sevadar</th>
@@ -65,7 +66,7 @@ function MineTable({ entries }: { entries: AttendanceReviewEntryRead[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </SimsRecordsTable>
     </ScrollCue>
   );
 }

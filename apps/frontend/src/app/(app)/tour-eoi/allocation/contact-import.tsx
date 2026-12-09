@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import { useRef, useState } from "react";
 import { Field, inputStyle } from "@/components/primitives";
 import { normalizeApiError } from "@/lib/api-error";
@@ -149,7 +150,7 @@ function ContactImportForm({
             Download CSV template
           </a>
         </small>
-        <button
+        <SimsActionButton
           type="submit"
           className="btn btn-primary"
           disabled={
@@ -161,7 +162,7 @@ function ContactImportForm({
           }
         >
           {upload.isPending ? "Importing contacts…" : "Import contacts"}
-        </button>
+        </SimsActionButton>
         {fileError && <p role="alert">{fileError}</p>}
         {upload.isError && (
           <p role="alert">

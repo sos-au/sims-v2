@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import {
   SEVADAR_SEARCH_MIN_CHARS,
@@ -105,9 +106,13 @@ export function FindSevadar({ profiles = false, onChoose, onClose }: Props) {
             if (event.key === "Escape") onClose();
           }}
         />
-        <button type="button" className="btn btn-ghost" onClick={onClose}>
+        <SimsActionButton
+          type="button"
+          className="btn btn-ghost"
+          onClick={onClose}
+        >
           Cancel
-        </button>
+        </SimsActionButton>
       </div>
       <div className="import-find__message" aria-live="polite">
         <SearchMessage

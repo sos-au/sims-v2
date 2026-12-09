@@ -1,3 +1,4 @@
+@layer theme, base, mui, components, utilities;
 @import "@fontsource/source-sans-3/400.css";
 @import "@fontsource/source-sans-3/600.css";
 @import "@fontsource/source-sans-3/700.css";
@@ -75,8 +76,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ============================================================
-   SIMS design tokens — teal action, cool-cyan surfaces, Source Sans 3
-   (ported from the "SIMS Sangat" design handoff, 2026-08)
+   SIMS design tokens — indigo actions, warm paper surfaces, Source Sans 3
    ============================================================ */
 
 @theme inline {
@@ -157,38 +157,38 @@
 }
 
 :root {
-  /* cool slate backgrounds */
-  --paper: oklch(0.975 0.005 262);
-  --paper-2: oklch(0.96 0.005 262);
-  --surface: oklch(0.995 0.002 262);
-  --surface-2: oklch(0.97 0.004 262);
+  /* Shared by the shell, all routes and controls portalled into document.body. */
+  --paper: oklch(0.968 0.009 84);
+  --paper-2: oklch(0.951 0.011 84);
+  --surface: oklch(0.995 0.004 84);
+  --surface-2: oklch(0.985 0.006 84);
 
   /* ink */
-  --ink: oklch(0.24 0.015 262);
-  --ink-soft: oklch(0.4 0.015 262);
-  --ink-mute: oklch(0.5 0.02 262);
-  --ink-faint: oklch(0.52 0.012 262);
+  --ink: oklch(0.275 0.018 274);
+  --ink-soft: oklch(0.44 0.02 274);
+  --ink-mute: oklch(0.47 0.015 274);
+  --ink-faint: var(--ink-mute);
 
   /* lines */
-  --line: oklch(0.9 0.008 262);
-  --line-soft: oklch(0.94 0.006 262);
-  --line-strong: oklch(0.85 0.01 262);
+  --line: oklch(0.9 0.01 84);
+  --line-soft: oklch(0.93 0.008 84);
+  --line-strong: oklch(0.84 0.014 274);
 
-  /* muted blue — secondary accent (badges, links, nav active state) */
-  --indigo: oklch(0.48 0.11 262);
-  --indigo-700: oklch(0.4 0.12 262);
-  --indigo-500: oklch(0.55 0.1 262);
-  --indigo-tint: oklch(0.93 0.025 262);
-  --indigo-tint2: oklch(0.97 0.012 262);
-  --indigo-ring: oklch(0.55 0.1 262 / 0.32);
-  --blue: lab(36.54 6.99578 -30.5663);
+  /* One accent for navigation, actions, focus and selection. */
+  --indigo: oklch(0.46 0.085 274);
+  --indigo-700: oklch(0.4 0.082 274);
+  --indigo-500: oklch(0.54 0.085 274);
+  --indigo-tint: oklch(0.93 0.028 274);
+  --indigo-tint2: oklch(0.965 0.016 274);
+  --indigo-ring: oklch(0.54 0.085 274 / 0.32);
+  --blue: var(--indigo);
 
-  /* teal — primary action and selection */
-  --action: #2a7f88;
-  --action-hover: #174b57;
+  --action: var(--indigo);
+  --action-hover: var(--indigo-700);
   --action-ink: #ffffff;
-  --brand: #56679f;
-  --brand-ink: #ffffff;
+  --brand: var(--indigo);
+  --brand-ink: var(--action-ink);
+  accent-color: var(--action);
 
   /* legacy warm gold — retained only for existing rotation semantics */
   --gold: oklch(0.68 0.11 75);
@@ -220,23 +220,23 @@
   --danger: oklch(0.55 0.15 25);
   --danger-tint: oklch(0.955 0.025 25);
   --danger-ink: oklch(0.46 0.14 25);
-  /* Field Sheet tokens also style dialogs rendered through document.body. */
-  --field-ink: #1c3039;
-  --field-ink-soft: #4e6873;
-  --field-paper: #eef5f5;
-  --field-surface: #ffffff;
-  --field-rule: #c9dadd;
-  --field-teal: #2a7f88;
-  --field-teal-dark: #174b57;
-  --field-teal-wash: #e2f0f0;
-  --field-ring: #bfe0e1;
+  /* Existing Field Sheet names remain aliases, not a separate palette. */
+  --field-ink: var(--ink);
+  --field-ink-soft: var(--ink-soft);
+  --field-paper: var(--paper);
+  --field-surface: var(--surface);
+  --field-rule: var(--line);
+  --field-teal: var(--action);
+  --field-teal-dark: var(--action-hover);
+  --field-teal-wash: var(--indigo-tint);
+  --field-ring: var(--indigo-ring);
 
   --shadow-sm:
-    0 1px 2px oklch(0.3 0.02 262 / 0.06), 0 1px 3px oklch(0.3 0.02 262 / 0.05);
+    0 1px 2px oklch(0.3 0.02 274 / 0.06), 0 1px 3px oklch(0.3 0.02 274 / 0.05);
   --shadow:
-    0 2px 4px oklch(0.3 0.02 262 / 0.05), 0 6px 16px oklch(0.3 0.02 262 / 0.08);
+    0 2px 4px oklch(0.3 0.02 274 / 0.05), 0 6px 16px oklch(0.3 0.02 274 / 0.08);
   --shadow-lg:
-    0 12px 32px oklch(0.3 0.02 262 / 0.14), 0 4px 8px oklch(0.3 0.02 262 / 0.06);
+    0 12px 32px oklch(0.3 0.02 274 / 0.14), 0 4px 8px oklch(0.3 0.02 274 / 0.06);
 
   --sidebar-w: 248px;
   --sidebar-w-collapsed: 68px;
@@ -263,14 +263,14 @@
   --ring: var(--indigo-ring);
   --radius: 0.75rem;
 
-  --sidebar: oklch(0.24 0.03 262);
-  --sidebar-foreground: oklch(0.85 0.015 262);
+  --sidebar: oklch(0.3 0.035 274);
+  --sidebar-foreground: oklch(0.9 0.015 274);
   --sidebar-primary: var(--indigo-tint);
   --sidebar-primary-foreground: var(--indigo-700);
-  --sidebar-accent: oklch(0.3 0.03 262);
+  --sidebar-accent: oklch(0.36 0.035 274);
   --sidebar-accent-foreground: white;
-  --sidebar-border: oklch(0.32 0.02 262 / 0.6);
-  --sidebar-ring: var(--indigo);
+  --sidebar-border: oklch(0.52 0.025 274 / 0.5);
+  --sidebar-ring: oklch(0.7 0.1 274);
 }
 
 @layer base {
@@ -432,7 +432,7 @@ h2.sec,
 }
 .btn-primary:hover {
   background: var(--action-hover);
-  box-shadow: 0 4px 12px rgb(42 127 136 / 30%);
+  box-shadow: 0 4px 12px var(--indigo-ring);
 }
 .btn-ghost {
   background: transparent;
@@ -440,16 +440,16 @@ h2.sec,
   border-color: var(--line-strong);
 }
 .btn-ghost:hover {
-  background: var(--surface);
-  border-color: var(--ink-faint);
-  color: var(--ink);
+  background: var(--indigo-tint2);
+  border-color: var(--indigo);
+  color: var(--indigo-700);
 }
 .btn-soft {
   background: var(--indigo-tint);
   color: var(--indigo-700);
 }
 .btn-soft:hover {
-  background: oklch(0.9 0.035 262);
+  background: color-mix(in oklch, var(--indigo-tint) 90%, var(--indigo));
 }
 .btn-danger {
   border-color: var(--danger);
@@ -698,7 +698,7 @@ h2.sec,
   color: var(--indigo-700);
   box-shadow: var(--shadow-sm);
 }
-/* Waitlist detail: selected toggle / segmented buttons get a solid blue highlight. */
+/* Waitlist detail: selected toggle / segmented buttons use the action colour. */
 .wl-detail .seg button.on {
   background: var(--blue);
   color: #fff;
@@ -848,6 +848,9 @@ h2.sec,
 .sims-shell {
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr;
+  /* Keep a long sidebar from stretching the row beyond the viewport.
+     Its nav and the main content each scroll within this single row. */
+  grid-template-rows: minmax(0, 1fr);
   height: 100vh;
   transition: grid-template-columns 0.22s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -855,8 +858,13 @@ h2.sec,
   grid-template-columns: var(--sidebar-w-collapsed) 1fr;
 }
 .sidebar {
+  --sidebar-muted: color-mix(
+    in oklch,
+    var(--sidebar-foreground) 82%,
+    var(--sidebar)
+  );
   background: var(--sidebar);
-  color: oklch(0.9 0.01 262);
+  color: var(--sidebar-foreground);
   display: flex;
   flex-direction: column;
   /* Visible, not hidden: the collapse button sits half outside the sidebar and
@@ -892,7 +900,7 @@ h2.sec,
   max-width: 50%;
   overflow: hidden;
   margin-left: auto;
-  color: oklch(0.76 0.025 262);
+  color: var(--sidebar-muted);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -902,12 +910,12 @@ h2.sec,
   white-space: nowrap;
 }
 .brand-build {
-  color: oklch(0.66 0.025 262);
+  color: var(--sidebar-muted);
   font-weight: 500;
 }
 .brand-sub {
   font-size: 11px;
-  color: oklch(0.72 0.03 262);
+  color: var(--sidebar-muted);
   margin-top: 1px;
   letter-spacing: 0.2px;
 }
@@ -919,7 +927,7 @@ h2.sec,
   font-weight: 700;
   letter-spacing: 0.9px;
   text-transform: uppercase;
-  color: oklch(0.78 0.02 262);
+  color: var(--sidebar-muted);
   padding: 0 12px 7px;
 }
 .nav-item {
@@ -929,7 +937,7 @@ h2.sec,
   padding: 9px 12px;
   margin: 1px 0;
   border-radius: 9px;
-  color: oklch(0.85 0.015 262);
+  color: var(--sidebar-foreground);
   font-size: 14px;
   font-weight: 500;
   border: none;
@@ -945,7 +953,7 @@ h2.sec,
 }
 .nav-item:hover {
   background: var(--sidebar-accent);
-  color: white;
+  color: var(--sidebar-accent-foreground);
 }
 .nav-item.active {
   background: var(--sidebar-primary);
@@ -1045,7 +1053,7 @@ h2.sec,
 }
 .sidebar-user-role {
   overflow: hidden;
-  color: oklch(0.7 0.03 262);
+  color: var(--sidebar-muted);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1071,9 +1079,9 @@ h2.sec,
     border-color 0.14s;
 }
 .sidebar-signout:hover {
-  border-color: oklch(0.46 0.03 262);
-  background: oklch(0.34 0.03 262);
-  color: white;
+  border-color: var(--sidebar-ring);
+  background: var(--sidebar-primary);
+  color: var(--sidebar-primary-foreground);
 }
 .sidebar-signout:disabled {
   cursor: not-allowed;
@@ -1130,7 +1138,7 @@ h2.sec,
   z-index: 70;
   height: var(--topbar-h);
   flex-shrink: 0;
-  background: oklch(0.995 0.002 262 / 0.85);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
   display: flex;
@@ -1708,7 +1716,7 @@ h2.sec,
 }
 .auth-field input:focus-visible {
   border-color: var(--action);
-  box-shadow: 0 0 0 3px rgb(42 127 136 / 0.22);
+  box-shadow: 0 0 0 3px var(--indigo-ring);
 }
 .auth-submit {
   width: 100%;
@@ -1762,14 +1770,14 @@ h2.sec,
 
 /* Sangat attendance layout defaults. Field Sheet overrides follow below. */
 .attendance-page {
-  --attendance-ink: #202044;
-  --attendance-ink-soft: #555574;
-  --attendance-paper: #f5f5fb;
-  --attendance-surface: #ffffff;
-  --attendance-rule: #d8d8e9;
-  --attendance-ultramarine: #56679f;
-  --attendance-ultramarine-dark: #354565;
-  --attendance-lilac: #ecebff;
+  --attendance-ink: var(--ink);
+  --attendance-ink-soft: var(--ink-soft);
+  --attendance-paper: var(--paper);
+  --attendance-surface: var(--surface);
+  --attendance-rule: var(--line);
+  --attendance-ultramarine: var(--indigo);
+  --attendance-ultramarine-dark: var(--indigo-700);
+  --attendance-lilac: var(--indigo-tint);
   --attendance-action: var(--action);
   --attendance-action-hover: var(--action-hover);
   --attendance-action-ink: var(--action-ink);
@@ -1807,7 +1815,7 @@ h2.sec,
 }
 .attendance-titlebar p {
   margin: 8px 0 0;
-  color: #dce4f2;
+  color: var(--indigo-tint);
   font-size: 15px;
   line-height: 1.5;
 }
@@ -1817,8 +1825,8 @@ h2.sec,
   display: grid;
   gap: 4px;
   padding-left: 20px;
-  border-left: 1px solid #7b8ca6;
-  color: #dce4f2;
+  border-left: 1px solid var(--indigo-ring);
+  color: var(--indigo-tint);
   font-size: 12px;
 }
 .attendance-title-meta strong {
@@ -1828,7 +1836,7 @@ h2.sec,
 }
 .attendance-title-meta span:last-child {
   margin-top: 10px;
-  color: #b9c5d8;
+  color: var(--indigo-tint);
 }
 .attendance-tools {
   display: flex;
@@ -1878,7 +1886,7 @@ h2.sec,
 .attendance-page .btn-ghost {
   background: transparent;
   color: var(--attendance-ultramarine-dark);
-  border-color: #aabfc0;
+  border-color: var(--line-strong);
 }
 .attendance-page .btn-ghost:hover {
   background: var(--attendance-lilac);
@@ -1914,8 +1922,8 @@ h2.sec,
   margin-top: 12px;
 }
 .attendance-date-input {
-  background: #fafaff !important;
-  border-color: #9999bd !important;
+  background: var(--surface) !important;
+  border-color: var(--line-strong) !important;
   border-radius: 3px !important;
   height: 42px;
 }
@@ -1966,8 +1974,8 @@ h2.sec,
 }
 .attendance-count-group input {
   height: 42px;
-  background: #fdfdff !important;
-  border-color: #b8b8d2 !important;
+  background: var(--surface) !important;
+  border-color: var(--line-strong) !important;
   font-size: 18px !important;
   font-variant-numeric: tabular-nums;
 }
@@ -1975,15 +1983,15 @@ h2.sec,
 .attendance-date-input:focus,
 .attendance-page textarea:focus {
   border-color: var(--attendance-ultramarine) !important;
-  box-shadow: 0 0 0 3px #cbcaff;
+  box-shadow: 0 0 0 3px var(--indigo-ring);
 }
 .attendance-comments {
   padding: 0 26px 12px;
 }
 .attendance-comments textarea {
   min-height: 48px;
-  background: #fdfdff !important;
-  border-color: #b8b8d2 !important;
+  background: var(--surface) !important;
+  border-color: var(--line-strong) !important;
 }
 .attendance-entry-foot {
   display: flex;
@@ -2018,18 +2026,18 @@ h2.sec,
 }
 .attendance-table thead th {
   color: var(--attendance-ultramarine-dark);
-  background: #f0efff;
-  border-bottom-color: #c4c3e7;
+  background: var(--surface-2);
+  border-bottom-color: var(--line);
   text-transform: none;
   letter-spacing: 0;
   font-size: 12px;
 }
 .attendance-table tbody td {
   color: var(--attendance-ink);
-  border-bottom-color: #e4e3f2;
+  border-bottom-color: var(--line-soft);
 }
 .attendance-table tbody tr:hover {
-  background: #f6f5ff;
+  background: var(--indigo-tint2);
 }
 .attendance-table tbody td:nth-child(n + 2):nth-child(-n + 10) {
   font-variant-numeric: tabular-nums;
@@ -2063,7 +2071,7 @@ h2.sec,
   .attendance-title-meta {
     margin-top: 24px;
     padding: 14px 0 0;
-    border-top: 1px solid #7b8ca6;
+    border-top: 1px solid var(--indigo-ring);
     border-left: 0;
   }
   .attendance-tools {
@@ -2115,7 +2123,7 @@ h2.sec,
   }
 }
 
-/* The Field Sheet system: cool paper, graphite records and teal action. */
+/* Field Sheet components use the shared paper, ink and action colours. */
 .field-sheet {
   color: var(--field-ink);
   background: var(--field-paper);
@@ -2125,9 +2133,9 @@ h2.sec,
   color: var(--field-ink);
   background: var(--field-paper);
 }
-.field-sheet ::selection {
-  color: #ffffff;
-  background: var(--field-teal);
+::selection {
+  color: var(--action-ink);
+  background: var(--action);
 }
 .field-sheet input,
 .field-sheet textarea {
@@ -2188,12 +2196,12 @@ h2.sec,
 }
 .field-sheet .attendance-page .btn-ghost,
 .field-sheet .btn-ghost {
-  color: var(--field-teal-dark);
-  border-color: #a9c4c7;
+  color: var(--ink-soft);
+  border-color: var(--line-strong);
 }
 .field-sheet .attendance-page .btn-ghost:hover,
 .field-sheet .btn-ghost:hover {
-  background: var(--field-teal-wash);
+  background: var(--indigo-tint2);
   border-color: var(--field-teal);
   color: var(--field-teal-dark);
 }
@@ -2215,8 +2223,8 @@ h2.sec,
 .field-sheet .attendance-date-input,
 .field-sheet .attendance-count-group input,
 .field-sheet .attendance-comments textarea {
-  background: #fcfefe !important;
-  border-color: #afc9cc !important;
+  background: var(--surface) !important;
+  border-color: var(--line-strong) !important;
 }
 .field-sheet .attendance-count-group + .attendance-count-group {
   border-left-color: var(--field-rule);
@@ -2262,15 +2270,15 @@ h2.sec,
 }
 .field-sheet .attendance-table thead th {
   color: var(--field-teal-dark);
-  background: #edf6f6;
-  border-bottom-color: #b8d0d2;
+  background: var(--surface-2);
+  border-bottom-color: var(--line);
 }
 .field-sheet .attendance-table tbody td {
   color: var(--field-ink);
-  border-bottom-color: #e0ebec;
+  border-bottom-color: var(--line-soft);
 }
 .field-sheet .attendance-table tbody tr:hover {
-  background: #f2f9f9;
+  background: var(--indigo-tint2);
 }
 .field-sheet .attendance-empty,
 .field-sheet .attendance-limit-note {
@@ -2530,7 +2538,7 @@ h2.sec,
 }
 .import-person__facts {
   border-right: 1px solid var(--field-rule);
-  background: #fafdfd;
+  background: var(--surface-2);
 }
 .import-person__decide {
   gap: 16px;
@@ -2552,7 +2560,7 @@ h2.sec,
   grid-template-columns: 8.5rem minmax(0, 1fr);
   gap: 12px;
   padding: 7px 0;
-  border-bottom: 1px solid #e3eeef;
+  border-bottom: 1px solid var(--line-soft);
 }
 .import-typed dt {
   color: var(--field-ink-soft);
@@ -2601,7 +2609,7 @@ h2.sec,
   margin-bottom: 18px;
   padding: 12px 16px;
   border: 1px solid var(--field-rule);
-  background: #f7fbfb;
+  background: var(--surface-2);
 }
 .import-earlier p {
   margin: 0;
@@ -2662,8 +2670,8 @@ div.import-choice {
   cursor: default;
 }
 label.import-choice:hover {
-  border-color: #9fc3c6;
-  background: #f7fbfb;
+  border-color: var(--line-strong);
+  background: var(--surface-2);
 }
 .import-choice[data-chosen="true"],
 label.import-choice[data-chosen="true"]:hover {
@@ -2842,7 +2850,7 @@ label.import-choice[data-chosen="true"]:hover {
   color: var(--gold-tint-ink);
 }
 
-/* The one teal action; disabled reads as "not yet", not as faded teal. */
+/* Keep the primary action distinct from its disabled state. */
 .import-person__primary {
   display: grid;
   gap: 10px;
@@ -2895,7 +2903,7 @@ label.import-choice[data-chosen="true"]:hover {
   gap: 8px;
   padding: 14px 16px;
   border: 1px solid var(--field-rule);
-  background: #f7fbfb;
+  background: var(--surface-2);
 }
 .import-find label {
   color: var(--field-teal-dark);
@@ -2911,9 +2919,9 @@ label.import-choice[data-chosen="true"]:hover {
   min-width: 0;
   min-height: 42px;
   padding: 8px 12px;
-  border: 1px solid #afc9cc;
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
-  background: #fcfefe;
+  background: var(--surface);
   font-size: 16px;
 }
 .import-find__row input:focus {
@@ -2982,8 +2990,8 @@ label.import-choice[data-chosen="true"]:hover {
 }
 .import-checkins th {
   padding: 9px 12px;
-  border-bottom: 1px solid #b8d0d2;
-  background: #edf6f6;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
   color: var(--field-teal-dark);
   font-size: 13px;
   font-weight: 700;
@@ -2992,7 +3000,7 @@ label.import-choice[data-chosen="true"]:hover {
 }
 .import-checkins td {
   padding: 9px 12px;
-  border-bottom: 1px solid #e0ebec;
+  border-bottom: 1px solid var(--line-soft);
   color: var(--field-ink);
   vertical-align: top;
 }
@@ -3117,7 +3125,7 @@ label.import-choice[data-chosen="true"]:hover {
   gap: 12px 14px;
   padding: 14px 18px 16px;
   border-bottom: 1px solid var(--field-rule);
-  background: #f7fbfb;
+  background: var(--surface-2);
 }
 .import-filters label {
   display: grid;
@@ -3157,9 +3165,9 @@ label.import-choice[data-chosen="true"]:hover {
   width: 100%;
   min-height: 42px;
   padding: 8px 10px;
-  border: 1px solid #afc9cc;
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
-  background: #fcfefe;
+  background: var(--surface);
   color: var(--field-ink);
   font: inherit;
   font-size: 15px;
@@ -3226,7 +3234,7 @@ label.import-choice[data-chosen="true"]:hover {
   gap: 10px;
   padding: 12px 18px 14px;
   border-top: 1px solid var(--field-rule);
-  background: #f7fbfb;
+  background: var(--surface-2);
 }
 .import-assign__buttons,
 .import-review__buttons {
@@ -3242,7 +3250,7 @@ label.import-choice[data-chosen="true"]:hover {
   list-style: none;
 }
 .import-row {
-  border-bottom: 1px solid #e3eeef;
+  border-bottom: 1px solid var(--line-soft);
 }
 .import-row:last-child {
   border-bottom: 0;
@@ -3276,7 +3284,7 @@ label.import-choice[data-chosen="true"]:hover {
   cursor: pointer;
 }
 .import-row__toggle:hover {
-  background: #f7fbfb;
+  background: var(--surface-2);
 }
 .import-row__toggle:focus-visible,
 .import-row__head input:focus-visible,
@@ -3386,7 +3394,7 @@ label.import-choice[data-chosen="true"]:hover {
   align-items: center;
   gap: 6px 14px;
   padding: 10px 16px;
-  border-bottom: 1px solid #e3eeef;
+  border-bottom: 1px solid var(--line-soft);
 }
 .import-recent__item:last-child {
   border-bottom: 0;
@@ -3425,9 +3433,9 @@ label.import-choice[data-chosen="true"]:hover {
 }
 .import-dialog textarea,
 .import-dialog input[type="file"] {
-  border: 1px solid #afc9cc;
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
-  background: #fcfefe;
+  background: var(--surface);
   color: var(--field-ink);
   padding: 8px 10px;
   font-size: 15px;
@@ -3538,7 +3546,7 @@ label.import-choice[data-chosen="true"]:hover {
     align-items: baseline;
     row-gap: 4px;
     padding: 10px 12px;
-    border-bottom: 1px solid #e0ebec;
+    border-bottom: 1px solid var(--line-soft);
   }
   .import-checkins--stack tr:last-child {
     border-bottom: 0;
@@ -3771,8 +3779,8 @@ label.import-choice[data-chosen="true"]:hover {
 }
 .field-sheet-list .rotation-board-split > .row {
   color: var(--field-teal-dark) !important;
-  background: #edf6f6 !important;
-  border-bottom-color: #b8d0d2 !important;
+  background: var(--surface-2) !important;
+  border-bottom-color: var(--line) !important;
 }
 .field-sheet-list .searchbar {
   background: var(--field-surface);
@@ -3823,15 +3831,15 @@ label.import-choice[data-chosen="true"]:hover {
 }
 .field-sheet-list .tbl thead th {
   color: var(--field-teal-dark);
-  background: #edf6f6;
-  border-bottom-color: #b8d0d2;
+  background: var(--surface-2);
+  border-bottom-color: var(--line);
 }
 .field-sheet-list .tbl tbody td {
   color: var(--field-ink);
-  border-bottom-color: #e0ebec;
+  border-bottom-color: var(--line-soft);
 }
 .field-sheet-list .tbl tbody tr:hover {
-  background: #f2f9f9;
+  background: var(--indigo-tint2);
 }
 .field-sheet-list .faint,
 .field-sheet-list .muted {
@@ -3937,7 +3945,7 @@ label.import-choice[data-chosen="true"]:hover {
   padding: 16px 20px;
   color: var(--field-ink);
   text-decoration: none;
-  border-bottom: 1px solid #e0ebec;
+  border-bottom: 1px solid var(--line-soft);
   transition:
     background 140ms ease,
     color 140ms ease;
@@ -3947,7 +3955,7 @@ label.import-choice[data-chosen="true"]:hover {
 }
 .section-register-row:hover,
 .section-register-row:focus-visible {
-  background: #f2f9f9;
+  background: var(--indigo-tint2);
   color: var(--field-teal-dark);
 }
 .section-register-row:focus-visible {
@@ -4932,8 +4940,8 @@ label.import-choice[data-chosen="true"]:hover {
 .field-sheet-form input,
 .field-sheet-form select,
 .field-sheet-form textarea {
-  border-color: #afc9cc !important;
-  background: #fcfefe !important;
+  border-color: var(--line-strong) !important;
+  background: var(--surface) !important;
   color: var(--field-ink) !important;
 }
 .field-sheet-form input:focus,
@@ -5008,9 +5016,9 @@ label.import-choice[data-chosen="true"]:hover {
 }
 .settings-detail-page [data-slot="input"].settings-input {
   height: 42px;
-  border-color: #afc9cc;
+  border-color: var(--line-strong);
   border-radius: 3px;
-  background: #fcfefe;
+  background: var(--surface);
   color: var(--field-ink);
 }
 .settings-detail-page [data-slot="input"].settings-input:focus {
@@ -5018,8 +5026,8 @@ label.import-choice[data-chosen="true"]:hover {
   box-shadow: 0 0 0 3px var(--field-ring);
 }
 .settings-detail-page .settings-checkbox {
-  border: 1px solid #afc9cc;
-  background: #fcfefe;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
 }
 .settings-action {
   min-height: 40px;
@@ -5477,7 +5485,7 @@ label.import-choice[data-chosen="true"]:hover {
 .task8-delete-groups details {
   border: 1px solid var(--field-rule);
   border-radius: 3px;
-  background: #fcfefe;
+  background: var(--surface);
 }
 .task8-delete-groups summary {
   padding: 10px 12px;
@@ -5520,9 +5528,9 @@ label.import-choice[data-chosen="true"]:hover {
 .task8-field select,
 .task8-dialog select {
   min-height: 38px;
-  border: 1px solid #afc9cc;
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
-  background: #fcfefe;
+  background: var(--surface);
   color: var(--field-ink);
   padding: 7px 10px;
 }
@@ -5566,7 +5574,7 @@ label.import-choice[data-chosen="true"]:hover {
   gap: 2px;
   padding: 10px 12px;
   border: 1px solid var(--field-rule);
-  background: #fcfefe;
+  background: var(--surface);
 }
 .task8-duplicate-summary strong,
 .task8-duplicate-heading {
@@ -5581,7 +5589,7 @@ label.import-choice[data-chosen="true"]:hover {
 .task8-duplicate-table {
   display: grid;
   border: 1px solid var(--field-rule);
-  background: #fcfefe;
+  background: var(--surface);
 }
 .task8-duplicate-row {
   display: grid;
@@ -5618,10 +5626,10 @@ label.import-choice[data-chosen="true"]:hover {
 .task8-duplicate-contact select {
   min-height: 34px;
   min-width: 0;
-  border: 1px solid #afc9cc;
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
   padding: 5px 8px;
-  background: #fff;
+  background: var(--surface);
   color: var(--field-ink);
 }
 .task8-duplicate-contacts {
@@ -5642,7 +5650,7 @@ label.import-choice[data-chosen="true"]:hover {
   min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--field-rule);
-  background: #fcfefe;
+  background: var(--surface);
   color: var(--field-ink);
 }
 .task8-duplicate-contact > span {
@@ -7752,11 +7760,13 @@ button.rpt-reg-name:hover {
 }
 .scroll-cue::before {
   left: 0;
-  box-shadow: inset 20px 0 16px -14px oklch(0.3 0.02 262 / 0.42);
+  box-shadow: inset 20px 0 16px -14px
+    color-mix(in oklch, var(--ink) 42%, transparent);
 }
 .scroll-cue::after {
   right: 0;
-  box-shadow: inset -20px 0 16px -14px oklch(0.3 0.02 262 / 0.42);
+  box-shadow: inset -20px 0 16px -14px
+    color-mix(in oklch, var(--ink) 42%, transparent);
 }
 .scroll-cue[data-more-start]::before,
 .scroll-cue[data-more-end]::after {

@@ -6,6 +6,10 @@
  * finalise checkbox call the live mutations; moving a card optimistically
  * updates the summary counts.
  */
+import {
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icon";
@@ -490,7 +494,7 @@ function KanbanCard({
   }
 
   return (
-    <div
+    <SimsSurface
       className="card"
       style={{
         padding: "11px 12px",
@@ -828,7 +832,7 @@ function KanbanCard({
         pending={remove.isPending}
         onConfirm={confirmRemove}
       />
-    </div>
+    </SimsSurface>
   );
 }
 
@@ -934,9 +938,9 @@ export function TableView({
     .map((id) => byId.get(id))
     .filter((p): p is RotationProposal => !!p);
   return (
-    <div className="card rotation-board" style={{ overflow: "hidden" }}>
+    <SimsSurface className="card rotation-board" style={{ overflow: "hidden" }}>
       <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-        <table className="tbl" style={{ minWidth: 1100 }}>
+        <SimsRecordsTable className="tbl" style={{ minWidth: 1100 }}>
           <thead>
             <tr>
               <th>Sevadar</th>
@@ -1159,7 +1163,7 @@ export function TableView({
               );
             })}
           </tbody>
-        </table>
+        </SimsRecordsTable>
       </div>
       <ConfirmDialog
         open={removeTarget !== null}
@@ -1177,7 +1181,7 @@ export function TableView({
         pending={remove.isPending}
         onConfirm={confirmTableRemove}
       />
-    </div>
+    </SimsSurface>
   );
 }
 
@@ -1191,7 +1195,10 @@ export function SplitView({
 }: ViewProps & { areaNames: string[] }) {
   const back = backHref ?? `/rotation/${cycleId}`;
   return (
-    <div className="card rotation-board-split" style={{ overflow: "hidden" }}>
+    <SimsSurface
+      className="card rotation-board-split"
+      style={{ overflow: "hidden" }}
+    >
       <div
         className="row"
         style={{
@@ -1284,7 +1291,7 @@ export function SplitView({
           </div>
         );
       })}
-    </div>
+    </SimsSurface>
   );
 }
 

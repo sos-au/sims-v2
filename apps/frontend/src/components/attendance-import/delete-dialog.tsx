@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { TriangleAlert } from "lucide-react";
 import {
@@ -73,13 +74,13 @@ export function DeleteDialog(props: Props) {
   if (!allowed) return null;
   return (
     <>
-      <button
+      <SimsActionButton
         type="button"
         className="btn btn-ghost"
         onClick={() => setOpen(true)}
       >
         {label}
-      </button>
+      </SimsActionButton>
       <Dialog open={open} onOpenChange={setOpen}>
         {open && <DeleteForm {...props} close={() => setOpen(false)} />}
       </Dialog>
@@ -207,22 +208,22 @@ function DeleteForm(props: Props & { close: () => void }) {
         {problem && <InlineFeedback variant="error" description={problem} />}
       </div>
       <DialogFooter className="task8-dialog-footer">
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost"
           disabled={busy}
           onClick={close}
         >
           Cancel
-        </button>
-        <button
+        </SimsActionButton>
+        <SimsActionButton
           type="button"
           className="btn btn-danger"
           disabled={busy}
           onClick={() => confirm(reason, other)}
         >
           {busy ? "Deleting…" : deleteButtonText(rows.length)}
-        </button>
+        </SimsActionButton>
       </DialogFooter>
     </DialogContent>
   );

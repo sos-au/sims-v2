@@ -6,6 +6,11 @@
  * own PEOPLE nav item + page per the updated design. Sevadars list and each
  * sevadar profile's Placements tab both link here.
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { feedback } from "@/lib/feedback";
@@ -127,18 +132,18 @@ export default function InterstateSevadarsPage() {
           </p>
         </div>
         {canWrite && (
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-primary"
             onClick={() => setShowImport((v) => !v)}
           >
             <Icon name="plus" /> Import handoff
-          </button>
+          </SimsActionButton>
         )}
       </div>
 
       {showImport && (
-        <div className="card card-pad" style={{ marginBottom: 20 }}>
+        <SimsSurface className="card card-pad" style={{ marginBottom: 20 }}>
           <p className="faint" style={{ fontSize: 12.5, marginTop: 0 }}>
             Paste the export from the home centre to register a visiting sevadar
             here for local attendance, seva, and QR.
@@ -162,26 +167,26 @@ export default function InterstateSevadarsPage() {
             }}
           />
           <div className="row" style={{ justifyContent: "flex-end", gap: 10 }}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => setShowImport(false)}
             >
               Cancel
-            </button>
-            <button
+            </SimsActionButton>
+            <SimsActionButton
               type="button"
               className="btn btn-primary btn-sm"
               disabled={!jsonText.trim() || importGuest.isPending}
               onClick={onImport}
             >
               {importGuest.isPending ? "Importing…" : "Import hosted guest"}
-            </button>
+            </SimsActionButton>
           </div>
-        </div>
+        </SimsSurface>
       )}
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <div className="list-toolbar">
           <div className="searchbar list-toolbar-search">
             <Icon name="search" />
@@ -202,21 +207,21 @@ export default function InterstateSevadarsPage() {
               </button>
             ))}
           </div>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={clearAllFilters}
           >
             Clear All
-          </button>
+          </SimsActionButton>
           <span className="muted list-toolbar-results">
             {activeCount} active · {filtered.length} total
           </span>
         </div>
-      </div>
+      </SimsSurface>
 
-      <div className="card" style={{ overflow: "hidden" }}>
-        <table className="tbl">
+      <SimsSurface className="card" style={{ overflow: "hidden" }}>
+        <SimsRecordsTable className="tbl">
           <thead>
             <tr>
               <th style={{ width: "28%" }}>Guest</th>
@@ -306,14 +311,14 @@ export default function InterstateSevadarsPage() {
                   </td>
                   <td>
                     {row.status === "ACTIVE" ? (
-                      <button
+                      <SimsActionButton
                         type="button"
                         className="btn btn-ghost btn-sm"
                         disabled={endGuest.isPending}
                         onClick={() => onEnd(row)}
                       >
                         End visit
-                      </button>
+                      </SimsActionButton>
                     ) : (
                       <span className="faint" style={{ fontSize: 12 }}>
                         {formatDisplayDate(row.valid_to) ?? "Ended"}
@@ -324,8 +329,8 @@ export default function InterstateSevadarsPage() {
               );
             })}
           </tbody>
-        </table>
-      </div>
+        </SimsRecordsTable>
+      </SimsSurface>
       <ConfirmDialog
         open={endRow !== null}
         onOpenChange={(nextOpen) => {

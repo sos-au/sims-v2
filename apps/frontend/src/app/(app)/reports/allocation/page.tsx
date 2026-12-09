@@ -9,6 +9,11 @@
  * tiles above already are the totals, so the old table-footer TOTAL row is
  * redundant with them and dropped.
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { feedback } from "@/lib/feedback";
@@ -152,7 +157,7 @@ export default function AllocationReportPage() {
           </p>
         </div>
         <Can permission="reports.allocation.export" centreId={centreId}>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost"
             onClick={onExport}
@@ -160,11 +165,11 @@ export default function AllocationReportPage() {
           >
             <Icon name="download" style={{ width: 14, height: 14 }} />
             {exporting ? "Exporting…" : "Download CSV"}
-          </button>
+          </SimsActionButton>
         </Can>
       </div>
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <div className="list-toolbar">
           <div className="searchbar list-toolbar-search">
             <Icon name="search" />
@@ -206,20 +211,20 @@ export default function AllocationReportPage() {
               </option>
             ))}
           </select>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => setMoreOpen((v) => !v)}
           >
             More filters
-          </button>
-          <button
+          </SimsActionButton>
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={clearAllFilters}
           >
             Clear All
-          </button>
+          </SimsActionButton>
           {report && (
             <span className="muted list-toolbar-results">
               {rows.length.toLocaleString()} results
@@ -273,40 +278,40 @@ export default function AllocationReportPage() {
             </Field>
           </div>
         )}
-      </div>
+      </SimsSurface>
 
       {isError && (
-        <div
+        <SimsSurface
           role="alert"
           className="empty card card-pad"
           style={{ marginBottom: 16 }}
         >
           Could not load report.{" "}
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => refetch()}
           >
             Retry
-          </button>
-        </div>
+          </SimsActionButton>
+        </SimsSurface>
       )}
       {isLoading && (
-        <div role="status" className="empty card card-pad">
+        <SimsSurface role="status" className="empty card card-pad">
           Loading report…
-        </div>
+        </SimsSurface>
       )}
       {!isLoading && !isError && !report && (
-        <div className="empty card card-pad">
+        <SimsSurface className="empty card card-pad">
           Allocation report unavailable for this centre selection.
-        </div>
+        </SimsSurface>
       )}
       {report && rows.length === 0 && (
-        <div className="empty card card-pad">
+        <SimsSurface className="empty card card-pad">
           {q && allRows.length > 0
             ? "No event or area matches your search."
             : "No active demand rows for the current filters."}
-        </div>
+        </SimsSurface>
       )}
 
       {summary && summary.row_count > 0 && (
@@ -336,7 +341,10 @@ export default function AllocationReportPage() {
                     : undefined
               }
             />
-            <div className="card card-pad" style={{ flex: 1, minWidth: 0 }}>
+            <SimsSurface
+              className="card card-pad"
+              style={{ flex: 1, minWidth: 0 }}
+            >
               <div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>
                 Status
               </div>
@@ -345,12 +353,12 @@ export default function AllocationReportPage() {
                   {summary.status}
                 </Badge>
               </div>
-            </div>
+            </SimsSurface>
           </div>
 
           {rows.length > 0 && (
-            <div className="card" style={{ overflow: "auto" }}>
-              <table className="tbl">
+            <SimsSurface className="card" style={{ overflow: "auto" }}>
+              <SimsRecordsTable className="tbl">
                 <thead>
                   <tr>
                     <th>Event</th>
@@ -384,8 +392,8 @@ export default function AllocationReportPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+              </SimsRecordsTable>
+            </SimsSurface>
           )}
           <p className="faint" style={{ fontSize: 12, marginTop: 8 }}>
             Summary · {summary.row_count} row

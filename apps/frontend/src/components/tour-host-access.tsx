@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import type { ReactNode } from "react";
 import { useTourHosts } from "@/lib/tour-allocation-api";
 import type { TourHost } from "@/lib/tour-allocation";
@@ -21,13 +22,13 @@ export function TourHostAccess({
       <>
         <section className="page" role="alert">
           <p>Could not load your tour hosts.</p>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-outline"
             onClick={() => void query.refetch()}
           >
             Retry
-          </button>
+          </SimsActionButton>
         </section>
         {defaultReport}
       </>

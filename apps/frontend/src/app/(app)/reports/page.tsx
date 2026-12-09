@@ -9,6 +9,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
+import { NavigationTile } from "@/components/ui/material-controls";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
@@ -401,7 +402,10 @@ export default function ReportsHubPage() {
             <nav className="section-register" aria-label="Operational reports">
               {OPERATIONAL_REPORTS.map((r) => (
                 <Can key={r.href} permission={r.permission}>
-                  <Link href={r.href} className="section-register-row">
+                  <NavigationTile
+                    href={r.href}
+                    className="section-register-row"
+                  >
                     <span className="section-register-icon" aria-hidden="true">
                       <Icon name={r.icon} style={{ width: 20, height: 20 }} />
                     </span>
@@ -410,7 +414,7 @@ export default function ReportsHubPage() {
                       <span>{r.desc}</span>
                     </span>
                     <Icon name="chevRight" className="section-register-arrow" />
-                  </Link>
+                  </NavigationTile>
                 </Can>
               ))}
             </nav>

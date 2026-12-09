@@ -6,7 +6,8 @@ from typing import Annotated, NamedTuple
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
 from fastapi import File as FileParam
-from sqlalchemy import and_, func
+from sqlalchemy import String, and_, func, type_coerce
+from sqlalchemy import select as sa_select
 from sqlmodel import Session, col, select
 
 from app.api.deps import CurrentAccess, CurrentUser, SessionDep
@@ -226,6 +227,7 @@ class _ReadableProfile(NamedTuple):
     home_id: str
     photo_url: str | None
     birth_year: int | None
+    gender: eoi.GenderFilter | None
 
 
 def _readable_profiles(
@@ -235,8 +237,14 @@ def _readable_profiles(
     # Evaluate access to history and photos at the person's actual SIMS home.
     result = {}
     for i in range(0, len(ids), 500):
-        rows = db.exec(
-            select(Sevadar.id, Sangat.centre_id, File.id, Sevadar.birth_year)
+        rows = db.execute(
+            sa_select(
+                col(Sevadar.id),
+                col(Sangat.centre_id),
+                col(File.id),
+                col(Sevadar.birth_year),
+                type_coerce(Sangat.gender, String),
+            )
             .select_from(Sevadar)
             .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
             .outerjoin(
@@ -252,10 +260,13 @@ def _readable_profiles(
             )
             .where(col(Sevadar.id).in_(ids[i : i + 500]))
         )
-        for sevadar_id, home_id, file_id, birth_year in rows:
+        for sevadar_id, home_id, file_id, birth_year, gender in rows:
             if "sevadar.read" in access.permissions_for(home_id):
                 result[sevadar_id] = _ReadableProfile(
-                    home_id, photo_url(file_id, "thumbnail") if file_id else None, birth_year
+                    home_id,
+                    photo_url(file_id, "thumbnail") if file_id else None,
+                    birth_year,
+                    eoi._gender(gender),
                 )
     return result
 
@@ -271,7 +282,9 @@ def get_tour_allocation(
     attendance_to: date | None = None,
 ) -> TourAllocationWorkspace:
     custom_window = eoi._custom_attendance_window(attendance_period, attendance_from, attendance_to)
-    result = plans.workspace(db, destination, event_id, access=access)
+    result = plans.workspace(
+        db, destination, event_id, access=access, include_availability_dates=True
+    )
     matched = [p for p in result.candidates if p.sevadar_id is not None]
     # Archived tours have no candidate rows. Workspace retains the validated
     # profile key for photos, distinct from a draft's historically reserved ID.
@@ -306,6 +319,7 @@ def get_tour_allocation(
                 today = local_dates[profile.home_id]
                 person.photo_url = profile.photo_url
                 person.age = eoi._age(profile.birth_year, today.year)
+                person.gender = profile.gender
                 groups[today].append(person)
         for today, people in groups.items():
             if custom_window is not None:

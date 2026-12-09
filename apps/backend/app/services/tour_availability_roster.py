@@ -1,10 +1,7 @@
 """Permission-scoped, read-only data for the event's availability review workbook."""
 
-import re
-from collections import defaultdict
-from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 
 from fastapi import HTTPException
 from sqlmodel import Session, col, select
@@ -15,14 +12,17 @@ from app.models.family import Family, FamilySangat
 from app.models.sangat import Sangat
 from app.models.seva_area import Event
 from app.models.sevadar import Sevadar
-from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission
+from app.models.tour_eoi import TourEoiSubmission
 from app.services import tour_allocation as plans
 from app.services.auth import EffectiveAccess
 from app.services.tour_allocation_candidates import Destination, current_source_filter
-from app.services.tour_eoi_calendar import date_period, question_label
-
-FormKey = tuple[str, str, str]
-QuestionDays = dict[str, list[date]]
+from app.services.tour_eoi_availability_dates import (
+    FormKey,
+    event_window,
+    form_question_days,
+    offered_dates,
+    source_days,
+)
 
 
 @dataclass
@@ -42,64 +42,6 @@ class AvailabilityRoster:
     dates: list[date]
     rows: list[AvailabilityRow]
     areas: dict[str, str]
-
-
-def _window(event: Event) -> tuple[date, date] | None:
-    start, end = event.start_date, event.end_date
-    if start:
-        return start, end or date(start.year, 12, 31)
-    if end:
-        return date(end.year, 1, 1), end
-    years = set(re.findall(r"\b(?:19|20)\d{2}\b", event.name))
-    if len(years) != 1:
-        return None
-    year = int(years.pop())
-    return date(year, 1, 1), date(year, 12, 31)
-
-
-def _question_days(
-    questions: Iterable[TourEoiQuestion], forms: set[FormKey], window: tuple[date, date]
-) -> dict[FormKey, QuestionDays]:
-    start, end = window
-    results: dict[FormKey, QuestionDays] = defaultdict(dict)
-    for q in questions:
-        if not q.location_slug:
-            continue
-        key = (q.centre_id, q.location_slug, q.form_id)
-        if key not in forms or not (label := question_label(q.prompt)):
-            continue
-        if not (period := date_period(label)):
-            continue
-        lo, hi = max(start, period[0]), min(end, period[1])
-        if lo <= hi:
-            results[key][q.remote_id] = [lo + timedelta(days=i) for i in range((hi - lo).days + 1)]
-    return results
-
-
-def _source_days(sub: TourEoiSubmission, questions: QuestionDays) -> dict[date, bool | None]:
-    days: dict[date, bool | None] = {}
-    for question, dates in questions.items():
-        answer = (sub.answers or {}).get(question)
-        flag = answer.strip().casefold() if isinstance(answer, str) else ""
-        yes = answer is True or flag == "yes"
-        no = answer is False or flag == "no"
-        for day in dates:
-            # All-dates EOIs deliberately omit the conditional per-day questionnaire.
-            days.setdefault(day, True if sub.availability == "yes" else None)
-            if no:
-                days[day] = False
-            elif yes and days[day] is not False:
-                days[day] = True
-    # A recorded unavailability always overrides a yes. An unrecognised exclusion
-    # prevents positive assumptions, but never turns an unknown date into "No".
-    for label in sub.unavailable_dates or []:
-        period = date_period(label)
-        for day in days:
-            if period and period[0] <= day <= period[1]:
-                days[day] = False
-            elif not period and days[day] is True:
-                days[day] = None
-    return days
 
 
 def _profile_columns(db: Session, ids: list[str], access: EffectiveAccess):
@@ -166,7 +108,7 @@ def get_roster(
         and d.sevadar_id == candidates[d.submission_id].sevadar_id
     ]
     drafts.sort(key=lambda d: (d.target_label.casefold(), d.display_name.casefold(), d.id))
-    window = _window(event)
+    window = event_window(event)
     if not window:
         if drafts:
             raise HTTPException(
@@ -190,19 +132,8 @@ def get_roster(
                 )
             ).all()
         )
-    slugs = {slug for _, slug, _ in keys}
-    questions = _question_days(
-        db.exec(
-            select(TourEoiQuestion).where(
-                col(TourEoiQuestion.location_slug).in_(slugs),
-                col(TourEoiQuestion.active).is_(True),
-                TourEoiQuestion.question_type == "yes_no",
-            )
-        ),
-        keys,
-        window,
-    )
-    dates = sorted({d for form in questions.values() for days in form.values() for d in days})
+    questions = form_question_days(db, keys, window)
+    dates = offered_dates(questions)
     profiles = _profile_columns(db, sorted({d.sevadar_id for d in drafts if d.sevadar_id}), access)
     subs = {}
     planned_ids = sorted({d.submission_id for d in drafts})
@@ -220,6 +151,13 @@ def get_roster(
             }
         )
     rows: list[AvailabilityRow] = []
+    role_labels = {
+        "HEAD_SEVADAR": "Head Incharge",
+        "SECONDARY_BEFORE": "Secondary (Before)",
+        "SECONDARY_AFTER": "Secondary (After)",
+    }
+    if destination == "melbourne":
+        role_labels.update(THIRD_INCHARGE="Third IC", SECONDARY="Secondary Sevadar")
     for draft in drafts:
         sub = subs.get(draft.submission_id)
         if not sub or not sub.location_slug:
@@ -232,12 +170,8 @@ def get_roster(
         first, last = c.first_name or "", c.last_name or ""
         if not first and not last and c.identity_mode == "guest":
             first = c.display_name
-        days = _source_days(sub, questions.get((sub.centre_id, sub.location_slug, sub.form_id), {}))
-        role = {
-            "HEAD_SEVADAR": "Head Incharge",
-            "SECONDARY_BEFORE": "Secondary (Before)",
-            "SECONDARY_AFTER": "Secondary (After)",
-        }.get(draft.role, draft.role.value.replace("_", " ").title())
+        days = source_days(sub, questions.get((sub.centre_id, sub.location_slug, sub.form_id), {}))
+        role = role_labels.get(draft.role, draft.role.value.replace("_", " ").title())
         locked = (
             str(len(rows) + 1),
             draft.target_label,

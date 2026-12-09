@@ -11,9 +11,11 @@ from sqlmodel import Session, create_engine, select
 from app.models.audit_log import AuditLog
 from app.models.base import new_uuid
 from app.models.role_enum import Role
+from app.models.sangat import Sangat, SangatStatus
 from app.models.seva import Seva, SevaRole, SevaStatus
 from app.models.seva_area import Event, SevaArea
 from app.models.seva_demand import SevaDemand
+from app.models.sevadar import Sevadar, SevadarStatus
 from app.models.tour_allocation import TourAllocation, TourAllocationRole, TourEventSevaDay
 from app.models.tour_eoi import TourEoiQuestion, TourEoiSubmission
 from app.services import tour_event_seva
@@ -157,6 +159,40 @@ def test_event_scoped_additive_retry_and_existing_ordinary_overlap(
     )
 
 
+@pytest.mark.parametrize(
+    ("role_status", "person_status"),
+    [
+        (SevadarStatus.PIPELINE, SangatStatus.ACTIVE),
+        (SevadarStatus.ACTIVE, SangatStatus.UNREACHABLE_BY_PHONE),
+        (SevadarStatus.ACTIVE, SangatStatus.LEFT_COUNTRY),
+    ],
+)
+def test_melbourne_nonactive_match_publishes_event_days_without_creating_profile_seva(
+    session, scheduled, authz_client, role_status, person_status
+):
+    s = scheduled
+    planned(s, authz_client, s.mel_eoi)
+    original = show(session, s, [MON])
+    sub = session.get(TourEoiSubmission, s.mel_eoi)
+    profile = session.get(Sevadar, sub.sevadar_id)
+    person = session.get(Sangat, profile.sangat_id)
+    profile.status, person.status = role_status, person_status
+    session.add_all([profile, person])
+    session.commit()
+
+    with pytest.raises(HTTPException) as changed:
+        apply(session, s, original)
+    assert changed.value.status_code == 409
+    reviewed = show(session, s, [MON])
+    assert reviewed.rows[0].ready_dates == [MON] and not reviewed.skipped_count
+    assert apply(session, s, reviewed).created_count == 1
+    assert apply(session, s, reviewed).already_assigned_count == 1
+    day = session.exec(select(TourEventSevaDay)).one()
+    assert (day.service_date, day.sevadar_id, day.seva_id) == (MON, profile.id, None)
+    assert not session.exec(select(Seva)).all()
+    assert (profile.status, person.status) == (role_status, person_status)
+
+
 def test_stale_preview_rollback_and_out_of_bounds(session, scheduled, authz_client):
     s = scheduled
     planned(s, authz_client, s.mel_eoi)
@@ -216,29 +252,32 @@ def test_interstate_and_guest_have_event_days_without_local_seva(
     assert not session.exec(select(Seva)).all()
 
 
+@pytest.mark.parametrize(
+    "role", [SevaRole.HEAD_SEVADAR, SevaRole.THIRD_INCHARGE, SevaRole.SECONDARY]
+)
 def test_draft_role_is_previewed_and_copied_to_event_and_profile_seva(
-    session, scheduled, authz_client
+    session, scheduled, authz_client, role
 ):
     s = scheduled
     planned(s, authz_client, s.mel_eoi)
     original = show(session, s, [MON])
-    set_draft_role(session, s.mel_eoi, TourAllocationRole.HEAD_SEVADAR)
+    set_draft_role(session, s.mel_eoi, role)
     with pytest.raises(HTTPException) as changed:
         apply(session, s, original)
     assert changed.value.status_code == 409
     assert not session.exec(select(Seva)).all()
     reviewed = show(session, s, [MON])
-    assert reviewed.rows[0].role == TourAllocationRole.HEAD_SEVADAR
+    assert reviewed.rows[0].role == role
     assert apply(session, s, reviewed).created_count == 1
     assert apply(session, s, reviewed).already_assigned_count == 1
-    assert session.exec(select(TourEventSevaDay)).one().role == TourAllocationRole.HEAD_SEVADAR
-    assert session.exec(select(Seva)).one().role == SevaRole.HEAD_SEVADAR
+    assert session.exec(select(TourEventSevaDay)).one().role == role
+    assert session.exec(select(Seva)).one().role == role
     set_draft_role(session, s.mel_eoi, TourAllocationRole.SECOND_INCHARGE)
     again = show(session, s, [MON])
     assert again.ready_count == again.already_assigned_count == 0
     assert "saved event role differs" in again.rows[0].skipped_dates[0].reason
     assert apply(session, s, again).created_count == 0
-    assert session.exec(select(Seva)).one().role == SevaRole.HEAD_SEVADAR
+    assert session.exec(select(Seva)).one().role == role
 
 
 def test_conflicting_manual_roles_are_reviewed_not_overwritten(session, scheduled, authz_client):

@@ -9,6 +9,12 @@
  * whether it should be flagged on seva reports. Gated by the
  * `certificate_type.manage` permission.
  */
+import {
+  ActionButton as SimsActionButton,
+  FormSurface as SimsFormSurface,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
@@ -44,7 +50,7 @@ export default function CertificateTypesPage() {
 
   if (!can("certificate_type.manage")) {
     return (
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ maxWidth: 520, margin: "40px auto", textAlign: "center" }}
       >
@@ -59,7 +65,7 @@ export default function CertificateTypesPage() {
           You need the <code>certificate_type.manage</code> permission to manage
           certificate types.
         </p>
-      </div>
+      </SimsSurface>
     );
   }
 
@@ -103,7 +109,7 @@ export default function CertificateTypesPage() {
         </div>
       </div>
 
-      <form
+      <SimsFormSurface
         onSubmit={handleCreate}
         className="card card-pad"
         style={{ marginBottom: 18 }}
@@ -143,18 +149,18 @@ export default function CertificateTypesPage() {
             />
             Show on seva report
           </label>
-          <button
+          <SimsActionButton
             className="btn btn-primary"
             type="submit"
             disabled={create.isPending}
           >
             {create.isPending ? "Adding…" : "Add type"}
-          </button>
+          </SimsActionButton>
         </div>
-      </form>
+      </SimsFormSurface>
 
-      <div className="card" style={{ overflowX: "auto" }}>
-        <table className="tbl">
+      <SimsSurface className="card" style={{ overflowX: "auto" }}>
+        <SimsRecordsTable className="tbl">
           <thead>
             <tr>
               <th>Name</th>
@@ -184,8 +190,8 @@ export default function CertificateTypesPage() {
               <CertificateTypeRow key={t.id} type={t} />
             ))}
           </tbody>
-        </table>
-      </div>
+        </SimsRecordsTable>
+      </SimsSurface>
     </div>
   );
 }
@@ -238,31 +244,31 @@ function CertificateTypeRow({
     <tr>
       <td style={{ fontWeight: 600 }}>{type.name}</td>
       <td>
-        <button
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           onClick={() => toggle("requires_id_number")}
           disabled={update.isPending}
         >
           {type.requires_id_number ? "Required" : "Optional"}
-        </button>
+        </SimsActionButton>
       </td>
       <td>
-        <button
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           onClick={() => toggle("requires_expiry")}
           disabled={update.isPending}
         >
           {type.requires_expiry ? "Required" : "Optional"}
-        </button>
+        </SimsActionButton>
       </td>
       <td>
-        <button
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           onClick={() => toggle("show_on_report")}
           disabled={update.isPending}
         >
           {type.show_on_report ? "Shown" : "Hidden"}
-        </button>
+        </SimsActionButton>
       </td>
       <td>
         <span
@@ -275,13 +281,13 @@ function CertificateTypeRow({
         </span>
       </td>
       <td>
-        <button
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           onClick={toggleActive}
           disabled={update.isPending}
         >
           {type.is_active ? "Deactivate" : "Reactivate"}
-        </button>
+        </SimsActionButton>
       </td>
     </tr>
   );

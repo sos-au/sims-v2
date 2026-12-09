@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  SectionSurface as SimsSectionSurface,
+} from "@/components/ui/material-controls";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Pagination } from "@/components/pagination";
 import {
@@ -124,7 +129,7 @@ export function AllocationSpreadsheet({
     }
   }
   return (
-    <section
+    <SimsSectionSurface
       className={`card card-pad ${styles.tools}`}
       aria-label="Availability workbooks"
     >
@@ -137,14 +142,14 @@ export function AllocationSpreadsheet({
         </p>
       </div>
       <div className={styles.actions}>
-        <button
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           type="button"
           disabled={!hasRows || downloading}
           onClick={download}
         >
           {downloading ? "Downloading…" : "Download workbooks (.zip)"}
-        </button>
+        </SimsActionButton>
         <Dialog
           open={open}
           onOpenChange={(value) => {
@@ -174,7 +179,7 @@ export function AllocationSpreadsheet({
       </div>
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
-    </section>
+    </SimsSectionSurface>
   );
 }
 
@@ -323,7 +328,7 @@ function SpreadsheetReview({
               </strong>
               . A person with no available dates keeps their area.
             </p>
-            <table className="tbl" aria-label="Workbook changes">
+            <SimsRecordsTable className="tbl" aria-label="Workbook changes">
               <thead>
                 <tr>
                   <th>Applicant</th>
@@ -381,7 +386,7 @@ function SpreadsheetReview({
                     </Fragment>
                   ))}
               </tbody>
-            </table>
+            </SimsRecordsTable>
             <Pagination
               page={page}
               pageSize={PAGE_SIZE}
@@ -393,33 +398,33 @@ function SpreadsheetReview({
           <p role="status">No changes to save.</p>
         ))}
       <DialogFooter>
-        <button
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           type="button"
           disabled={commit.isPending}
           onClick={close}
         >
           Cancel
-        </button>
+        </SimsActionButton>
         {preview?.changes.length ? (
-          <button
+          <SimsActionButton
             className="btn btn-primary btn-sm"
             type="button"
             disabled={busy || !preview.preview_token}
             onClick={confirm}
           >
             {commit.isPending ? "Saving…" : "Confirm changes"}
-          </button>
+          </SimsActionButton>
         ) : (
           !preview && (
-            <button
+            <SimsActionButton
               className="btn btn-primary btn-sm"
               type="button"
               disabled={!file || busy}
               onClick={reviewFile}
             >
               {loading ? "Checking spreadsheet…" : "Preview changes"}
-            </button>
+            </SimsActionButton>
           )
         )}
       </DialogFooter>

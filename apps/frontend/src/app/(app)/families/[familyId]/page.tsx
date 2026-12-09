@@ -6,6 +6,10 @@
  * household rather than to any one person, so they are managed here instead of
  * through whichever member an operator happened to open.
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -91,7 +95,7 @@ export default function HouseholdDetailPage() {
       <AddressCard family={family} />
       <MembersCard family={family} />
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
           Phone-tree form
         </h2>
@@ -104,7 +108,7 @@ export default function HouseholdDetailPage() {
           centreId={family.centre_id}
           current={family.phone_tree}
         />
-      </div>
+      </SimsSurface>
 
       <DeleteCard
         family={family}
@@ -140,7 +144,7 @@ function AddressCard({ family }: { family: Family }) {
   };
 
   return (
-    <div className="card card-pad" style={{ marginBottom: 16 }}>
+    <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
       <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
         Address
       </h2>
@@ -206,23 +210,23 @@ function AddressCard({ family }: { family: Family }) {
       </div>
       <Can permission="sangat.write" centreId={family.centre_id}>
         <div className="row" style={{ gap: 8, marginTop: 14 }}>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-primary btn-sm"
             disabled={!dirty || !suburb.trim() || update.isPending}
             onClick={() => void save()}
           >
             {update.isPending ? "Saving…" : "Save address"}
-          </button>
+          </SimsActionButton>
         </div>
       </Can>
-    </div>
+    </SimsSurface>
   );
 }
 
 function MembersCard({ family }: { family: Family }) {
   return (
-    <div className="card card-pad" style={{ marginBottom: 16 }}>
+    <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
       <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
         Members
       </h2>
@@ -289,7 +293,7 @@ function MembersCard({ family }: { family: Family }) {
           })
         )}
       </div>
-    </div>
+    </SimsSurface>
   );
 }
 
@@ -328,7 +332,7 @@ function DeleteCard({
 
   return (
     <Can permission="person.delete" centreId={family.centre_id}>
-      <div className="card card-pad">
+      <SimsSurface className="card card-pad">
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
           Delete household
         </h2>
@@ -336,7 +340,7 @@ function DeleteCard({
           This household holds nobody. Deleting it removes its record and its
           reference for good.
         </p>
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost btn-sm"
           disabled={remove.isPending}
@@ -344,7 +348,7 @@ function DeleteCard({
         >
           <Icon name="trash" style={{ width: 14, height: 14 }} /> Delete
           household
-        </button>
+        </SimsActionButton>
         <ConfirmDialog
           open={open}
           onOpenChange={setOpen}
@@ -363,7 +367,7 @@ function DeleteCard({
           pending={remove.isPending}
           onConfirm={() => void confirm(Boolean(family.phone_tree))}
         />
-      </div>
+      </SimsSurface>
     </Can>
   );
 }

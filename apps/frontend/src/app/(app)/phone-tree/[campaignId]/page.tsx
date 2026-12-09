@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -66,14 +71,18 @@ export default function PhoneTreeDetailPage() {
   if (isLoading) {
     return (
       <div className="page page-wide fade-in">
-        <div className="empty card card-pad">Loading phone tree…</div>
+        <SimsSurface className="empty card card-pad">
+          Loading phone tree…
+        </SimsSurface>
       </div>
     );
   }
   if (isError || !campaign) {
     return (
       <div className="page page-wide fade-in">
-        <div className="empty card card-pad">Phone tree not found.</div>
+        <SimsSurface className="empty card card-pad">
+          Phone tree not found.
+        </SimsSurface>
       </div>
     );
   }
@@ -146,7 +155,7 @@ export default function PhoneTreeDetailPage() {
               accept=".xlsx,.zip"
               onChange={(event) => uploadFiles(event.target.files)}
             />
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost"
               disabled={upload.isPending}
@@ -154,10 +163,10 @@ export default function PhoneTreeDetailPage() {
             >
               <Icon name="upload" />
               {upload.isPending ? "Uploading…" : "Upload returned files"}
-            </button>
+            </SimsActionButton>
           </Can>
           <Can permission="phone_tree.export" centreId={centreId}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-primary"
               disabled={downloading}
@@ -165,7 +174,7 @@ export default function PhoneTreeDetailPage() {
             >
               <Icon name="download" />
               {downloading ? "Preparing…" : "Download encrypted files"}
-            </button>
+            </SimsActionButton>
           </Can>
         </div>
       </div>
@@ -215,7 +224,7 @@ export default function PhoneTreeDetailPage() {
               marginBottom: 18,
             }}
           >
-            <div className="card card-pad">
+            <SimsSurface className="card card-pad">
               <h2 style={{ marginTop: 0 }}>Outcome summary</h2>
               {Object.keys(campaign.outcome_counts).length === 0 ? (
                 <span className="faint">No returned results uploaded yet.</span>
@@ -253,8 +262,8 @@ export default function PhoneTreeDetailPage() {
                   <strong>{campaign.language_callback_count}</strong>
                 </span>
               </div>
-            </div>
-            <div className="card card-pad">
+            </SimsSurface>
+            <SimsSurface className="card card-pad">
               <h2 style={{ marginTop: 0 }}>Teams and files</h2>
               <div className="col" style={{ gap: 12 }}>
                 {campaign.teams.map((team) => (
@@ -302,14 +311,14 @@ export default function PhoneTreeDetailPage() {
                   </div>
                 ))}
               </div>
-            </div>
+            </SimsSurface>
           </div>
         </>
       )}
 
       {activeTab === "participants" && (
         <div className="col" style={{ gap: 12 }}>
-          <div className="card card-pad">
+          <SimsSurface className="card card-pad">
             <div className="searchbar" style={{ maxWidth: 520 }}>
               <Icon name="search" />
               <input
@@ -319,7 +328,7 @@ export default function PhoneTreeDetailPage() {
                 aria-label="Search phone tree participants"
               />
             </div>
-          </div>
+          </SimsSurface>
           <Pagination
             page={participantPage}
             pageSize={PARTICIPANT_PAGE_SIZE}
@@ -327,8 +336,8 @@ export default function PhoneTreeDetailPage() {
             isFetching={participantsFetching}
             onPage={setParticipantPage}
           />
-          <div className="card" style={{ overflow: "auto" }}>
-            <table className="tbl">
+          <SimsSurface className="card" style={{ overflow: "auto" }}>
+            <SimsRecordsTable className="tbl">
               <thead>
                 <tr>
                   <th>Participant</th>
@@ -408,8 +417,8 @@ export default function PhoneTreeDetailPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+            </SimsRecordsTable>
+          </SimsSurface>
         </div>
       )}
     </div>
@@ -418,7 +427,7 @@ export default function PhoneTreeDetailPage() {
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="card card-pad">
+    <SimsSurface className="card card-pad">
       <div
         className="faint"
         style={{ fontSize: 12, textTransform: "uppercase" }}
@@ -426,6 +435,6 @@ function Stat({ label, value }: { label: string; value: string | number }) {
         {label}
       </div>
       <div style={{ fontSize: 28, fontWeight: 800, marginTop: 4 }}>{value}</div>
-    </div>
+    </SimsSurface>
   );
 }

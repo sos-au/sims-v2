@@ -20060,6 +20060,15 @@
             "title": "Availability",
             "type": "string"
           },
+          "available_dates": {
+            "description": "Dates the applicant's own EOI confirms as available for the selected event.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Available Dates",
+            "type": "array"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -20100,6 +20109,22 @@
               }
             ],
             "title": "First Name"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "enum": [
+                  "M",
+                  "F"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Recorded SIMS gender; null when unknown or not readable.",
+            "title": "Gender"
           },
           "identity_mode": {
             "enum": [
@@ -20482,6 +20507,17 @@
             ],
             "title": "Source Location Slug"
           },
+          "sub_area_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area Name"
+          },
           "submission_id": {
             "title": "Submission Id",
             "type": "string"
@@ -20627,6 +20663,17 @@
           "required_count": {
             "title": "Required Count",
             "type": "integer"
+          },
+          "sub_area_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Area Name"
           }
         },
         "required": [
@@ -20705,6 +20752,15 @@
               "$ref": "#/components/schemas/TourAllocationRead"
             },
             "title": "Assignments",
+            "type": "array"
+          },
+          "availability_dates": {
+            "description": "Dates offered on the current allocation roster's EOI forms for this event.",
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Availability Dates",
             "type": "array"
           },
           "can_publish_event_seva": {

@@ -1,0 +1,97 @@
+.handle {
+  display: none;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.table th[data-roster-column="selection"] {
+  text-align: center;
+}
+.scroll {
+  min-width: 0;
+}
+.columns {
+  display: none;
+}
+
+/* Use the actual roster width, matching its switch to stacked applicant cards. */
+@container (width > 54rem) {
+  .scroll {
+    overflow-x: auto;
+  }
+  .table[data-hidden-columns~="attendance"] td[data-roster-column="attendance"],
+  .table[data-hidden-columns~="availability"]
+    td[data-roster-column="availability"],
+  .table[data-hidden-columns~="current"] td[data-roster-column="current"],
+  .table[data-hidden-columns~="last"] td[data-roster-column="last"] {
+    display: none;
+  }
+  /* Saving one applicant mustn't change the text wrapping of every other row. */
+  .table {
+    table-layout: fixed;
+  }
+  .table[data-sized="true"] {
+    /* Keep the actual chosen widths, even when shrinking the final column. */
+    width: var(--roster-width);
+  }
+  .columns {
+    display: table-column-group;
+  }
+  .table thead th {
+    position: relative;
+  }
+  .table thead th:not(:first-child) {
+    padding-inline-end: 1rem;
+  }
+  .handle {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: 0.9rem;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+  }
+  .handle::after {
+    content: "";
+    height: 1.15rem;
+    border-inline-end: 2px solid var(--line-strong);
+  }
+  .handle:hover,
+  .handle:focus-visible {
+    background: var(--indigo-tint);
+  }
+  .handle:focus-visible {
+    outline: 2px solid var(--indigo);
+    outline-offset: -2px;
+  }
+  .handle:is(:hover, :focus-visible)::after {
+    height: 1.6rem;
+    border-color: var(--indigo);
+  }
+}
+@container (max-width: 54rem) {
+  .tools {
+    display: none;
+  }
+  /* Only expose the select-page cell; the remaining headers describe the desktop table. */
+  .table[data-select-page] thead tr {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+    overflow: visible;
+  }
+  .table[data-select-page] thead th[data-roster-column="selection"] {
+    padding: 0.2rem 0.85rem;
+    text-align: start;
+  }
+  .table[data-select-page] th[data-roster-column="selection"] label::after {
+    content: "Select this page";
+    margin-inline-start: 0.5rem;
+  }
+}
