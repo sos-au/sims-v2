@@ -8,6 +8,11 @@
  * rollup's per-month breakdown) rather than firing a per-row query for exact
  * dates — there's no bulk "last attended day" endpoint to call cheaply.
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -327,22 +332,22 @@ export default function AttendancePage() {
         </div>
         <Can permission="attendance.export" centreId={centreId}>
           <div className="row" style={{ gap: 8 }}>
-            <button
+            <SimsActionButton
               className="btn btn-ghost"
               onClick={handleDownloadCsv}
               disabled={downloading || downloadingRegister}
             >
               <Icon name="download" />{" "}
               {downloading ? "Downloading…" : "Download CSV"}
-            </button>
-            <button
+            </SimsActionButton>
+            <SimsActionButton
               className="btn btn-ghost"
               onClick={handleDownloadRegisterCsv}
               disabled={downloading || downloadingRegister}
             >
               <Icon name="download" />{" "}
               {downloadingRegister ? "Downloading…" : "Download register CSV"}
-            </button>
+            </SimsActionButton>
           </div>
         </Can>
       </div>
@@ -387,7 +392,7 @@ export default function AttendancePage() {
       />
 
       {/* filters */}
-      <div className="card card-pad" style={{ marginBottom: 18 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 18 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 12 }}>
           Search Attendance
         </h2>
@@ -461,13 +466,13 @@ export default function AttendancePage() {
               </button>
             ))}
           </div>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={clearAllFilters}
           >
             Clear All
-          </button>
+          </SimsActionButton>
           <span className="muted list-toolbar-results">
             {total.toLocaleString()} results
           </span>
@@ -503,11 +508,11 @@ export default function AttendancePage() {
             />
           </div>
         )}
-      </div>
+      </SimsSurface>
 
       {/* sevadar list */}
-      <div className="card" style={{ overflow: "hidden" }}>
-        <table className="tbl">
+      <SimsSurface className="card" style={{ overflow: "hidden" }}>
+        <SimsRecordsTable className="tbl">
           <thead>
             <tr>
               <th>Sevadar</th>
@@ -548,8 +553,8 @@ export default function AttendancePage() {
               />
             ))}
           </tbody>
-        </table>
-      </div>
+        </SimsRecordsTable>
+      </SimsSurface>
       <Pagination
         page={page}
         pageSize={PAGE_SIZE}
@@ -563,7 +568,7 @@ export default function AttendancePage() {
 
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div
+    <SimsSurface
       className="card card-pad"
       style={{ padding: "14px 18px", minWidth: 170, flex: "1 1 170px" }}
     >
@@ -580,7 +585,7 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
       >
         {value}
       </div>
-    </div>
+    </SimsSurface>
   );
 }
 
@@ -692,14 +697,14 @@ function SevadarRow({
         )}
       </td>
       <td style={{ textAlign: "right" }}>
-        <button
+        <SimsActionButton
           type="button"
           className={`btn btn-sm ${openSession ? "btn-ghost" : "btn-primary"}`}
           onClick={act}
           disabled={busy}
         >
           {busy ? "Saving…" : openSession ? "Check out" : "Check in"}
-        </button>
+        </SimsActionButton>
       </td>
     </tr>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { CircleCheck, TriangleAlert } from "lucide-react";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
@@ -130,14 +131,14 @@ export function LastActionBar({ notice, onUndone }: Props) {
         ))}
       </div>
       {canUndo && (
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost btn-sm"
           disabled={undo.pending}
           onClick={() => undo.run(action)}
         >
           {undo.pending ? "Undoing…" : "Undo"}
-        </button>
+        </SimsActionButton>
       )}
       {undo.error && undo.error.actionId === action?.id && (
         <InlineFeedback

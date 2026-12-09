@@ -4,7 +4,7 @@
  * Settings hub — links into the admin sub-pages. Each card is gated by the
  * permission its target page requires, so a user only sees what they can open.
  */
-import Link from "next/link";
+import { NavigationTile } from "@/components/ui/material-controls";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
@@ -161,7 +161,11 @@ export default function SettingsPage() {
       {visible.length > 0 && (
         <nav className="section-register" aria-label="Settings sections">
           {visible.map((c) => (
-            <Link key={c.href} href={c.href} className="section-register-row">
+            <NavigationTile
+              key={c.href}
+              href={c.href}
+              className="section-register-row"
+            >
               <span className="section-register-icon" aria-hidden="true">
                 <Icon name={c.icon} style={{ width: 20, height: 20 }} />
               </span>
@@ -170,7 +174,7 @@ export default function SettingsPage() {
                 <span>{c.desc}</span>
               </span>
               <Icon name="chevRight" className="section-register-arrow" />
-            </Link>
+            </NavigationTile>
           ))}
         </nav>
       )}

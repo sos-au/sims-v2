@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { useAcceptClearReview } from "@/components/attendance-import/accept-clear-review";
@@ -433,13 +434,13 @@ function SecondaryControls({
   return (
     <>
       <div className="import-secondary">
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost"
           onClick={() => view.go(listed ? "guided" : "table")}
         >
           {listed ? "Guided view" : "List view"}
-        </button>
+        </SimsActionButton>
         {clear.button}
         <CheckForMatches onChecked={onChecked} />
         <RecentActions onUndone={onActed} />
@@ -479,14 +480,14 @@ function CheckForMatches({
 
   return (
     <>
-      <button
+      <SimsActionButton
         type="button"
         className="btn btn-ghost"
         disabled={run.isPending}
         onClick={check}
       >
         {run.isPending ? "Checking for new matches…" : "Check for new matches"}
-      </button>
+      </SimsActionButton>
       {problem && (
         <InlineFeedback
           variant="error"

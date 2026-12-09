@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import {
   Dialog,
@@ -300,7 +301,7 @@ function DuplicateReviewDialogContent({
         <DialogFooter className="task8-dialog-footer">
           {!reviewMode ? (
             <>
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => {
@@ -309,25 +310,25 @@ function DuplicateReviewDialogContent({
                 }}
               >
                 Use existing
-              </button>
-              <button
+              </SimsActionButton>
+              <SimsActionButton
                 type="button"
                 className="btn btn-primary"
                 onClick={confirm}
                 disabled={submitting}
               >
                 {submitting ? "Saving…" : "Confirm separate"}
-              </button>
+              </SimsActionButton>
             </>
           ) : (
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-primary"
               onClick={confirm}
               disabled={submitting}
             >
               {submitting ? "Saving…" : "Confirm use existing"}
-            </button>
+            </SimsActionButton>
           )}
         </DialogFooter>
       </DialogContent>

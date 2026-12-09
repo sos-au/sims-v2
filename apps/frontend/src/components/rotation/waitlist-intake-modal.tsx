@@ -8,6 +8,10 @@
  * mode) so the filters are actually respected — `count` alone only knows "top N
  * WAITING", not any of these narrower criteria.
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
@@ -256,7 +260,10 @@ export function WaitlistIntakeModal({
             )}
           </div>
 
-          <div className="card" style={{ maxHeight: 300, overflow: "auto" }}>
+          <SimsSurface
+            className="card"
+            style={{ maxHeight: 300, overflow: "auto" }}
+          >
             {isLoading ? (
               <p
                 className="faint"
@@ -338,7 +345,7 @@ export function WaitlistIntakeModal({
                 );
               })
             )}
-          </div>
+          </SimsSurface>
         </div>
 
         <div
@@ -346,20 +353,20 @@ export function WaitlistIntakeModal({
           style={{ borderTop: "1px solid var(--line)" }}
         >
           <div className="row" style={{ justifyContent: "flex-end", gap: 10 }}>
-            <button
+            <SimsActionButton
               className="btn btn-ghost"
               onClick={() => onOpenChange(false)}
             >
               Cancel
-            </button>
-            <button
+            </SimsActionButton>
+            <SimsActionButton
               className="btn btn-primary"
               disabled={idsToSubmit.length === 0 || intake.isPending}
               onClick={onSubmit}
             >
               {intake.isPending ? "Adding…" : `Bring in ${idsToSubmit.length}`}{" "}
               <Icon name="chevRight" />
-            </button>
+            </SimsActionButton>
           </div>
         </div>
       </DialogContent>

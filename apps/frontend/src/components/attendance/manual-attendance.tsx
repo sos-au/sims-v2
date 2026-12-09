@@ -9,6 +9,11 @@
  * closes as soon as a day is picked, and a time input has no panel at all.
  */
 
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
@@ -184,7 +189,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
   };
 
   return (
-    <div className="card card-pad" style={{ marginBottom: 18 }}>
+    <SimsSurface className="card card-pad" style={{ marginBottom: 18 }}>
       <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
         Add Manual Attendance
       </h2>
@@ -211,7 +216,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
 
       {trimmed && !selected && (
         <div style={{ overflowX: "auto", marginBottom: 14 }}>
-          <table className="table">
+          <SimsRecordsTable className="table">
             <thead>
               <tr>
                 <th style={{ width: 44 }}>Photo</th>
@@ -238,7 +243,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
                   <td>{item.email || "—"}</td>
                   <td>{sevaArea(item)}</td>
                   <td>
-                    <button
+                    <SimsActionButton
                       className="btn btn-ghost btn-sm"
                       onClick={() => {
                         setSelected(item);
@@ -246,7 +251,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
                       }}
                     >
                       Select
-                    </button>
+                    </SimsActionButton>
                   </td>
                 </tr>
               ))}
@@ -260,7 +265,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
                 </tr>
               )}
             </tbody>
-          </table>
+          </SimsRecordsTable>
         </div>
       )}
 
@@ -290,9 +295,9 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
             <Detail label="Seva area" value={sevaArea(selected)} />
             <Detail label="Status" value={selected.status} />
             <div style={{ flex: 1 }} />
-            <button className="btn btn-ghost btn-sm" onClick={reset}>
+            <SimsActionButton className="btn btn-ghost btn-sm" onClick={reset}>
               Change sevadar
-            </button>
+            </SimsActionButton>
           </div>
         </div>
       )}
@@ -336,7 +341,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
           onChange={change(setOutTime)}
           style={{ ...control, width: 110 }}
         />
-        <button
+        <SimsActionButton
           ref={addRef}
           className="btn btn-ghost btn-sm"
           onClick={add}
@@ -345,7 +350,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
         >
           <Icon name="plus" style={{ width: 14, height: 14 }} />{" "}
           {record.isPending ? "Saving…" : "Add Manual Attendance"}
-        </button>
+        </SimsActionButton>
       </div>
 
       {error && (
@@ -356,7 +361,7 @@ export function ManualAttendance({ centreId }: { centreId: string | null }) {
         />
       )}
       {approval.dialog}
-    </div>
+    </SimsSurface>
   );
 }
 

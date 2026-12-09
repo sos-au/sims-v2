@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { Upload } from "lucide-react";
 import {
@@ -45,14 +46,14 @@ export function UploadDialog({ onUploaded }: Props) {
   if (!can("attendance_import.upload")) return null;
   return (
     <>
-      <button
+      <SimsActionButton
         type="button"
         className="btn btn-ghost import-upload-button"
         onClick={() => setOpen(true)}
       >
         <Upload aria-hidden="true" />
         Upload file
-      </button>
+      </SimsActionButton>
       <Dialog open={open} onOpenChange={setOpen}>
         {open && (
           <UploadForm onUploaded={onUploaded} close={() => setOpen(false)} />
@@ -117,30 +118,34 @@ function UploadFooter({
   if (done) {
     return (
       <DialogFooter className="task8-dialog-footer">
-        <button type="button" className="btn btn-primary" onClick={onClose}>
+        <SimsActionButton
+          type="button"
+          className="btn btn-primary"
+          onClick={onClose}
+        >
           Close
-        </button>
+        </SimsActionButton>
       </DialogFooter>
     );
   }
   return (
     <DialogFooter className="task8-dialog-footer">
-      <button
+      <SimsActionButton
         type="button"
         className="btn btn-ghost"
         disabled={busy}
         onClick={onClose}
       >
         Cancel
-      </button>
-      <button
+      </SimsActionButton>
+      <SimsActionButton
         type="button"
         className="btn btn-primary"
         disabled={busy}
         onClick={onSend}
       >
         {busy ? "Uploading…" : "Upload"}
-      </button>
+      </SimsActionButton>
     </DialogFooter>
   );
 }

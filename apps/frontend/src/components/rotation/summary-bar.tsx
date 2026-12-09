@@ -6,6 +6,7 @@
  * and finalised progress. Driven entirely by the live proposals array so it
  * updates live as cards move between columns.
  */
+import { Surface as SimsSurface } from "@/components/ui/material-controls";
 import { Icon } from "@/components/icon";
 import { ACTION_META, ACTION_ORDER } from "@/components/primitives";
 import type { RotationProposal } from "@/lib/api-types";
@@ -86,7 +87,7 @@ export function SummaryBar({
       style={{ gap: 14, alignItems: "stretch", flexWrap: "wrap" }}
     >
       {/* action counts */}
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{
           flex: "2 1 380px",
@@ -122,10 +123,10 @@ export function SummaryBar({
             </div>
           </div>
         ))}
-      </div>
+      </SimsSurface>
 
       {/* team headcount */}
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ flex: "1 1 220px", padding: "14px 18px" }}
       >
@@ -160,10 +161,10 @@ export function SummaryBar({
             {net} net
           </span>
         </div>
-      </div>
+      </SimsSurface>
 
       {/* gender split */}
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ flex: "1 1 220px", padding: "14px 18px" }}
       >
@@ -174,10 +175,10 @@ export function SummaryBar({
           NEW TEAM · MALE / FEMALE
         </div>
         <GenderSplit m={stats.newM} f={stats.newF} />
-      </div>
+      </SimsSurface>
 
       {/* progress */}
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ flex: "1 1 200px", padding: "14px 18px" }}
       >
@@ -205,7 +206,7 @@ export function SummaryBar({
             </div>
           </div>
         </div>
-      </div>
+      </SimsSurface>
     </div>
   );
 }

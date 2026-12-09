@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { normalizeApiError } from "@/lib/api-error";
@@ -84,14 +85,14 @@ function ActionItem({
         <span className="import-recent__undone">Undone</span>
       )}
       {canUndo && (
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost btn-sm"
           disabled={pending}
           onClick={onUndo}
         >
           Undo
-        </button>
+        </SimsActionButton>
       )}
       {note?.tone === "error" && (
         <InlineFeedback
@@ -152,7 +153,7 @@ export function RecentActions({ onUndone }: Props) {
   const [open, setOpen] = React.useState(false);
   return (
     <>
-      <button
+      <SimsActionButton
         type="button"
         className="btn btn-ghost"
         aria-expanded={open}
@@ -160,7 +161,7 @@ export function RecentActions({ onUndone }: Props) {
         onClick={() => setOpen((shown) => !shown)}
       >
         Recent actions
-      </button>
+      </SimsActionButton>
       {open && <ActionList id={id} onUndone={onUndone} />}
     </>
   );

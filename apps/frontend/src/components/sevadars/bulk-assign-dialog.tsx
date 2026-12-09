@@ -7,6 +7,7 @@
  * request: either every selected sevadar is assigned or none is. Sevadars
  * ticked on the Seva Assignments page arrive pre-selected here.
  */
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { feedback } from "@/lib/feedback";
@@ -488,15 +489,15 @@ function BulkAssignBody({
 
       <div className="card-pad" style={{ borderTop: "1px solid var(--line)" }}>
         <div className="row" style={{ justifyContent: "flex-end", gap: 10 }}>
-          <button
+          <SimsActionButton
             className="btn btn-ghost"
             onClick={() => onOpenChange(false)}
             disabled={running}
           >
             {assignedCount !== null ? "Close" : "Cancel"}
-          </button>
+          </SimsActionButton>
           {assignedCount === null && (
-            <button
+            <SimsActionButton
               className="btn btn-primary"
               onClick={() => void onSubmit()}
               disabled={!canSubmit}
@@ -505,7 +506,7 @@ function BulkAssignBody({
               {running
                 ? "Assigning…"
                 : `Assign to ${selected.size || ""} sevadar${selected.size === 1 ? "" : "s"}`}
-            </button>
+            </SimsActionButton>
           )}
         </div>
       </div>

@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 
-// The EOI picker and its portalled options use the same compact SIMS styling.
+// Keep Rotation's warm surfaces, compact controls and indigo actions on every
+// route, including portalled drawers/dialogs and unauthenticated pages.
 const theme = createTheme({
   typography: {
     fontFamily: '"Source Sans 3", system-ui, sans-serif',
@@ -31,7 +32,9 @@ const theme = createTheme({
       },
     },
     MuiTextField: { defaultProps: { variant: "outlined", size: "small" } },
+    MuiTable: { defaultProps: { size: "small" } },
     MuiPaper: { defaultProps: { elevation: 0 } },
+    MuiChip: { defaultProps: { size: "small" } },
   },
 });
 

@@ -8,6 +8,12 @@
  * missing-required-documents indicator on each sevadar's Documents tab.
  * Gated by the `document_type.manage` permission.
  */
+import {
+  ActionButton as SimsActionButton,
+  FormSurface as SimsFormSurface,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
@@ -42,7 +48,7 @@ export default function DocumentTypesPage() {
 
   if (!can("document_type.manage")) {
     return (
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ maxWidth: 520, margin: "40px auto", textAlign: "center" }}
       >
@@ -57,7 +63,7 @@ export default function DocumentTypesPage() {
           You need the <code>document_type.manage</code> permission to manage
           document types.
         </p>
-      </div>
+      </SimsSurface>
     );
   }
 
@@ -99,7 +105,7 @@ export default function DocumentTypesPage() {
         </div>
       </div>
 
-      <form
+      <SimsFormSurface
         onSubmit={handleCreate}
         className="card card-pad"
         style={{ marginBottom: 18 }}
@@ -131,18 +137,18 @@ export default function DocumentTypesPage() {
             />
             Requires expiry
           </label>
-          <button
+          <SimsActionButton
             className="btn btn-primary"
             type="submit"
             disabled={create.isPending}
           >
             {create.isPending ? "Adding…" : "Add type"}
-          </button>
+          </SimsActionButton>
         </div>
-      </form>
+      </SimsFormSurface>
 
-      <div className="card" style={{ overflowX: "auto" }}>
-        <table className="tbl">
+      <SimsSurface className="card" style={{ overflowX: "auto" }}>
+        <SimsRecordsTable className="tbl">
           <thead>
             <tr>
               <th>Name</th>
@@ -171,8 +177,8 @@ export default function DocumentTypesPage() {
               <DocumentTypeRow key={t.id} type={t} />
             ))}
           </tbody>
-        </table>
-      </div>
+        </SimsRecordsTable>
+      </SimsSurface>
     </div>
   );
 }
@@ -235,22 +241,22 @@ function DocumentTypeRow({
     <tr>
       <td style={{ fontWeight: 600 }}>{type.name}</td>
       <td>
-        <button
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           onClick={toggleRequired}
           disabled={update.isPending}
         >
           {type.is_required ? "Required" : "Optional"}
-        </button>
+        </SimsActionButton>
       </td>
       <td>
-        <button
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           onClick={toggleExpiry}
           disabled={update.isPending}
         >
           {type.requires_expiry ? "Expiry on" : "Expiry off"}
-        </button>
+        </SimsActionButton>
       </td>
       <td>
         <span
@@ -263,13 +269,13 @@ function DocumentTypeRow({
         </span>
       </td>
       <td>
-        <button
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           onClick={toggleActive}
           disabled={update.isPending}
         >
           {type.is_active ? "Deactivate" : "Reactivate"}
-        </button>
+        </SimsActionButton>
       </td>
     </tr>
   );

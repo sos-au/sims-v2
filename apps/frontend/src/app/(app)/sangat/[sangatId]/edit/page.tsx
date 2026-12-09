@@ -5,7 +5,12 @@
  * not drawers). Mirrors the sevadar edit page. Loads current values, PATCHes
  * changed fields, returns to sangat profile on save.
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
+import { Field, inputStyle } from "@/components/primitives";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { feedback } from "@/lib/feedback";
@@ -45,17 +50,6 @@ import {
   surnamesFromMembers,
 } from "@/lib/family-utils";
 
-const inputStyle: React.CSSProperties = {
-  border: "1px solid var(--line-strong)",
-  borderRadius: 9,
-  padding: "9px 12px",
-  fontSize: 14,
-  color: "var(--ink)",
-  background: "var(--surface)",
-  outline: "none",
-  width: "100%",
-};
-
 const familyChoiceLabelStyle: React.CSSProperties = {
   gridColumn: "1 / -1",
   fontSize: 12.5,
@@ -72,34 +66,6 @@ const readOnlyInputStyle: React.CSSProperties = {
   opacity: 0.9,
 };
 
-function Field({
-  label,
-  children,
-  required,
-}: {
-  label: string;
-  children: React.ReactNode;
-  required?: boolean;
-}) {
-  return (
-    <label className="col" style={{ gap: 6 }}>
-      <span
-        style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)" }}
-      >
-        {label}
-        {required && (
-          <span aria-hidden="true" style={{ color: "var(--danger)" }}>
-            {" "}
-            *
-          </span>
-        )}
-        {required && <span className="sr-only"> (required)</span>}
-      </span>
-      {children}
-    </label>
-  );
-}
-
 export default function EditSangatPage() {
   const params = useParams<{ sangatId: string }>();
   const { data: sangat, isLoading } = useSangat(params.sangatId);
@@ -107,9 +73,12 @@ export default function EditSangatPage() {
   if (isLoading || !sangat) {
     return (
       <div className="page fade-in field-sheet field-sheet-form">
-        <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ padding: "60px 30px" }}
+        >
           <span className="faint">Loading…</span>
-        </div>
+        </SimsSurface>
       </div>
     );
   }
@@ -371,7 +340,7 @@ function EditSangatForm({
         )}
       </div>
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Personal details
         </h2>
@@ -531,9 +500,9 @@ function EditSangatForm({
             </p>
           )}
         </div>
-      </div>
+      </SimsSurface>
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Sangat status
         </h2>
@@ -572,9 +541,9 @@ function EditSangatForm({
             />
           </Field>
         </div>
-      </div>
+      </SimsSurface>
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
           Seva waitlist
         </h2>
@@ -616,9 +585,9 @@ function EditSangatForm({
             </Field>
           </div>
         )}
-      </div>
+      </SimsSurface>
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
           Family
         </h2>
@@ -699,7 +668,7 @@ function EditSangatForm({
             pinnedFamilies={pinnedFamilies}
             style={{ width: "100%", minWidth: 0 }}
           />
-          <button
+          <SimsActionButton
             className="btn btn-primary"
             disabled={!famChoice}
             onClick={() => {
@@ -719,7 +688,7 @@ function EditSangatForm({
             }}
           >
             Assign
-          </button>
+          </SimsActionButton>
           <span style={{ ...familyChoiceLabelStyle, marginTop: 8 }}>
             Or select a suburb to assign this sangat member to a new family.
           </span>
@@ -732,7 +701,7 @@ function EditSangatForm({
             style={inputStyle}
             placeholder="Suburb for new one-person household"
           />
-          <button
+          <SimsActionButton
             className="btn btn-ghost"
             disabled={!newSuburb.trim()}
             onClick={() => {
@@ -743,11 +712,11 @@ function EditSangatForm({
             }}
           >
             <Icon name="plus" /> New family
-          </button>
+          </SimsActionButton>
         </div>
-      </div>
+      </SimsSurface>
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
           Phone-tree form
         </h2>
@@ -766,7 +735,7 @@ function EditSangatForm({
           onPendingFileChange={setPendingPhoneTree}
           onPendingRemovalChange={setPendingPhoneTreeRemoval}
         />
-      </div>
+      </SimsSurface>
 
       {/* sticky footer */}
       <div
@@ -784,7 +753,7 @@ function EditSangatForm({
         <Link className="btn btn-ghost" href={`/sangat/${sangatId}`}>
           Cancel
         </Link>
-        <button
+        <SimsActionButton
           className="btn btn-primary"
           disabled={
             update.isPending || assignFamily.isPending || isSavingPhoneTree
@@ -795,7 +764,7 @@ function EditSangatForm({
           {update.isPending || assignFamily.isPending || isSavingPhoneTree
             ? "Saving…"
             : "Save changes"}
-        </button>
+        </SimsActionButton>
       </div>
     </div>
   );

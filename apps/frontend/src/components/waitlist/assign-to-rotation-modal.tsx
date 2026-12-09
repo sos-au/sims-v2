@@ -6,6 +6,7 @@
  * intake-waitlist endpoint the rotation board's "Bring in from waitlist" modal
  * uses (hand-pick mode, with the pre-selected entry ids).
  */
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
@@ -306,20 +307,20 @@ export function AssignToRotationModal({
           style={{ borderTop: "1px solid var(--line)" }}
         >
           <div className="row" style={{ justifyContent: "flex-end", gap: 10 }}>
-            <button
+            <SimsActionButton
               className="btn btn-ghost"
               onClick={() => onOpenChange(false)}
             >
               Cancel
-            </button>
-            <button
+            </SimsActionButton>
+            <SimsActionButton
               className="btn btn-primary"
               disabled={!cycleId || intake.isPending}
               onClick={onSubmit}
             >
               {intake.isPending ? "Assigning…" : `Assign ${entryIds.length}`}{" "}
               <Icon name="chevRight" />
-            </button>
+            </SimsActionButton>
           </div>
         </div>
       </DialogContent>

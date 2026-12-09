@@ -7,6 +7,7 @@
  * picks one (or clears). Free-typed text that is not in the list never becomes
  * the filter value.
  */
+import { Surface as SimsSurface } from "@/components/ui/material-controls";
 import * as React from "react";
 
 import type { FilterOption } from "@/components/filter-select";
@@ -214,7 +215,7 @@ export function FilterCombobox({
           </button>
         ) : null}
         {open ? (
-          <div
+          <SimsSurface
             id={listId}
             role="listbox"
             className="card filter-combobox-menu"
@@ -305,7 +306,7 @@ export function FilterCombobox({
                 No matching suburbs
               </div>
             ) : null}
-          </div>
+          </SimsSurface>
         ) : null}
       </div>
     </div>

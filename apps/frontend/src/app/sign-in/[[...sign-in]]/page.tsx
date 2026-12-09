@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import Paper from "@mui/material/Paper";
+import IconButton from "@mui/material/IconButton";
 import { useRouter } from "next/navigation";
 import api, { applyAuthenticatedSession } from "@/lib/api";
 import { normalizeApiError } from "@/lib/api-error";
@@ -77,7 +79,12 @@ export default function SignInPage() {
 
   return (
     <div className="auth-page">
-      <div className="auth-card">
+      <Paper
+        component="section"
+        variant="outlined"
+        className="auth-card"
+        aria-label="SIMS sign in"
+      >
         <div className="auth-heading">
           <h1>SIMS</h1>
           <p>Sevadar Information Management System</p>
@@ -103,20 +110,28 @@ export default function SignInPage() {
                 name="password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
+                style={{ paddingInlineEnd: "3rem" }}
                 required
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
               />
-              <button
+              <IconButton
                 type="button"
                 className="auth-password-toggle"
+                size="small"
+                sx={{
+                  position: "absolute",
+                  top: "50%",
+                  right: 1,
+                  transform: "translateY(-50%)",
+                }}
                 aria-label={showPassword ? "Hide secret" : "Show secret"}
                 title={showPassword ? "Hide password" : "Show password"}
                 aria-pressed={showPassword}
                 onClick={() => setShowPassword((visible) => !visible)}
               >
                 <Icon name={showPassword ? "eyeOff" : "eye"} />
-              </button>
+              </IconButton>
             </div>
           </div>
           {error && (
@@ -130,7 +145,7 @@ export default function SignInPage() {
             {isPending ? "Signing in..." : "Sign in"}
           </Button>
         </form>
-      </div>
+      </Paper>
     </div>
   );
 }

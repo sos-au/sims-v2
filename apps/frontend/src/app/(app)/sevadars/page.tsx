@@ -5,6 +5,11 @@
  * /sevadars API (centre-scoped, category filter + search). Whole row links to
  * the full-page profile.
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -340,17 +345,17 @@ export default function SevadarsPage() {
         </div>
         <div className="row" style={{ gap: 10 }}>
           <Can permission="sevadar.export" centreId={centreId}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost"
               onClick={handleDownloadCsv}
               disabled={downloading || downloadingAssignments}
             >
               {downloading ? "Downloading…" : "Download CSV"}
-            </button>
+            </SimsActionButton>
           </Can>
           <Can permission="seva.export" centreId={centreId}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost"
               onClick={handleDownloadAssignmentsCsv}
@@ -359,7 +364,7 @@ export default function SevadarsPage() {
               {downloadingAssignments
                 ? "Downloading…"
                 : "Download assignments CSV"}
-            </button>
+            </SimsActionButton>
           </Can>
           <Can permission="sevadar.write">
             <Link className="btn btn-primary" href="/sevadars/new">
@@ -372,30 +377,30 @@ export default function SevadarsPage() {
       {selected.size > 0 && (
         <SelectionActionBar count={selected.size} onClear={clearSelection}>
           <Can permission="sevadar.export" centreId={centreId}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-primary btn-sm"
               disabled={downloading}
               onClick={handleSelectedCsv}
             >
               {downloading ? "Preparing…" : "Export selected CSV"}
-            </button>
+            </SimsActionButton>
           </Can>
           <Can permission="sevadar.profile.export" centreId={centreId}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               disabled={downloading}
               onClick={handleSelectedProfiles}
             >
               Profile archive
-            </button>
+            </SimsActionButton>
           </Can>
         </SelectionActionBar>
       )}
 
       {/* toolbar */}
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <div className="list-toolbar">
           <div className="searchbar list-toolbar-search">
             <Icon name="search" />
@@ -422,7 +427,7 @@ export default function SevadarsPage() {
               </button>
             ))}
           </div>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => setShowFilters((v) => !v)}
@@ -432,14 +437,14 @@ export default function SevadarsPage() {
             {activeFilterCount > 0 && (
               <span className="filter-count">{activeFilterCount}</span>
             )}
-          </button>
-          <button
+          </SimsActionButton>
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={clearAllFilters}
           >
             Clear All
-          </button>
+          </SimsActionButton>
           <span className="muted list-toolbar-results">
             {total.toLocaleString()} results
           </span>
@@ -555,7 +560,7 @@ export default function SevadarsPage() {
             </div>
           </div>
         )}
-      </div>
+      </SimsSurface>
 
       <Pagination
         page={page}
@@ -567,8 +572,8 @@ export default function SevadarsPage() {
       />
 
       {/* table */}
-      <div className="card" style={{ overflow: "hidden" }}>
-        <table className="tbl">
+      <SimsSurface className="card" style={{ overflow: "hidden" }}>
+        <SimsRecordsTable className="tbl">
           <thead>
             <tr>
               <th style={{ width: 42 }}>
@@ -706,8 +711,8 @@ export default function SevadarsPage() {
               );
             })}
           </tbody>
-        </table>
-      </div>
+        </SimsRecordsTable>
+      </SimsSurface>
 
       <Pagination
         page={page}

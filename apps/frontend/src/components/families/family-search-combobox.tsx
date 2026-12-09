@@ -6,6 +6,10 @@
  * Debounced server search via GET /families; combobox keyboard and pointer
  * behaviour matches FilterCombobox.
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 
 import type { FamilyItem } from "@/lib/api-types";
@@ -186,7 +190,7 @@ export function FamilySearchCombobox({
         }}
       />
       {open ? (
-        <div
+        <SimsSurface
           id={listId}
           role="listbox"
           className="card filter-combobox-menu"
@@ -210,7 +214,7 @@ export function FamilySearchCombobox({
               >
                 Could not load families.
               </p>
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onMouseDown={(event) => {
@@ -219,7 +223,7 @@ export function FamilySearchCombobox({
                 }}
               >
                 Retry
-              </button>
+              </SimsActionButton>
             </div>
           ) : lookupPending ? (
             <div className="faint" style={{ padding: "8px 9px", fontSize: 12 }}>
@@ -280,7 +284,7 @@ export function FamilySearchCombobox({
               })}
             </>
           )}
-        </div>
+        </SimsSurface>
       ) : null}
     </div>
   );

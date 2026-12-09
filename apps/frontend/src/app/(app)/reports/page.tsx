@@ -4,7 +4,7 @@
  * Reports hub — catalogue of Spec 10 report surfaces.
  * Allocation demand planning is /allocation; this hub lists reports only.
  */
-import Link from "next/link";
+import { NavigationTile } from "@/components/ui/material-controls";
 import { Can } from "@/components/can";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
@@ -77,7 +77,11 @@ export default function ReportsHubPage() {
         <nav className="section-register" aria-label="Reports">
           {REPORTS.map((r) => (
             <Can key={r.href} permission={r.permission}>
-              <Link key={r.href} href={r.href} className="section-register-row">
+              <NavigationTile
+                key={r.href}
+                href={r.href}
+                className="section-register-row"
+              >
                 <span className="section-register-icon" aria-hidden="true">
                   <Icon name={r.icon} style={{ width: 20, height: 20 }} />
                 </span>
@@ -86,7 +90,7 @@ export default function ReportsHubPage() {
                   <span>{r.desc}</span>
                 </span>
                 <Icon name="chevRight" className="section-register-arrow" />
-              </Link>
+              </NavigationTile>
             </Can>
           ))}
         </nav>

@@ -7,6 +7,11 @@
  * user and their highest role.
  */
 import * as React from "react";
+import Box from "@mui/material/Box";
+import ButtonBase from "@mui/material/ButtonBase";
+import IconButton from "@mui/material/IconButton";
+import List from "@mui/material/List";
+import ListItemButton from "@mui/material/ListItemButton";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/icon";
@@ -255,7 +260,7 @@ export function Sidebar({
   const isActive = (href: string) => href === activeHref;
 
   return (
-    <aside className="sidebar">
+    <Box component="aside" id="sims-primary-sidebar" className="sidebar">
       <div className="sidebar-brand">
         <div className="sidebar-brand-copy">
           <div className="brand-name">SIMS</div>
@@ -268,14 +273,18 @@ export function Sidebar({
           </div>
         </div>
       </div>
-      <button
+      <IconButton
         className="collapse-btn"
         onClick={onToggle}
         aria-label="Toggle sidebar"
+        aria-expanded={!collapsed}
       >
         <Icon name="chevLeft" />
-      </button>
-      <nav
+      </IconButton>
+      <List
+        component="nav"
+        aria-label="Main navigation"
+        disablePadding
         style={{
           flex: 1,
           overflowY: "auto",
@@ -289,10 +298,13 @@ export function Sidebar({
             {grp.items.map((it, i) => {
               const active = isActive(it.href);
               return (
-                <Link
+                <ListItemButton
+                  component={Link}
                   key={it.href + i}
                   href={it.href}
                   className={"nav-item" + (active ? " active" : "")}
+                  selected={active}
+                  aria-current={active ? "page" : undefined}
                   onClick={onNavigate}
                   title={it.label}
                   aria-label={
@@ -321,12 +333,12 @@ export function Sidebar({
                       {it.badge}
                     </span>
                   )}
-                </Link>
+                </ListItemButton>
               );
             })}
           </div>
         ))}
-      </nav>
+      </List>
       <div className="sidebar-foot">
         <div className="sidebar-user-identity">
           <Avatar name={fullName || "User"} size={38} tone="brand" />
@@ -337,7 +349,7 @@ export function Sidebar({
             </span>
           </span>
         </div>
-        <button
+        <ButtonBase
           className="sidebar-signout"
           disabled={isLoggingOut}
           onClick={handleLogout}
@@ -348,8 +360,8 @@ export function Sidebar({
           <span className="nav-text">
             {isLoggingOut ? "Signing out..." : "Sign out"}
           </span>
-        </button>
+        </ButtonBase>
       </div>
-    </aside>
+    </Box>
   );
 }

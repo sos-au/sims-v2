@@ -5,6 +5,15 @@
  * notifications + settings. Faithful port of the prototype's topbar markup.
  */
 import * as React from "react";
+import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
+import IconButton from "@mui/material/IconButton";
+import InputBase from "@mui/material/InputBase";
+import ListItemText from "@mui/material/ListItemText";
+import ListSubheader from "@mui/material/ListSubheader";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import Paper from "@mui/material/Paper";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icon";
@@ -46,7 +55,13 @@ function subscribeToPlatform() {
   return () => {};
 }
 
-export function Topbar({ onMenu }: { onMenu?: () => void }) {
+export function Topbar({
+  onMenu,
+  mobileOpen = false,
+}: {
+  onMenu?: () => void;
+  mobileOpen?: boolean;
+}) {
   const { centres, centre, isAllCentres, setCentre, setAllCentres } =
     useCentre();
   const router = useRouter();
@@ -54,12 +69,12 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
   const limitedWorkspace = isQrOnly || isTourOnly;
   const isApprover = !isQrOnly && can("attendance.approve");
   const waiting = useReviewCount(isApprover).data ?? 0;
-  const [open, setOpen] = React.useState(false);
+  const [centreAnchor, setCentreAnchor] =
+    React.useState<HTMLButtonElement | null>(null);
   const [search, setSearch] = React.useState("");
   const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [highlightedIndex, setHighlightedIndex] = React.useState(0);
-  const switcherRef = React.useRef<HTMLDivElement>(null);
   const searchRef = React.useRef<HTMLDivElement>(null);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
   const isMac = React.useSyncExternalStore(
@@ -99,27 +114,6 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
   );
   const showSearchResults = searchOpen && search.trim().length >= 2;
   const shortcutLabel = isMac ? "⌘K" : "Ctrl K";
-
-  React.useEffect(() => {
-    if (!open) return;
-
-    function closeOnOutsidePointer(event: PointerEvent) {
-      if (!switcherRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    }
-
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-
-    document.addEventListener("pointerdown", closeOnOutsidePointer);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsidePointer);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
 
   React.useEffect(() => {
     const timeout = window.setTimeout(
@@ -195,12 +189,14 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
   }
 
   return (
-    <header className="topbar">
+    <Paper component="header" elevation={0} square className="topbar">
       {/* mobile drawer toggle (hidden on desktop via CSS) */}
-      <button
+      <IconButton
         className="icon-btn mobile-menu-btn"
         onClick={onMenu}
-        aria-label="Open menu"
+        aria-label={mobileOpen ? "Close menu" : "Open menu"}
+        aria-expanded={mobileOpen}
+        aria-controls="sims-primary-sidebar"
       >
         <svg
           width="20"
@@ -215,207 +211,99 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
           <line x1="3" y1="12" x2="21" y2="12" />
           <line x1="3" y1="18" x2="21" y2="18" />
         </svg>
-      </button>
-      {/* centre switcher */}
+      </IconButton>
       {!limitedWorkspace && (
-        <div ref={switcherRef} style={{ position: "relative" }}>
-          <button
+        <>
+          <Button
             className="centre-switch"
-            type="button"
-            aria-expanded={open}
+            variant="outlined"
+            aria-expanded={Boolean(centreAnchor)}
             aria-haspopup="menu"
-            onClick={() => setOpen((o) => !o)}
+            aria-controls={centreAnchor ? "centre-menu" : undefined}
+            onClick={(event) => setCentreAnchor(event.currentTarget)}
+            endIcon={<Icon name="chevDown" />}
           >
             <span className="centre-dot" />
-            <span className="city">
-              <span>{centreLabel}</span>
-            </span>
-            <Icon name="chevDown" />
-          </button>
-          {open && (
-            <>
-              <div
-                aria-hidden="true"
-                style={{ position: "fixed", inset: 0, zIndex: 40 }}
-                onClick={() => setOpen(false)}
-              />
-              <div
-                className="fade-in card"
-                role="menu"
-                style={{
-                  position: "absolute",
-                  top: 48,
-                  left: 0,
-                  width: 300,
-                  zIndex: 50,
-                  boxShadow: "var(--shadow-lg)",
-                  padding: 7,
+            <span className="city">{centreLabel}</span>
+          </Button>
+          <Menu
+            anchorEl={centreAnchor}
+            open={Boolean(centreAnchor)}
+            onClose={() => setCentreAnchor(null)}
+            slotProps={{
+              list: {
+                id: "centre-menu",
+                "aria-label": "Switch centre",
+                dense: true,
+              },
+              paper: {
+                sx: {
+                  mt: 0.5,
+                  minWidth: 220,
+                  maxWidth: "calc(100vw - 32px)",
                   maxHeight: "70vh",
-                  overflowY: "auto",
-                }}
-              >
-                <div
-                  className="nav-label"
-                  style={{ color: "var(--ink-mute)", padding: "6px 10px 4px" }}
-                >
-                  Switch centre
-                </div>
-                <button
-                  className="row"
-                  type="button"
-                  role="menuitem"
-                  style={{
-                    width: "100%",
-                    gap: 11,
-                    padding: "9px 10px",
-                    borderRadius: 9,
-                    border: "none",
-                    background: isAllCentres
-                      ? "var(--indigo-tint2)"
-                      : "transparent",
-                    textAlign: "left",
-                    cursor: "pointer",
-                  }}
+                },
+              },
+            }}
+          >
+            <ListSubheader disableSticky>Switch centre</ListSubheader>
+            <MenuItem
+              selected={isAllCentres}
+              onClick={() => {
+                setAllCentres();
+                setCentreAnchor(null);
+              }}
+            >
+              <ListItemText
+                primary="All"
+                secondary="Data from every centre you can access"
+              />
+              {isAllCentres && <Icon name="check" width={16} height={16} />}
+            </MenuItem>
+            {centres.map((c) => {
+              const selected = !isAllCentres && centre?.id === c.id;
+              return (
+                <MenuItem
+                  key={c.id}
+                  selected={selected}
                   onClick={() => {
-                    setAllCentres();
-                    setOpen(false);
+                    setCentre(c);
+                    setCentreAnchor(null);
                   }}
                 >
-                  <span
-                    style={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: 8,
-                      background: isAllCentres
-                        ? "var(--indigo)"
-                        : "var(--paper-2)",
-                      color: isAllCentres ? "white" : "var(--ink-soft)",
-                      display: "grid",
-                      placeItems: "center",
-                      fontWeight: 800,
-                      fontSize: 13,
-                    }}
-                  >
-                    *
-                  </span>
-                  <span className="grow" style={{ flex: 1, minWidth: 0 }}>
-                    <span
-                      style={{
-                        display: "block",
-                        fontWeight: 700,
-                        fontSize: 13.5,
-                        color: "var(--ink)",
-                      }}
-                    >
-                      All
-                    </span>
-                    <span
-                      style={{
-                        display: "block",
-                        fontSize: 12,
-                        color: "var(--ink-mute)",
-                      }}
-                    >
-                      Data from every centre you can access
-                    </span>
-                  </span>
-                  {isAllCentres && (
-                    <span style={{ color: "var(--indigo)" }}>
-                      <Icon name="check" style={{ width: 17, height: 17 }} />
-                    </span>
-                  )}
-                </button>
-                {centres.map((c) => {
-                  const selected = !isAllCentres && centre?.id === c.id;
-                  return (
-                    <button
-                      key={c.id}
-                      className="row"
-                      type="button"
-                      role="menuitem"
-                      style={{
-                        width: "100%",
-                        gap: 11,
-                        padding: "9px 10px",
-                        borderRadius: 9,
-                        border: "none",
-                        background: selected
-                          ? "var(--indigo-tint2)"
-                          : "transparent",
-                        textAlign: "left",
-                        cursor: "pointer",
-                      }}
-                      onClick={() => {
-                        setCentre(c);
-                        setOpen(false);
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: 32,
-                          height: 32,
-                          borderRadius: 8,
-                          background: selected
-                            ? "var(--indigo)"
-                            : "var(--paper-2)",
-                          color: selected ? "white" : "var(--ink-soft)",
-                          display: "grid",
-                          placeItems: "center",
-                          fontWeight: 800,
-                          fontSize: 13,
-                        }}
-                      >
-                        {c.name[0]}
-                      </span>
-                      <span className="grow" style={{ flex: 1, minWidth: 0 }}>
-                        <span
-                          style={{
-                            display: "block",
-                            fontWeight: 700,
-                            fontSize: 13.5,
-                            color: "var(--ink)",
-                          }}
-                        >
-                          {c.name}
-                        </span>
-                      </span>
-                      {selected && (
-                        <span style={{ color: "var(--indigo)" }}>
-                          <Icon
-                            name="check"
-                            style={{ width: 17, height: 17 }}
-                          />
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-        </div>
+                  <ListItemText primary={c.name} />
+                  {selected && <Icon name="check" width={16} height={16} />}
+                </MenuItem>
+              );
+            })}
+          </Menu>
+        </>
       )}
 
       {!limitedWorkspace && (
         <div ref={searchRef} className="topbar-search">
           <div className="searchbar">
             <Icon name="search" />
-            <input
-              ref={searchInputRef}
+            <InputBase
+              inputRef={searchInputRef}
+              sx={{ flex: 1, minWidth: 0 }}
               value={search}
-              role="combobox"
-              aria-label="Search centre records"
-              aria-autocomplete="list"
-              maxLength={100}
-              aria-expanded={showSearchResults}
-              aria-controls={
-                showSearchResults ? "topbar-search-results" : undefined
-              }
-              aria-activedescendant={
-                showSearchResults && searchResults[selectedSearchIndex]
-                  ? `topbar-search-result-${selectedSearchIndex}`
-                  : undefined
-              }
+              slotProps={{
+                input: {
+                  role: "combobox",
+                  "aria-label": "Search centre records",
+                  "aria-autocomplete": "list",
+                  maxLength: 100,
+                  "aria-expanded": showSearchResults,
+                  "aria-controls": showSearchResults
+                    ? "topbar-search-results"
+                    : undefined,
+                  "aria-activedescendant":
+                    showSearchResults && searchResults[selectedSearchIndex]
+                      ? `topbar-search-result-${selectedSearchIndex}`
+                      : undefined,
+                },
+              }}
               placeholder={searchPlaceholder}
               disabled={isAllCentres}
               onChange={(event) => {
@@ -445,7 +333,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
               {!isSearchLoading &&
                 searchResults.length > 0 &&
                 searchResults.map((item, index) => (
-                  <button
+                  <ButtonBase
                     id={`topbar-search-result-${index}`}
                     key={`${item.entity_type}-${item.entity_uuid}`}
                     className="topbar-search-result"
@@ -474,7 +362,7 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
                             : ""}
                       </span>
                     </span>
-                  </button>
+                  </ButtonBase>
                 ))}
               {!isSearchLoading && searchResults.length === 0 && (
                 <div className="topbar-search-status">
@@ -496,7 +384,8 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
       {!limitedWorkspace && (
         <>
           {isApprover ? (
-            <Link
+            <IconButton
+              component={Link}
               className="icon-btn"
               href="/attendance/approvals"
               aria-label={
@@ -511,17 +400,22 @@ export function Topbar({ onMenu }: { onMenu?: () => void }) {
                   {waiting}
                 </span>
               )}
-            </Link>
+            </IconButton>
           ) : (
-            <button className="icon-btn" aria-label="Notifications">
+            <IconButton className="icon-btn" aria-label="Notifications">
               <Icon name="bell" />
-            </button>
+            </IconButton>
           )}
-          <Link className="icon-btn" href="/settings" aria-label="Settings">
+          <IconButton
+            component={Link}
+            className="icon-btn"
+            href="/settings"
+            aria-label="Settings"
+          >
             <Icon name="settings" />
-          </Link>
+          </IconButton>
         </>
       )}
-    </header>
+    </Paper>
   );
 }
