@@ -1,3 +1,8 @@
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  SectionSurface as SimsSectionSurface,
+} from "@/components/ui/material-controls";
 import { useMemo, useState } from "react";
 import { Pagination } from "@/components/pagination";
 import {
@@ -71,7 +76,7 @@ function DateSelection({
         <>
           <div className={styles.dateActions}>
             <span>{countLabel(selected.length, "day")} selected</span>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() =>
@@ -81,7 +86,7 @@ function DateSelection({
               {selected.length === days.length
                 ? "Clear dates"
                 : "Select all dates"}
-            </button>
+            </SimsActionButton>
           </div>
           <div className={styles.chips}>
             {days.map((day) => (
@@ -119,7 +124,7 @@ function DateSelection({
                 onChange={(e) => setNewDay(e.target.value)}
               />
             </label>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-outline btn-sm"
               disabled={!validNewDay}
@@ -129,11 +134,11 @@ function DateSelection({
               }}
             >
               Add date
-            </button>
+            </SimsActionButton>
           </div>
           <div className={styles.chips}>
             {selected.map((day) => (
-              <button
+              <SimsActionButton
                 key={day}
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -141,7 +146,7 @@ function DateSelection({
                 onClick={() => onChange(selected.filter((d) => d !== day))}
               >
                 {labelDate(day)} ×
-              </button>
+              </SimsActionButton>
             ))}
           </div>
         </>
@@ -209,7 +214,10 @@ function ReviewRows({
         {!rows.length ? (
           <p>No allocations in this view.</p>
         ) : (
-          <table className={styles.table} aria-label="Event seva preview">
+          <SimsRecordsTable
+            className={styles.table}
+            aria-label="Event seva preview"
+          >
             <thead>
               <tr>
                 <th>Applicant</th>
@@ -255,7 +263,7 @@ function ReviewRows({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </SimsRecordsTable>
         )}
       </div>
       <div className={styles.pagination}>
@@ -378,7 +386,7 @@ function PublishDialog({
               </p>
             </div>
             <div className={dialog.footer}>
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-primary"
                 onClick={() => {
@@ -387,7 +395,7 @@ function PublishDialog({
                 }}
               >
                 View event seva
-              </button>
+              </SimsActionButton>
             </div>
           </>
         ) : (
@@ -434,7 +442,7 @@ function PublishDialog({
               </p>
             )}
             <div className={dialog.footer}>
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost"
                 disabled={pending}
@@ -446,9 +454,9 @@ function PublishDialog({
                 }}
               >
                 {preview ? "Change dates" : "Cancel"}
-              </button>
+              </SimsActionButton>
               {preview ? (
-                <button
+                <SimsActionButton
                   type="button"
                   className="btn btn-primary"
                   disabled={pending || !preview.ready_count}
@@ -459,9 +467,9 @@ function PublishDialog({
                     : hasReplacements
                       ? "Save and replace previous team"
                       : `Save ${countLabel(preview.ready_count, "roster day")}`}
-                </button>
+                </SimsActionButton>
               ) : (
-                <button
+                <SimsActionButton
                   type="button"
                   className="btn btn-primary"
                   disabled={pending || !selected.length}
@@ -470,7 +478,7 @@ function PublishDialog({
                   {review.isPending
                     ? "Loading preview…"
                     : "Preview assignments"}
-                </button>
+                </SimsActionButton>
               )}
             </div>
           </>
@@ -497,13 +505,13 @@ function PublishedRoster({
     return (
       <div role="alert">
         Could not load event seva.{" "}
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost btn-sm"
           onClick={() => void roster.refetch()}
         >
           Try again
-        </button>
+        </SimsActionButton>
       </div>
     );
   if (!roster.data) return <p role="status">Loading event seva…</p>;
@@ -513,7 +521,10 @@ function PublishedRoster({
     <div className={styles.roster}>
       <h3>Assigned event seva ({total.toLocaleString()})</h3>
       <div className={styles.reviewList}>
-        <table className={styles.table} aria-label="Assigned event seva">
+        <SimsRecordsTable
+          className={styles.table}
+          aria-label="Assigned event seva"
+        >
           <thead>
             <tr>
               <th>Applicant</th>
@@ -547,7 +558,7 @@ function PublishedRoster({
               </tr>
             ))}
           </tbody>
-        </table>
+        </SimsRecordsTable>
       </div>
       <Pagination
         page={page}
@@ -573,7 +584,7 @@ export function EventSeva({
   const [showRoster, setShowRoster] = useState(false);
   const { start_date: start, end_date: end } = event;
   return (
-    <section
+    <SimsSectionSurface
       className={`card card-pad ${styles.section}`}
       aria-label="Event seva"
     >
@@ -587,14 +598,14 @@ export function EventSeva({
           </p>
         </div>
         <div className={styles.actions}>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-outline"
             aria-expanded={showRoster}
             onClick={() => setShowRoster(!showRoster)}
           >
             {showRoster ? "Hide event seva" : "View event seva"}
-          </button>
+          </SimsActionButton>
           {!event.archived &&
             canPublish &&
             draftCount > 0 &&
@@ -623,6 +634,6 @@ export function EventSeva({
       {showRoster && (
         <PublishedRoster host={host} event={event} accessKey={accessKey} />
       )}
-    </section>
+    </SimsSectionSurface>
   );
 }

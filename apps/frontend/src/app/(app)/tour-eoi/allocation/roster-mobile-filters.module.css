@@ -1,0 +1,71 @@
+.rosterQuick > .toggle {
+  display: none;
+}
+
+.rosterQuick {
+  align-items: start;
+}
+
+/* Preserve the main filter row on desktop; the same fields form the mobile panel. */
+.quickFields {
+  display: contents;
+}
+
+.quickFields > :where(:not(:last-child)) {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.quickFields > [data-current-seva-picker] {
+  flex: 2 1 21rem;
+  min-width: min(100%, 21rem);
+}
+.quickFields > :has(select[name="sourceCentre"]) {
+  flex-basis: 12rem;
+}
+
+@media (max-width: 40rem) {
+  .rosterQuick.rosterQuick {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+
+  .rosterQuick.rosterQuick > :first-child {
+    grid-column: auto;
+  }
+
+  .rosterQuick > .toggle {
+    display: inline-flex;
+    min-height: 44px;
+  }
+
+  .quickFields {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.75rem;
+  }
+
+  .quickFields[data-open="false"] {
+    display: none;
+  }
+
+  .quickFields > :has(select[name="sourceCentre"]),
+  .quickFields > [data-current-seva-picker],
+  .quickFields > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .summary {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+
+  .showResults {
+    width: 100%;
+    min-height: 44px;
+  }
+}

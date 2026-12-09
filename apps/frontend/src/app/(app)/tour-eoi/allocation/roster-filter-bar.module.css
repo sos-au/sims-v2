@@ -1,0 +1,42 @@
+.statusRow {
+  min-width: 0;
+}
+
+.statusGroup {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.statusGroup button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+}
+
+.statusGroup button:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: -2px;
+}
+
+.count {
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+@media (max-width: 40rem) {
+  .statusGroup {
+    display: flex;
+    width: 100%;
+  }
+
+  .statusGroup button {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.35rem;
+    white-space: normal;
+    padding-inline: 0.35rem;
+    height: auto;
+  }
+}

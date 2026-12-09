@@ -170,7 +170,7 @@ describe("useTourEoiSevadars", () => {
       age_max: undefined,
       sort: "name",
       offset: 0,
-      limit: 50,
+      limit: 100,
       search: undefined,
       answer: undefined,
       gender: undefined,

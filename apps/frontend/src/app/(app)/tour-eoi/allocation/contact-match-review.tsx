@@ -1,3 +1,7 @@
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+} from "@/components/ui/material-controls";
 import { useMemo, useRef, useState } from "react";
 import {
   Dialog,
@@ -191,13 +195,13 @@ function MatchPreview({ host, location, confirm }: Props) {
       (preview.data && preview.data.location !== location) ? (
         <p role="alert">
           Could not load current matches for {sourceLabel(location)}.{" "}
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => void preview.refetch()}
           >
             Retry preview
-          </button>
+          </SimsActionButton>
         </p>
       ) : !rows ? (
         <p role="status">Checking imported contacts…</p>
@@ -261,7 +265,7 @@ function MatchPreview({ host, location, confirm }: Props) {
                 </label>
               )}
               {canSelectAcrossPages && (
-                <button
+                <SimsActionButton
                   type="button"
                   className="btn btn-outline btn-sm"
                   disabled={disabled || selected.length === allReady.length}
@@ -274,21 +278,21 @@ function MatchPreview({ host, location, confirm }: Props) {
                 >
                   Select all {allReady.length} exact{" "}
                   {allReady.length === 1 ? "match" : "matches"}
-                </button>
+                </SimsActionButton>
               )}
               {current?.scope === "results" && selected.length > 0 && (
                 <>
                   <span role="status">
                     {selected.length} selected across all pages
                   </span>
-                  <button
+                  <SimsActionButton
                     type="button"
                     className="btn btn-ghost btn-sm"
                     disabled={disabled}
                     onClick={() => setSelection(null)}
                   >
                     Clear selection
-                  </button>
+                  </SimsActionButton>
                 </>
               )}
             </div>
@@ -296,7 +300,7 @@ function MatchPreview({ host, location, confirm }: Props) {
           {overLimit && (
             <p role="note">
               Confirm up to {confirmLimit.toLocaleString()} matches at a time.{" "}
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-outline btn-sm"
                 disabled={disabled}
@@ -312,7 +316,7 @@ function MatchPreview({ host, location, confirm }: Props) {
                 }
               >
                 Select the first {confirmLimit.toLocaleString()} instead
-              </button>
+              </SimsActionButton>
             </p>
           )}
           {!pageRows.length ? (
@@ -331,7 +335,7 @@ function MatchPreview({ host, location, confirm }: Props) {
                 }
               }}
             >
-              <table
+              <SimsRecordsTable
                 className={styles.comparison}
                 aria-label="Contact comparisons"
               >
@@ -418,7 +422,7 @@ function MatchPreview({ host, location, confirm }: Props) {
                     );
                   })}
                 </tbody>
-              </table>
+              </SimsRecordsTable>
             </div>
           )}
           {pageRows.length > 0 && (
@@ -446,7 +450,7 @@ function MatchPreview({ host, location, confirm }: Props) {
                 )}
               </fieldset>
               {(ready.length > 0 || selected.length > 0) && (
-                <button
+                <SimsActionButton
                   type="button"
                   className={`btn btn-primary ${styles.confirm}`}
                   disabled={disabled || !selected.length || overLimit}
@@ -460,7 +464,7 @@ function MatchPreview({ host, location, confirm }: Props) {
                   {confirm.isPending
                     ? "Confirming matches…"
                     : `Confirm ${selected.length} selected ${selected.length === 1 ? "match" : "matches"}`}
-                </button>
+                </SimsActionButton>
               )}
             </footer>
           )}

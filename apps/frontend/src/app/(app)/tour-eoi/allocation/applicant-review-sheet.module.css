@@ -1,0 +1,175 @@
+.nameRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.45rem;
+}
+.trigger:global(.MuiButton-root) {
+  color: var(--action);
+  padding-inline: 0.3rem;
+  min-width: 0;
+  line-height: 1.4;
+  text-transform: none;
+}
+.sheet:global(.MuiDrawer-paper) {
+  width: min(100%, 27rem);
+  max-width: 100%;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: hidden;
+}
+.header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--line);
+  padding: 0.85rem 0.85rem 0.85rem 1.25rem;
+}
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 1.25rem 1.25rem;
+  overflow-wrap: anywhere;
+}
+.body section {
+  padding-block: 0.8rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+.body h3 {
+  margin: 0 0 0.3rem;
+  color: var(--ink-mute);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.body ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.body :is(p, li) + :is(p, li) {
+  margin-top: 0.25rem;
+}
+.body > a {
+  margin-top: 1rem;
+}
+.compactAllocation {
+  display: none;
+}
+@container (max-width: 54rem) {
+  /* Keep row actions visible on narrow rosters; the review contains the full record. */
+  tr.compactRow {
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    grid-template-areas: "check person" ". avail" ". place";
+    row-gap: 0.25rem;
+  }
+  .compactRow [data-roster-column="availability"] {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.45rem;
+  }
+  .compactRow .factLabel {
+    margin: 0;
+  }
+  .compactRow .secondary,
+  .compactRow [data-roster-row-controls][data-expanded="false"] {
+    display: none;
+  }
+  .selectTarget {
+    display: inline-flex;
+    width: 2.75rem;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+  }
+  .compactAllocation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.15rem 0.45rem;
+  }
+  .compactSummary {
+    display: flex;
+    flex: 1 1 6rem;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.4rem;
+    min-width: 0;
+    color: var(--ink-soft);
+    overflow-wrap: anywhere;
+  }
+  .compactRow .findMatch,
+  .compactRow .trigger:global(.MuiButton-root),
+  .disclosure {
+    min-height: 2.75rem;
+  }
+  .disclosure {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    padding-inline: 0.55rem;
+    border: 1px solid var(--line);
+    border-radius: 0.4rem;
+    background: var(--surface);
+    color: var(--action);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .disclosure:hover {
+    background: var(--surface-2);
+  }
+  .disclosure:focus-visible {
+    outline: 2px solid var(--action);
+    outline-offset: 2px;
+  }
+  .disclosure[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+  }
+  .compactRow [data-roster-row-controls][data-expanded="true"] {
+    margin-top: 0.45rem;
+  }
+  /* The role is also in the editor; show one direct assignment action on a card. */
+  .compactRow [data-unassigned="true"] [data-row-role] {
+    display: none;
+  }
+  .compactRow [data-unassigned="true"] [data-row-area] {
+    width: 100%;
+    min-height: 2.75rem;
+  }
+}
+@container (max-width: 40rem) {
+  tr.compactRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "person person" "attendance avail" "place place";
+  }
+  .compactRow [data-roster-column="applicant"] {
+    padding-inline-end: 3rem;
+  }
+  .compactRow [data-roster-column="selection"] {
+    grid-area: 1 / 2;
+    justify-self: end;
+    z-index: 1;
+  }
+  .compactRow [data-roster-column="attendance"] {
+    display: block;
+  }
+  .compactRow [data-roster-column="availability"] {
+    display: block;
+  }
+}
+@media (pointer: coarse) {
+  .trigger:global(.MuiButton-root) {
+    min-height: 2.75rem;
+  }
+}

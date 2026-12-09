@@ -57,42 +57,74 @@
 .workspace {
   min-width: 0;
   overflow: clip;
+  container-type: inline-size;
 }
 .filterPanel {
   padding: 0.7rem 1rem 0.85rem;
 }
-.rosterHead,
-.selectBand {
+.findArea {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border-inline-start: 3px solid var(--indigo);
+  overflow-wrap: anywhere;
+}
+.rosterHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem 1rem;
   flex-wrap: wrap;
   padding: 0.65rem 1rem;
-}
-.rosterHead {
-  background: var(--surface-2);
+  background: var(--surface);
   border-bottom: 1px solid var(--field-rule);
 }
-.rosterHead > div:first-child {
+.rosterTitle {
   display: flex;
   gap: 0.4rem 0.85rem;
   flex-wrap: wrap;
   align-items: baseline;
 }
-.selectBand {
-  justify-content: flex-start;
-  border-bottom: 1px solid var(--field-rule);
-  font-size: 0.84rem;
+.rosterHead[data-has-selection="true"] {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--surface);
+  box-shadow:
+    inset 3px 0 var(--indigo),
+    0 1px 0 var(--line);
 }
-.selectBand label {
-  cursor: pointer;
-  font-weight: 600;
+.rosterTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-inline-start: auto;
 }
-.selectBand input {
-  width: 1rem;
-  height: 1rem;
-  accent-color: var(--field-teal);
+.bulkDialog[data-slot="dialog-content"] {
+  width: min(34rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+.bulkDialog > form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.85rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+@media (max-width: 45rem), (max-height: 32rem) {
+  /* A wrapped sticky toolbar would obscure a phone-sized roster. */
+  .rosterHead[data-has-selection="true"] {
+    position: static;
+  }
 }
 .workspace > p,
 .workspace > .actions {
@@ -105,19 +137,11 @@
   padding: 0.65rem 1rem;
   border-top: 1px solid var(--field-rule);
 }
-.editorRow > td {
-  padding: 0;
-}
-.editorRow .editor {
-  margin: 0;
-  border: 0;
-  border-block: 1px solid var(--field-rule);
-  border-inline-start: 3px solid var(--field-teal);
-  border-radius: 0;
-}
 .assignButton {
   display: inline-flex;
-  white-space: nowrap;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  text-align: start;
   gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
@@ -132,12 +156,16 @@
   background: var(--field-surface);
   cursor: pointer;
 }
-.assignButton:not(:disabled):hover,
-.assignButton[aria-expanded="true"] {
+.assignButton svg {
+  flex-shrink: 0;
+}
+.assignButton:not(:disabled):hover {
   background: var(--field-teal-wash);
   border-color: var(--field-teal);
 }
-.assignButton:disabled {
+.assignButton:disabled,
+.inlineRole:disabled,
+.addAnother:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -175,11 +203,14 @@
   flex-wrap: wrap;
 }
 .quickFilters > :not(.filterActions) {
-  flex: 1 1 10rem;
+  flex: 1 1 9rem;
   min-width: 0;
 }
 .quickFilters > :first-child {
   flex: 2 1 15rem;
+}
+.quickFilters > :has(select[name="sourceCentre"]) {
+  flex-basis: 12rem;
 }
 .quickFilters:has(> [data-current-seva-picker]) {
   align-items: start;
@@ -226,7 +257,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .quickFilters > :first-child,
-  .quickFilters > [data-current-seva-picker],
+  .quickFilters > :has(select[name="sourceCentre"]),
+  .quickFilters > :has(select[name="allocationSubArea"]),
   .filterActions {
     grid-column: 1 / -1;
   }
@@ -271,8 +303,8 @@
   line-height: 1.4;
 }
 .reviewTable thead th {
-  background: var(--field-teal-wash);
-  color: var(--field-teal-dark);
+  background: var(--surface-2);
+  color: var(--ink-soft);
   border-bottom: 1px solid var(--field-rule);
   font-size: 0.72rem;
   font-weight: 700;
@@ -285,7 +317,7 @@
 }
 .reviewRow td {
   padding: 0.56rem 0.55rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-soft);
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
@@ -293,7 +325,7 @@
   background: var(--field-teal-wash);
 }
 .reviewRow:hover:not([data-selected="true"]) {
-  background: var(--surface-2);
+  background: var(--indigo-tint2);
 }
 .reviewRow .checkCell {
   text-align: center;
@@ -329,14 +361,77 @@
 .sevaItem + .sevaItem {
   margin-top: 0.45rem;
 }
+.inlinePlacements {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
 .savedPlacement {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.55rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
 }
 .savedPlacement + .savedPlacement {
-  margin-top: 0.35rem;
+  border-top: 1px solid var(--field-rule);
+  padding-top: 0.4rem;
+}
+.placementValues {
+  display: grid;
+  flex: 1 1 6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.placementValues span {
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+.rowEditorPositioner {
+  z-index: 55;
+  width: min(25rem, calc(100vw - 1rem), var(--available-width));
+}
+.rowEditorPopup {
+  padding: 0.85rem;
+  max-height: min(80dvh, var(--available-height));
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.65rem;
+  box-shadow: var(--shadow-md, var(--shadow));
+}
+.inlineChoices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+}
+.inlineRole {
+  font: inherit;
+  font-size: 0.8rem;
+  max-width: 100%;
+  min-height: 1.85rem;
+  padding: 0.2rem 0.25rem;
+  color: var(--ink-soft);
+  background: var(--field-surface);
+  border: 1px solid var(--field-rule);
+  border-radius: 0.35rem;
+  cursor: pointer;
+}
+.addAnother {
+  padding: 0.15rem 0.2rem;
+  min-height: 1.75rem;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--field-teal-dark);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.addAnother:not(:disabled):hover {
+  text-decoration: underline;
 }
 .removePlacement {
   flex: none;
@@ -360,12 +455,12 @@
   cursor: not-allowed;
 }
 @media (pointer: coarse) {
-  .removePlacement {
+  .removePlacement,
+  .assignButton,
+  .inlineRole,
+  .addAnother {
     min-height: 44px;
   }
-}
-.placementCell .assignButton {
-  margin-top: 0.4rem;
 }
 .mobileLabel {
   display: none;
@@ -421,11 +516,6 @@
     padding: 0;
     border: 0;
     min-width: 0;
-  }
-  .editorRow,
-  .editorRow td {
-    display: block;
-    width: 100%;
   }
   .checkCell {
     grid-area: check;

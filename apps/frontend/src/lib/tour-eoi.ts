@@ -37,6 +37,8 @@ export interface TourEoiOption {
   label: string;
 }
 
+export const EOI_PEOPLE_PAGE_SIZE = 100;
+
 /** Highest attendance count the backend accepts as a bound. */
 export const ATTENDANCE_MAX = 1000;
 /** EOI centre fallbacks until the API names the centre. */

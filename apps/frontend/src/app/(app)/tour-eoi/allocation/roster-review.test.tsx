@@ -116,10 +116,23 @@ function openMoreFilters() {
   if (more) fireEvent.click(more);
 }
 const changeFilter = (label: string, value: string) => {
-  if ([attendanceLabel, "Age (approx.)", tourHistoryLabel].includes(label))
+  if (
+    [attendanceLabel, "Age (approx.)", "Gender", tourHistoryLabel].includes(
+      label,
+    )
+  )
     openMoreFilters();
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.change(
+    screen.getByLabelText(label, { selector: "select, input" }),
+    { target: { value } },
+  );
 };
+function chooseFilterOption(select: HTMLElement, name: string | RegExp) {
+  const { value } = within(select).getByRole<HTMLOptionElement>("option", {
+    name,
+  });
+  fireEvent.change(select, { target: { value } });
+}
 async function chooseCurrentSeva(
   user: ReturnType<typeof userEvent.setup>,
   name: string,
@@ -136,9 +149,19 @@ function expectNoCurrentSubArea() {
 }
 it("keeps frequent filters visible and identifies hidden criteria without clearing them", () => {
   setup();
+  const status = within(
+    screen.getByRole("group", { name: "Allocation status" }),
+  );
   expect(
-    screen.getByRole("combobox", { name: "Allocation status" }),
-  ).toBeVisible();
+    status.getByRole("button", { name: "All applicants" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(status.getByRole("button", { name: "Unassigned" }));
+  expect(shownApplicants()).toEqual(["Guest"]);
+  expect(status.getByRole("button", { name: "Unassigned" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  fireEvent.click(status.getByRole("button", { name: "All applicants" }));
   expect(screen.queryByRole("combobox", { name: attendanceLabel })).toBeNull();
   changeFilter(attendanceLabel, "eq");
   changeFilter("Attendance count", "8");
@@ -156,6 +179,88 @@ it("keeps frequent filters visible and identifies hidden criteria without cleari
   expect(
     screen.queryByRole("group", { name: "Additional filters" }),
   ).toBeNull();
+});
+it("counts people once in the status shortcuts and keeps the search when switching", () => {
+  setup((data) => {
+    data.assignments.push({
+      ...data.assignments[0],
+      id: "second-placement",
+      target_id: "other-area",
+    });
+  });
+  const status = within(
+    screen.getByRole("group", { name: "Allocation status" }),
+  );
+  const all = status.getByRole("button", { name: "All applicants" });
+  const unassigned = status.getByRole("button", { name: "Unassigned" });
+  const assigned = status.getByRole("button", { name: "Assigned" });
+  expect(all).toHaveTextContent("2");
+  expect(assigned).toHaveTextContent("1");
+  expect(unassigned).toHaveTextContent("1");
+  changeFilter("Search people", "guest");
+  expect(all).toHaveTextContent("1");
+  expect(assigned).toHaveTextContent("0");
+  fireEvent.click(assigned);
+  expect(shownApplicants()).toEqual([]);
+  fireEvent.click(unassigned);
+  expect(shownApplicants()).toEqual(["Guest"]);
+  expect(screen.getByRole("searchbox", { name: "Search people" })).toHaveValue(
+    "guest",
+  );
+});
+it("filters roster applicants by their saved event sub-area, including placements under an earlier EOI", () => {
+  setup((data) => {
+    data.candidates[0] = {
+      ...data.candidates[0],
+      submission_id: "returning-eoi",
+    };
+    data.candidates.push({
+      ...sample,
+      display_name: "Test Unassigned",
+      submission_id: "unassigned-eoi",
+      sevadar_id: "unassigned-person",
+      existing_seva: [{ category: "Satsang", area: "Hall", role: "SEVADAR" }],
+    });
+    const original = data.assignments[0];
+    data.assignments.push(
+      { ...original, id: "also-bus", target_id: "t-2", target_label: "Bus" },
+      {
+        ...original,
+        id: "guest-on-bus",
+        submission_id: "e-2",
+        sevadar_id: null,
+        display_name: "Test Guest",
+        source_centre_name: "Adelaide",
+        target_id: "t-2",
+        target_label: "Bus",
+      },
+    );
+    data.targets[1].assigned_count = 2;
+  });
+  openMoreFilters();
+  const area = screen.getByRole("combobox", { name: "Allocated sub-area" });
+  expect(area).toBeVisible();
+  expect(area).toHaveValue("");
+  chooseFilterOption(area, "Hall");
+  expect(shownApplicants()).toEqual(["Volunteer"]);
+  chooseFilterOption(area, "Bus");
+  expect(shownApplicants()).toEqual(["Guest", "Volunteer"]);
+  changeFilter("Source centre", "adelaide");
+  expect(shownApplicants()).toEqual(["Guest"]);
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(area).toHaveValue("");
+  expect(shownApplicants()).toEqual(["Guest", "Unassigned", "Volunteer"]);
+  fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+  const savedArea = screen.getByRole("combobox", { name: "Sub-area" });
+  expect(savedArea).toHaveDisplayValue("All sub-areas");
+  chooseFilterOption(savedArea, "Bus");
+  const saved = within(
+    screen.getByRole("table", { name: "Saved allocations" }),
+  );
+  expect(saved.getAllByRole("row", { name: /Test Volunteer/ })).toHaveLength(1);
+  expect(saved.getByRole("row", { name: /Test Guest/ })).toBeVisible();
+  expect(saved.queryByText("Hall")).toBeNull();
+  expect(mutate).not.toHaveBeenCalled();
 });
 it("compares multi-year roster counts above the EOI list API's 1,000-day limit", () => {
   setup(
@@ -181,7 +286,12 @@ it("compares multi-year roster counts above the EOI list API's 1,000-day limit",
   changeFilter("Attendance count", "1200");
   changeFilter("Attendance upper count", "1400");
   expect(shownApplicants()).toEqual(["Volunteer"]);
-  fireEvent.click(screen.getByRole("button", { name: "Fewer filters (1)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Fewer filters (2)" }));
+  expect(
+    screen.getByRole("button", {
+      name: "Remove filter: Attendance (01 Jan 2021 – 31 Dec 2025)",
+    }),
+  ).toBeVisible();
   expect(
     screen.getByRole("button", {
       name: "Remove filter: Attendance: 1200–1400 days",
@@ -310,8 +420,12 @@ it("shows saved placement counts instead of unknown eligibility for archived eve
   setup((data) => {
     data.events[0].archived = true;
     data.candidates = [];
+    data.availability_dates = ["2027-04-16"];
     data.assignments[0].source_location_slug = "adelaide";
   });
+  expect(screen.queryByRole("combobox", { name: "Gender" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Availability" })).toBeNull();
+  expect(screen.queryByLabelText("Available on")).toBeNull();
   const menu = within(screen.getByLabelText("Source centre"));
   expect(
     menu.getByRole("option", { name: "Adelaide (1 allocation)" }),
@@ -351,6 +465,306 @@ function attendanceRoster() {
     }
   });
 }
+it("counts open places per area without subtracting surplus placements in another area", () => {
+  setup((data) => {
+    data.targets = [
+      { id: "t-1", label: "Hall", required_count: 4, assigned_count: 1 },
+      { id: "t-2", label: "Bus", required_count: 1, assigned_count: 2 },
+      { id: "t-3", label: "Tea", required_count: 1, assigned_count: 1 },
+    ];
+    const original = data.assignments[0];
+    data.assignments.push(
+      { ...original, id: "p2", target_id: "t-2", target_label: "Bus" },
+      {
+        ...original,
+        id: "p3",
+        submission_id: "e-2",
+        sevadar_id: null,
+        display_name: "Test Guest",
+        target_id: "t-2",
+        target_label: "Bus",
+      },
+      { ...original, id: "p4", target_id: "t-3", target_label: "Tea" },
+    );
+  });
+  fireEvent.click(screen.getByRole("tab", { name: "Area board" }));
+  const coverage = within(
+    screen.getByRole("region", { name: "Event area coverage" }),
+  );
+  expect(coverage.getByText("Places to fill")).toBeVisible();
+  expect(coverage.getByRole("definition")).toHaveTextContent(/^3$/);
+  for (const [lane, area] of [
+    ["Needs people", "Hall"],
+    ["At target", "Tea"],
+    ["Over target", "Bus"],
+  ]) {
+    const section = screen.getByRole("region", { name: lane });
+    expect(
+      within(section).getByRole("button", { name: "View team for " + area }),
+    ).toBeVisible();
+    const assignPeople = within(section).queryByRole("button", {
+      name: "Assign people to " + area,
+    });
+    if (lane === "Needs people") expect(assignPeople).toBeVisible();
+    else expect(assignPeople).not.toBeInTheDocument();
+  }
+  expect(mutate).not.toHaveBeenCalled();
+});
+it("adds to the chosen area without resetting the roster selection or offering an existing team member's newer EOI", async () => {
+  setup((data) => {
+    data.candidates[0] = { ...data.candidates[0], submission_id: "newer-eoi" };
+  });
+  const user = userEvent.setup();
+  await user.click(
+    screen.getByRole("checkbox", { name: "Select Test Volunteer" }),
+  );
+  await user.click(screen.getByRole("tab", { name: "Area board" }));
+  await user.click(
+    screen.getByRole("button", { name: "Assign people to Hall" }),
+  );
+  const picker = within(
+    screen.getByRole("dialog", { name: "Assign people to Hall" }),
+  );
+  expect(picker.queryByRole("checkbox", { name: /Test Volunteer/ })).toBeNull();
+  await user.click(picker.getByRole("checkbox", { name: /Test Guest/ }));
+  expect(mutate).not.toHaveBeenCalled();
+  await user.click(picker.getByRole("button", { name: "Assign 1 person" }));
+  expect(mutate).toHaveBeenCalledExactlyOnceWith({
+    action: "create",
+    body: {
+      target_id: "t-1",
+      submission_id: "e-2",
+      role: "SEVADAR",
+      notes: "",
+    },
+  });
+  expect(screen.getByRole("tab", { name: "Area board" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await user.click(screen.getByRole("tab", { name: "Roster" }));
+  expect(
+    screen.getByRole("checkbox", { name: "Select Test Volunteer" }),
+  ).toBeChecked();
+});
+it("confirms before replacing a selection, then finds candidates for the chosen area without saving", async () => {
+  setup();
+  const user = userEvent.setup();
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Select Test Volunteer" }),
+  );
+  changeFilter("Search people", "no such applicant");
+  const openBoard = () =>
+    fireEvent.click(screen.getByRole("tab", { name: "Area board" }));
+  const findPeople = (area: string) => {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Assign people to " + area }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Use roster filters" }));
+  };
+  const replacement = () =>
+    screen.getByRole("dialog", { name: "Start a new area selection?" });
+  const confirmReplacement = () =>
+    user.click(
+      within(replacement()).getByRole("button", {
+        name: "Start new selection",
+      }),
+    );
+  openBoard();
+  expect(
+    screen.queryByRole("button", { name: "View team for Bus" }),
+  ).toBeNull();
+  findPeople("Bus");
+  await user.click(
+    within(replacement()).getByRole("button", { name: "Cancel" }),
+  );
+  fireEvent.click(screen.getByRole("tab", { name: "Roster" }));
+  expect(screen.getByRole("searchbox", { name: "Search people" })).toHaveValue(
+    "no such applicant",
+  );
+  expect(
+    within(screen.getByRole("group", { name: "Roster selection" })).getByRole(
+      "status",
+    ),
+  ).toHaveTextContent("1 selected · 1 hidden by current filters");
+  openBoard();
+  findPeople("Bus");
+  await confirmReplacement();
+  expect(screen.getByRole("tab", { name: "Roster" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(screen.getByRole("searchbox", { name: "Search people" })).toHaveValue(
+    "",
+  );
+  // Include the volunteer already assigned to a different area.
+  expect(shownApplicants()).toEqual(["Guest", "Volunteer"]);
+  expect(
+    screen.getByRole("checkbox", { name: "Select Test Volunteer" }),
+  ).not.toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select this page" }));
+  fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
+  expect(screen.getByRole("combobox", { name: "Seva area" })).toHaveValue(
+    "Bus",
+  );
+  expect(screen.getByRole("button", { name: "Assign seva" })).toBeEnabled();
+  expect(mutate).not.toHaveBeenCalled();
+
+  const bulkDialog = screen.getByRole("dialog", {
+    name: "Assign selected applicants",
+  });
+  await user.click(within(bulkDialog).getByRole("button", { name: "Cancel" }));
+  expect(
+    screen.queryByRole("dialog", { name: "Assign selected applicants" }),
+  ).toBeNull();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Assign selected" }),
+    ).toHaveFocus(),
+  );
+  openBoard();
+  findPeople("Hall");
+  await confirmReplacement();
+  expect(shownApplicants()).toEqual(["Guest"]);
+  expect(
+    screen.getByRole("checkbox", { name: "Select Test Guest" }),
+  ).not.toBeChecked();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Assign seva to Test Guest" }),
+  );
+  expect(screen.getByRole("combobox", { name: "Seva area" })).toHaveValue(
+    "Hall",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Clear area" }));
+  expect(shownApplicants()).toEqual(["Guest", "Volunteer"]);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Assign seva to Test Guest" }),
+  );
+  expect(screen.getByRole("combobox", { name: "Seva area" })).toHaveValue("");
+  await user.keyboard("{Escape}");
+  openBoard();
+  findPeople("Bus");
+  expect(
+    screen.queryByRole("dialog", { name: "Start a new area selection?" }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Clear area" })).toBeVisible();
+  expect(mutate).not.toHaveBeenCalled();
+});
+it("opens one area’s saved team by ID and lets planners clear the filter without losing retired placements", () => {
+  setup((data) => {
+    const original = data.assignments[0];
+    data.targets[1] = {
+      id: "t-2",
+      label: "Hall",
+      required_count: 1,
+      assigned_count: 1,
+    };
+    data.assignments.push(
+      {
+        ...original,
+        id: "second-team",
+        submission_id: "e-2",
+        sevadar_id: null,
+        display_name: "Test Guest",
+        target_id: "t-2",
+      },
+      {
+        ...original,
+        id: "retired",
+        display_name: "Retired placement",
+        target_id: "retired-target",
+      },
+    );
+  });
+  // A team opened from the board is the whole team, even when a previous
+  // search on the saved Allocations tab excluded everybody on it.
+  fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+  changeFilter("Search people", "No such applicant");
+  expect(screen.queryByRole("table", { name: "Saved allocations" })).toBeNull();
+  fireEvent.click(screen.getByRole("tab", { name: "Area board" }));
+  const atTarget = screen.getByRole("region", { name: "At target" });
+  fireEvent.click(
+    within(atTarget).getByRole("button", { name: "View team for Hall" }),
+  );
+  expect(screen.getByRole("tab", { name: /^Allocations/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  const areaSelect = screen.getByRole("combobox", { name: "Sub-area" });
+  expect(areaSelect).toHaveValue("t-2");
+  const saved = within(
+    screen.getByRole("table", { name: "Saved allocations" }),
+  );
+  expect(saved.getByRole("row", { name: /Test Guest/ })).toBeVisible();
+  expect(
+    saved.queryByRole("row", { name: /Test Volunteer|Retired placement/ }),
+  ).toBeNull();
+  fireEvent.change(areaSelect, { target: { value: "t-1" } });
+  expect(saved.getByRole("row", { name: /Test Volunteer/ })).toBeVisible();
+  expect(
+    saved.queryByRole("row", { name: /Test Guest|Retired placement/ }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(areaSelect).toHaveValue("");
+  expect(
+    within(areaSelect).getByRole("option", { name: "All sub-areas" }),
+  ).toBeInTheDocument();
+  expect(saved.getAllByRole("row")).toHaveLength(4);
+  expect(saved.getByRole("row", { name: /Retired placement/ })).toBeVisible();
+  expect(mutate).not.toHaveBeenCalled();
+});
+it("pages saved allocations in batches of 100 and returns to page one when filtered", () => {
+  setup((data) => {
+    const placement = data.assignments[0];
+    data.assignments = Array.from({ length: 101 }, (_, i) => ({
+      ...placement,
+      id: `saved-${i}`,
+      submission_id: `eoi-${i}`,
+      sevadar_id: null,
+      display_name: `Planner fixture ${i + 1}`,
+    }));
+  });
+  fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+  const list = within(screen.getByRole("table", { name: "Saved allocations" }));
+  expect(list.getByText("Planner fixture 100")).toBeVisible();
+  expect(list.queryByText("Planner fixture 101")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(list.queryByText("Planner fixture 100")).toBeNull();
+  expect(list.getByText("Planner fixture 101")).toBeVisible();
+  changeFilter("Search people", "Planner fixture 100");
+  expect(list.getByText("Planner fixture 100")).toBeVisible();
+  expect(list.queryByText("Planner fixture 101")).toBeNull();
+  expect(mutate).not.toHaveBeenCalled();
+});
+
+it("keeps the area planning board out of archived events", () => {
+  setup((data) => {
+    data.events[0].archived = true;
+    data.candidates = [];
+  });
+  expect(
+    screen.queryByRole("tab", { name: "Area board" }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("table", { name: "Saved allocations" }),
+  ).toBeVisible();
+  expect(mutate).not.toHaveBeenCalled();
+});
+it("explains when an open event has no planned areas instead of claiming its staffing target is met", () => {
+  setup((data) => {
+    data.targets = [];
+    data.assignments = [];
+  });
+  fireEvent.click(screen.getByRole("tab", { name: "Area board" }));
+  const board = within(
+    screen.getByRole("region", { name: "Event area coverage" }),
+  );
+  expect(board.getByText(/no planned areas/i)).toBeVisible();
+  expect(board.queryByText("Places to fill")).not.toBeInTheDocument();
+  expect(board.queryByRole("button", { name: /view team/i })).toBeNull();
+  expect(mutate).not.toHaveBeenCalled();
+});
 function shownApplicants() {
   return screen
     .queryAllByRole("checkbox", { name: /^Select Test / })
@@ -358,6 +772,266 @@ function shownApplicants() {
     .sort();
 }
 const ageLabel = "Age (approx.)";
+it("filters roster applicants by recorded gender, combines filters and includes missing data only on request", () => {
+  setup((data) => {
+    data.candidates[0].gender = "F";
+    for (const [name, gender] of [
+      ["Other", "M"],
+      ["Unreadable", null],
+    ] as const) {
+      data.candidates.push({
+        ...sample,
+        display_name: "Test " + name,
+        submission_id: "e-" + name,
+        sevadar_id: "s-" + name,
+        gender,
+      });
+    }
+  });
+  expect(screen.queryByRole("combobox", { name: "Gender" })).toBeNull();
+  openMoreFilters();
+  const gender = screen.getByRole("combobox", { name: "Gender" });
+  expect(
+    within(gender).getByRole("option", { name: "All genders" }),
+  ).toHaveProperty("selected", true);
+  expect(gender).toHaveValue("");
+  changeFilter("Gender", "M");
+  expect(shownApplicants()).toEqual(["Other"]);
+  changeFilter("Gender", "F");
+  expect(shownApplicants()).toEqual(["Volunteer"]);
+  changeFilter("Source centre", "adelaide");
+  expect(shownApplicants()).toEqual([]);
+  changeFilter("Source centre", "");
+  fireEvent.click(screen.getByRole("button", { name: "Fewer filters (1)" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Remove filter: Gender: Female" }),
+  );
+  expect(shownApplicants()).toEqual([
+    "Guest",
+    "Other",
+    "Unreadable",
+    "Volunteer",
+  ]);
+  changeFilter("Gender", "unknown");
+  expect(shownApplicants()).toEqual(["Guest", "Unreadable"]);
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getByLabelText("Gender")).toHaveValue("");
+  expect(shownApplicants()).toEqual([
+    "Guest",
+    "Other",
+    "Unreadable",
+    "Volunteer",
+  ]);
+});
+it("shows the allocated team's gender split for the event or selected area, independent of table filters", () => {
+  setup((data) => {
+    data.candidates[0].gender = "F";
+    const saved = data.assignments[0];
+    data.candidates.push({
+      ...sample,
+      submission_id: "e-3",
+      sevadar_id: "s-3",
+      gender: "M",
+    });
+    data.assignments.push(
+      { ...saved, id: "also-bus", target_id: "t-2", target_label: "Bus" },
+      {
+        ...saved,
+        id: "male-bus",
+        submission_id: "e-3",
+        sevadar_id: "s-3",
+        target_id: "t-2",
+        target_label: "Bus",
+      },
+    );
+  });
+  fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+  const team = screen.getByRole("region", { name: "Allocated team" });
+  // Three placements, but the woman allocated to both areas is counted once.
+  expect(team).toHaveTextContent("50%");
+  const eventSummary = team.textContent;
+  changeFilter("Gender", "M");
+  expect(team.textContent).toBe(eventSummary);
+  changeFilter("Sub-area", "t-1");
+  expect(team).toHaveTextContent("Hall");
+  expect(team).toHaveTextContent("100%");
+  expect(screen.getByText("No allocations match these filters.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(team.textContent).toBe(eventSummary);
+});
+it("filters saved placements using only a current eligible match to the same person and EOI", () => {
+  setup((data) => {
+    data.candidates[0].gender = "F";
+    const saved = data.assignments[0];
+    data.assignments.push(
+      {
+        ...saved,
+        id: "changed",
+        display_name: "Changed person",
+        sevadar_id: "different",
+      },
+      {
+        ...saved,
+        id: "old",
+        display_name: "Earlier EOI",
+        submission_id: "old-eoi",
+      },
+      {
+        ...saved,
+        id: "revoked",
+        display_name: "No longer eligible",
+        eligible: false,
+      },
+    );
+  });
+  fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+  const select = screen.getByRole("combobox", { name: "Gender" });
+  const displayed = () =>
+    within(screen.getByRole("table", { name: "Saved allocations" }))
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[0].textContent);
+  expect(select).toHaveValue("");
+  fireEvent.change(select, { target: { value: "F" } });
+  expect(displayed()).toEqual([expect.stringContaining("Test Volunteer")]);
+  fireEvent.change(select, { target: { value: "unknown" } });
+  expect(displayed()).toHaveLength(3);
+  for (const name of ["Changed person", "Earlier EOI", "No longer eligible"]) {
+    expect(screen.getByRole("row", { name: new RegExp(name) })).toBeVisible();
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(displayed()).toHaveLength(4);
+});
+it("filters saved allocations by their current EOI response, including guests, without using workbook reviews", () => {
+  setup((data) => {
+    const saved = data.assignments[0];
+    data.candidates[0].gender = "F";
+    saved.reviewed_tour_available = true;
+    const guest = data.candidates[1];
+    data.assignments.push(
+      {
+        ...saved,
+        id: "guest",
+        submission_id: guest.submission_id,
+        sevadar_id: null,
+        display_name: "Test Guest",
+        source_centre_name: "Adelaide",
+        reviewed_tour_available: false,
+      },
+      {
+        ...saved,
+        id: "old",
+        submission_id: "old-eoi",
+        display_name: "Earlier EOI",
+      },
+      {
+        ...saved,
+        id: "changed",
+        sevadar_id: "s-2",
+        display_name: "Changed identity",
+      },
+      { ...saved, id: "withdrawn", eligible: false, display_name: "Withdrawn" },
+    );
+  });
+  fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+  const availability = screen.getByRole("combobox", { name: "Availability" });
+  expect(
+    within(availability)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["All responses", "All dates", "Partial availability"]);
+  expect(availability).toHaveValue("");
+  const rows = () =>
+    within(screen.getByRole("table", { name: "Saved allocations" }))
+      .getAllByRole("row")
+      .slice(1);
+  expect(rows()).toHaveLength(5);
+  changeFilter("Availability", "yes");
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]).toHaveTextContent("Test Guest");
+  changeFilter("Availability", "partial");
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]).toHaveTextContent("Test Volunteer");
+  changeFilter("Gender", "F");
+  changeFilter("Source centre", "melbourne");
+  expect(rows()[0]).toHaveTextContent("Test Volunteer");
+  changeFilter("Availability", "yes");
+  expect(
+    screen.queryByRole("row", { name: /Test Guest|Test Volunteer/ }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(availability).toHaveValue("");
+  expect(rows()).toHaveLength(5);
+});
+it.each(["Roster", "Allocations"])(
+  "filters %s by confirmed availability on one specific date",
+  (tab) => {
+    const friday = "2027-04-16";
+    const saturday = "2027-04-17";
+    const sunday = "2027-04-18";
+    setup((data) => {
+      data.availability_dates = [friday, saturday, sunday];
+      const [volunteer, guest] = data.candidates;
+      data.candidates = [
+        {
+          ...volunteer,
+          available_dates: [friday],
+          unavailable_dates: [saturday],
+        },
+        { ...guest, available_dates: [saturday] },
+        {
+          ...guest,
+          display_name: "Test Unknown",
+          submission_id: "no-dates",
+          available_dates: [],
+        },
+      ];
+      const saved = data.assignments[0];
+      for (const candidate of data.candidates.slice(1)) {
+        data.assignments.push({
+          ...saved,
+          id: candidate.submission_id,
+          submission_id: candidate.submission_id,
+          display_name: candidate.display_name,
+          sevadar_id: null,
+          source_centre_name: "Adelaide",
+        });
+      }
+      data.assignments.push({
+        ...saved,
+        id: "stale",
+        sevadar_id: "someone-else",
+        display_name: "Test Stale",
+      });
+    });
+    if (tab === "Allocations") {
+      fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+    }
+    const select = screen.getByRole("combobox", { name: "Available on" });
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((o) => o.getAttribute("value")),
+    ).toEqual(["", friday, saturday, sunday]);
+    const rows = () =>
+      screen.queryAllByRole("row", {
+        name: /Test (Volunteer|Guest|Unknown|Stale)/,
+      });
+    changeFilter("Available on", friday);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent("Test Volunteer");
+    changeFilter("Available on", sunday);
+    expect(rows()).toHaveLength(0);
+    changeFilter("Available on", saturday);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent("Test Guest");
+    changeFilter("Availability", "partial");
+    expect(rows()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(select).toHaveValue("");
+    expect(rows()).toHaveLength(tab === "Allocations" ? 4 : 3);
+  },
+);
 it("switches to saved allocations, keeps roster-only filters out of this view, and restores the roster age filter", () => {
   setup((data) => {
     data.candidates[0] = { ...data.candidates[0], age: 35 };
@@ -558,7 +1232,7 @@ it("shows matched history without expanding, falls back to initials if the photo
   await chooseCurrentSeva(user, "Kitchen (Sunday)");
   expectNoCurrentSubArea();
   choose(tourHistoryLabel, "area:Hall");
-  choose("Allocation status", "assigned");
+  fireEvent.click(screen.getByRole("button", { name: "Assigned" }));
   choose("Search people", "12345");
   expect(
     screen.getByRole("checkbox", { name: "Select Test Volunteer" }),
@@ -683,6 +1357,7 @@ it("filters ordinary seva sub-areas on the roster by the same parent and categor
     data.targets[0] = {
       ...data.targets[0],
       label: eventLabel,
+      sub_area_name: inside.sub_area,
     };
     data.assignments[0] = {
       ...data.assignments[0],
@@ -690,6 +1365,7 @@ it("filters ordinary seva sub-areas on the roster by the same parent and categor
       sevadar_id: "s-Outside",
       display_name: "Test Outside",
       target_label: eventLabel,
+      sub_area_name: inside.sub_area,
     };
   });
   const parent = screen.getByLabelText("Current seva", { selector: "input" });
@@ -928,7 +1604,9 @@ it("filters last-tour history by area only and distinguishes missing, empty and 
   const label = tourHistoryLabel;
   changeFilter(label, "area:Hall");
   expect(shownApplicants()).toEqual(["Same", "Volunteer"]);
-  const options = within(screen.getByLabelText(label)).getAllByRole("option");
+  const options = within(
+    screen.getByRole("combobox", { name: label }),
+  ).getAllByRole("option");
   expect(options.map((option) => option.textContent)).toEqual([
     "All",
     "Hall",
@@ -996,7 +1674,7 @@ it("shows areas with their years, preserves repeat service across years and filt
   expect(historyCell("None")).toHaveTextContent(/None recorded$/);
   expect(historyCell("Guest")).toHaveTextContent(/Unavailable$/);
   changeFilter(label, "");
-  const filter = within(screen.getByLabelText(label));
+  const filter = within(screen.getByRole("combobox", { name: label }));
   expect(filter.queryByRole("option", { name: "Guest-only area" })).toBeNull();
   expect(filter.queryByRole("option", { name: "Legacy area" })).toBeNull();
   expect(filter.queryByRole("option", { name: /202[56]/ })).toBeNull();
@@ -1035,14 +1713,16 @@ it("does not substitute unbounded legacy history when windowed history is unavai
   }
   openMoreFilters();
   expect(
-    within(screen.getByLabelText(tourHistoryLabel)).queryByRole("option", {
+    within(
+      screen.getByRole("combobox", { name: tourHistoryLabel }),
+    ).queryByRole("option", {
       name: "Legacy area",
     }),
   ).toBeNull();
   changeFilter(tourHistoryLabel, "none");
   expect(shownApplicants()).toEqual([]);
   const unavailable = within(
-    screen.getByLabelText(tourHistoryLabel),
+    screen.getByRole("combobox", { name: tourHistoryLabel }),
   ).getByRole<HTMLOptionElement>("option", { name: "Unavailable" });
   changeFilter(tourHistoryLabel, unavailable.value);
   expect(shownApplicants()).toEqual(["Guest", "Legacy", "Volunteer"]);
@@ -1158,7 +1838,9 @@ it("keeps both ends of an attendance range and selects only table rows matching 
   ).toBeChecked();
   expect(screen.getByRole("button", { name: "Assign selected" })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-  expect(screen.getByLabelText(attendanceLabel)).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: attendanceLabel })).toHaveValue(
+    "",
+  );
   expect(screen.getByLabelText("Source centre")).toHaveValue("");
   expect(selectAll).not.toBeChecked();
   expect(shownApplicants()).toEqual([
@@ -1171,7 +1853,7 @@ it("keeps both ends of an attendance range and selects only table rows matching 
   ]);
   expect(mutate).not.toHaveBeenCalled();
 });
-it("focuses a named editor and allows a third distinct area, without duplicating an earlier EOI's area", async () => {
+it("opens an inline area picker for a third distinct area, without duplicating an earlier EOI's area", async () => {
   setup((data) => {
     data.targets.push({
       id: "t-3",
@@ -1191,15 +1873,11 @@ it("focuses a named editor and allows a third distinct area, without duplicating
   fireEvent.click(
     screen.getByRole("button", { name: "Assign seva to Test Volunteer" }),
   );
-  expect(
-    screen.getByRole("heading", { name: "Assign seva to Test Volunteer" }),
-  ).toHaveFocus();
   expect(screen.getByLabelText("Select Test Guest")).toBeChecked();
   expect(screen.queryByLabelText("Placement type")).toBeNull();
   const user = userEvent.setup();
   const picker = screen.getByRole("combobox", { name: "Seva area" });
-  expect(picker).toHaveAttribute("aria-expanded", "false");
-  await user.click(picker);
+  expect(picker).toHaveAttribute("aria-expanded", "true");
   expect(
     await screen.findByRole("option", { name: /^Hall.*already assigned/i }),
   ).toHaveAttribute("aria-disabled", "true");
@@ -1288,18 +1966,23 @@ it("offers a single roster table without a layout switcher and retains hidden se
   expect(mutate).not.toHaveBeenCalled();
 });
 
-it("keeps a draft beneath its applicant row until it is cancelled and reopens with no stale values", async () => {
+it("opens a nonmodal editor without replacing the row trigger, and returns to it on cancel", async () => {
   setup();
   const row = screen.getByRole("row", { name: /Select Test Volunteer/ });
-  fireEvent.click(
-    within(row).getByRole("button", { name: "Assign seva to Test Volunteer" }),
-  );
-  const editor = row.nextElementSibling as HTMLElement;
+  const trigger = within(row).getByRole("button", {
+    name: "Assign seva to Test Volunteer",
+  });
+  fireEvent.click(trigger);
+  const dialog = await screen.findByRole("dialog", { name: /Test Volunteer/ });
+  expect(dialog).not.toHaveAttribute("aria-modal", "true");
+  expect(row).toContainElement(trigger);
+  expect(trigger).toBeVisible();
+  const editor = within(dialog).getByRole("form", {
+    name: "Assign seva to Test Volunteer",
+  });
+  expect(row).not.toContainElement(editor);
   const user = userEvent.setup();
   const area = within(editor).getByRole("combobox", { name: "Seva area" });
-  await user.click(
-    within(editor).getByRole("button", { name: "Show seva areas" }),
-  );
   const options = within(
     await screen.findByRole("listbox", { name: "Seva areas" }),
   );
@@ -1323,13 +2006,20 @@ it("keeps a draft beneath its applicant row until it is cancelled and reopens wi
   expect(mutate).not.toHaveBeenCalled();
   fireEvent.click(within(editor).getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("combobox", { name: "Seva area" })).toBeNull();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Assign seva to Test Volunteer" }),
-  );
+  await waitFor(() => expect(trigger).toHaveFocus());
+  fireEvent.click(trigger);
   expect(screen.getByRole("combobox", { name: "Seva area" })).toHaveValue("");
   expect(
     screen.queryByRole("textbox", { name: "Allocation notes (optional)" }),
   ).toBeNull();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("listbox", { name: "Seva areas" })).toBeNull();
+  expect(
+    screen.getByRole("form", { name: "Assign seva to Test Volunteer" }),
+  ).toBeVisible();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: /Test Volunteer/ })).toBeNull();
+  await waitFor(() => expect(trigger).toHaveFocus());
   expect(mutate).not.toHaveBeenCalled();
 });
 
@@ -1356,17 +2046,13 @@ it("opens one searchable picker for many areas and commits the intended path onl
   const search = screen.getByRole<HTMLInputElement>("combobox", {
     name: "Seva area",
   });
-  const save = screen.getByRole("button", { name: "Assign seva" });
-  expect(search).toHaveAttribute("aria-expanded", "false");
-  expect(screen.queryByRole("listbox")).toBeNull();
-  expect(save).toBeDisabled();
-  await user.click(search);
+  expect(search).toHaveAttribute("aria-expanded", "true");
   const list = within(await screen.findByRole("listbox"));
   expect(list.getByRole("option", { name: /^Bus/i })).toBeVisible();
   await user.type(search, "no such area");
   await waitFor(() => expect(list.queryAllByRole("option")).toHaveLength(0));
   expect(await screen.findByText("No matching areas.")).toBeVisible();
-  expect(save).toBeDisabled();
+  expect(mutate).not.toHaveBeenCalled();
   await user.clear(search);
   await user.type(search, "WELCOME");
   expect(
@@ -1385,7 +2071,8 @@ it("opens one searchable picker for many areas and commits the intended path onl
   await waitFor(() => expect(list.getAllByRole("option")).toHaveLength(1));
   await user.keyboard("{ArrowDown}{Enter}");
   expect(search).toHaveAttribute("aria-expanded", "false");
-  expect(search).toHaveValue("South / Welcome desk");
+  expect(search).toHaveValue("Welcome desk");
+  const save = screen.getByRole("button", { name: "Assign seva" });
   expect(save).toBeEnabled();
   expect(mutate).not.toHaveBeenCalled();
   // Browsing for a replacement doesn't change the draft until an option is chosen.
@@ -1398,7 +2085,7 @@ it("opens one searchable picker for many areas and commits the intended path onl
     await screen.findByRole("option", { name: /Welcome desk.*North/i }),
   ).toBeVisible();
   await user.keyboard("{Escape}");
-  expect(search).toHaveValue("South / Welcome desk");
+  expect(search).toHaveValue("Welcome desk");
   expect(save).toBeEnabled();
   expect(mutate).not.toHaveBeenCalled();
   await user.selectOptions(
@@ -1418,4 +2105,180 @@ it("opens one searchable picker for many areas and commits the intended path onl
     }),
   );
   expect(mutate).toHaveBeenCalledTimes(1);
+});
+
+it("can start with a role in an unassigned row without allocating until an area is saved", async () => {
+  const user = userEvent.setup();
+  setup();
+  const guest = within(screen.getByRole("row", { name: /Select Test Guest/ }));
+  const idleRole = guest.getByRole("combobox", {
+    name: "Role for new allocation for Test Guest",
+  });
+  expect(idleRole).toHaveValue("SEVADAR");
+  await user.selectOptions(idleRole, "SECONDARY");
+  const draft = within(
+    screen.getByRole("form", { name: "Assign seva to Test Guest" }),
+  );
+  expect(draft.getByRole("combobox", { name: "Seva role" })).toHaveValue(
+    "SECONDARY",
+  );
+  const save = draft.getByRole("button", { name: "Assign seva" });
+  expect(save).toBeDisabled();
+  expect(mutate).not.toHaveBeenCalled();
+  const picker = draft.getByRole("combobox", { name: "Seva area" });
+  if (picker.getAttribute("aria-expanded") !== "true") await user.click(picker);
+  await user.click(await screen.findByRole("option", { name: /^Hall/ }));
+  expect(mutate).not.toHaveBeenCalled();
+  await user.click(save);
+  expect(mutate).toHaveBeenCalledExactlyOnceWith({
+    action: "create",
+    body: {
+      submission_id: "e-2",
+      target_id: "t-1",
+      role: "SECONDARY",
+      notes: "",
+    },
+  });
+});
+
+it("edits the placement chosen from the applicant’s row and submits only its revision and notes", async () => {
+  const user = userEvent.setup();
+  setup((data) => {
+    data.assignments[0].notes = "Keep the hall notes";
+    data.assignments.push({
+      ...data.assignments[0],
+      id: "a-bus",
+      target_id: "t-2",
+      target_label: "Bus",
+      role: "HEAD_SEVADAR",
+      notes: "Keep the bus notes",
+      version: 7,
+    });
+    data.targets[1].assigned_count = 1;
+    data.targets.push({
+      id: "t-3",
+      label: "Welcome desk",
+      required_count: 2,
+      assigned_count: 0,
+    });
+  });
+  const applicant = within(
+    screen.getByRole("row", { name: /Select Test Volunteer/ }),
+  );
+  const bus = within(
+    applicant.getByRole("group", { name: "Saved allocation: Bus" }),
+  );
+  expect(bus.getByText("Head Incharge")).toBeVisible();
+  expect(applicant.queryByRole("combobox")).toBeNull();
+  const editBus = bus.getByRole("button", {
+    name: "Edit Bus for Test Volunteer",
+  });
+  await user.click(editBus);
+  const edit = () =>
+    within(
+      screen.getByRole("form", {
+        name: "Edit allocation for Test Volunteer",
+      }),
+    );
+  expect(edit().getByRole("combobox", { name: "Seva area" })).toHaveValue(
+    "Bus",
+  );
+  expect(edit().getByRole("combobox", { name: "Seva role" })).toHaveValue(
+    "HEAD_SEVADAR",
+  );
+  await user.selectOptions(
+    edit().getByRole("combobox", { name: "Seva role" }),
+    "SECOND_INCHARGE",
+  );
+  expect(mutate).not.toHaveBeenCalled();
+  await user.click(edit().getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(editBus).toHaveFocus());
+  expect(bus.getByText("Head Incharge")).toBeVisible();
+  await user.click(editBus);
+  await user.click(edit().getByRole("button", { name: "Show seva areas" }));
+  const choices = within(
+    await screen.findByRole("listbox", { name: "Seva areas" }),
+  );
+  expect(
+    choices.getByRole("option", { name: /^Hall.*already assigned/i }),
+  ).toHaveAttribute("aria-disabled", "true");
+  await user.click(choices.getByRole("option", { name: /^Welcome desk/ }));
+  await user.selectOptions(
+    edit().getByRole("combobox", { name: "Seva role" }),
+    "THIRD_INCHARGE",
+  );
+  expect(mutate).not.toHaveBeenCalled();
+  await user.click(edit().getByRole("button", { name: "Save changes" }));
+  expect(mutate).toHaveBeenCalledExactlyOnceWith({
+    action: "update",
+    id: "a-bus",
+    body: {
+      target_id: "t-3",
+      notes: "Keep the bus notes",
+      role: "THIRD_INCHARGE",
+      version: 7,
+    },
+  });
+  const hall = within(
+    applicant.getByRole("group", { name: "Saved allocation: Hall" }),
+  );
+  expect(hall.getByText("Sevadar")).toBeVisible();
+});
+
+it("shows only the sub-area in both allocation tables without merging placements or splitting a literal slash", () => {
+  const leaf = "Housekeeping - Toilets / Caretaker";
+  const paths = [
+    `Master Tour / ${leaf} / ${leaf}`,
+    `Master Tour / Cleaning / ${leaf}`,
+  ];
+  setup((data) => {
+    data.targets[0].label = paths[0];
+    data.targets[0].sub_area_name = leaf;
+    data.targets[1].label = paths[1];
+    data.assignments[0].target_label = paths[0];
+    data.assignments[0].sub_area_name = leaf;
+    data.assignments.push({
+      ...data.assignments[0],
+      id: "second-placement",
+      target_id: data.targets[1].id,
+      target_label: paths[1],
+      sub_area_name: undefined, // Older API response: parse the hierarchy, not the name.
+      role: "HEAD_SEVADAR",
+    });
+  });
+  const roster = within(
+    screen.getByRole("table", { name: "Eligible EOI roster" }),
+  );
+  const person = within(roster.getByRole("row", { name: /Test Volunteer/ }));
+  expect(person.getAllByText(leaf)).toHaveLength(2);
+  for (const [index, path] of paths.entries()) {
+    const placement = within(
+      person.getByRole("group", { name: `Saved allocation: ${path}` }),
+    );
+    expect(placement.queryByRole("combobox")).toBeNull();
+    expect(
+      placement.getByText(index === 0 ? "Sevadar" : "Head Incharge"),
+    ).toBeVisible();
+    expect(person.queryByText(path)).toBeNull();
+    expect(
+      placement.getByRole("button", {
+        name: `Edit ${path} for Test Volunteer`,
+      }),
+    ).toHaveTextContent("Edit");
+    expect(
+      person.getByRole("button", {
+        name: `Remove ${path} from Test Volunteer`,
+      }),
+    ).toBeEnabled();
+  }
+  fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+  const saved = within(
+    screen.getByRole("table", { name: "Saved allocations" }),
+  );
+  expect(saved.getAllByText(leaf)).toHaveLength(2);
+  expect(saved.getAllByRole("button", { name: "Remove" })).toHaveLength(2);
+  for (const path of paths) {
+    expect(saved.queryByText(path)).toBeNull();
+    expect(saved.getByTitle(path).textContent).toBe(leaf);
+  }
 });

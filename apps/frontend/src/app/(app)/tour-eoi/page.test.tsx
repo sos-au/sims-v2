@@ -721,23 +721,24 @@ describe("TourEoiPage", () => {
     expect(lastParams()).not.toHaveProperty("ageBand");
   });
 
-  it("returns to the first page whenever a filter changes", async () => {
+  it("pages 100 people at a time and returns to the first page whenever a filter changes", async () => {
     const user = userEvent.setup();
     useTourEoiSevadars.mockReturnValue(
       listResult({ data: { ...listData, total: 120 } }),
     );
     render(<TourEoiPage />);
-    expect(lastParams()).toMatchObject({ offset: 0, limit: 50 });
+    expect(lastParams()).toMatchObject({ offset: 0, limit: 100 });
 
     await user.click(screen.getAllByRole("button", { name: "Next" })[0]);
-    expect(lastParams()).toMatchObject({ offset: 50, limit: 50 });
+    expect(lastParams()).toMatchObject({ offset: 100, limit: 100 });
+    expect(screen.getAllByRole("button", { name: "Next" })[0]).toBeDisabled();
 
     await user.selectOptions(screen.getByLabelText("Gender"), "F");
     expect(lastParams()).toMatchObject({ gender: "F", offset: 0 });
 
     // Paging keeps the filters; the next filter change resets again.
     await user.click(screen.getAllByRole("button", { name: "Next" })[0]);
-    expect(lastParams()).toMatchObject({ gender: "F", offset: 50 });
+    expect(lastParams()).toMatchObject({ gender: "F", offset: 100 });
 
     await user.click(screen.getByRole("button", { name: /^Not submitted/ }));
     expect(lastParams()).toMatchObject({
