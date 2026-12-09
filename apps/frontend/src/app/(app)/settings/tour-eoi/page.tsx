@@ -1,5 +1,6 @@
 "use client";
 
+import { SectionSurface as SimsSectionSurface } from "@/components/ui/material-controls";
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
@@ -388,7 +389,7 @@ export default function TourEoiSettingsPage() {
           </p>
         </div>
       </div>
-      <section className="settings-detail-card card card-pad max-w-[760px]">
+      <SimsSectionSurface className="settings-detail-card card card-pad max-w-[760px]">
         {isLoading ? (
           <p role="status">Checking access…</p>
         ) : !permitted || forbidden ? (
@@ -422,7 +423,7 @@ export default function TourEoiSettingsPage() {
             canRead={can("tour_eoi.read")}
           />
         )}
-      </section>
+      </SimsSectionSurface>
     </div>
   );
 }

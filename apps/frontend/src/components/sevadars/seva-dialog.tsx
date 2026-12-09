@@ -9,6 +9,7 @@
  * event (read-only) and only allows area changes within that event type.
  * Admin-noise categories (Attendance Register, Master Tour) are excluded.
  */
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
@@ -527,21 +528,21 @@ function SevaDialogBody({
 
       <div className="card-pad" style={{ borderTop: "1px solid var(--line)" }}>
         <div className="row" style={{ justifyContent: "flex-end", gap: 10 }}>
-          <button
+          <SimsActionButton
             className="btn btn-ghost"
             onClick={() => onOpenChange(false)}
             disabled={saving}
           >
             Cancel
-          </button>
-          <button
+          </SimsActionButton>
+          <SimsActionButton
             className="btn btn-primary"
             onClick={onSave}
             disabled={saving}
           >
             <Icon name="check" />{" "}
             {saving ? "Saving…" : isEdit ? "Save changes" : "Add seva"}
-          </button>
+          </SimsActionButton>
         </div>
       </div>
     </DialogContent>

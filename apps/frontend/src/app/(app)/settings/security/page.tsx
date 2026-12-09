@@ -3,6 +3,7 @@
 /**
  * Settings → Security — enrol / confirm TOTP for privileged step-up.
  */
+import { SectionSurface as SimsSectionSurface } from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -92,7 +93,7 @@ export default function SecuritySettingsPage() {
         </div>
       </div>
 
-      <section
+      <SimsSectionSurface
         className="settings-detail-card card card-pad"
         aria-label="Authenticator enrolment"
         style={{ maxWidth: 560 }}
@@ -219,7 +220,7 @@ export default function SecuritySettingsPage() {
             </ul>
           </section>
         )}
-      </section>
+      </SimsSectionSurface>
     </div>
   );
 }

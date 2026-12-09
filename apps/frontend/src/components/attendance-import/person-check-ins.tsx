@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordsTable as SimsRecordsTable } from "@/components/ui/material-controls";
 import * as React from "react";
 import {
   type IntakeRecord,
@@ -324,7 +325,7 @@ export function PersonCheckIns({
   }
   return (
     <div id={id} className="import-checkins import-checkins--stack">
-      <table>
+      <SimsRecordsTable>
         <CheckInHead select={!!select} action={!!action} />
         <tbody>
           {rows.map((record) => (
@@ -337,7 +338,7 @@ export function PersonCheckIns({
             />
           ))}
         </tbody>
-      </table>
+      </SimsRecordsTable>
     </div>
   );
 }

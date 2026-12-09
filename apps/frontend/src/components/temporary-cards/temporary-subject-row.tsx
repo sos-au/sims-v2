@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { normalizeApiError } from "@/lib/api-error";
@@ -43,7 +44,7 @@ export function TemporarySubjectRow({
       </span>
       <Can permission="attendance.import" centreId={centreId}>
         {!subject.active_card_code && (
-          <button
+          <SimsActionButton
             className="btn btn-ghost"
             disabled={issue.isPending || !eventId.trim() || !sessionKey.trim()}
             onClick={() => {
@@ -81,10 +82,10 @@ export function TemporarySubjectRow({
             }}
           >
             Issue
-          </button>
+          </SimsActionButton>
         )}
         {subject.active_card_assignment_id && (
-          <button
+          <SimsActionButton
             className="btn btn-ghost"
             disabled={transition.isPending}
             onClick={() =>
@@ -107,7 +108,7 @@ export function TemporarySubjectRow({
             }
           >
             Return
-          </button>
+          </SimsActionButton>
         )}
       </Can>
     </div>

@@ -1,3 +1,7 @@
+import {
+  ActionButton as SimsActionButton,
+  SectionSurface as SimsSectionSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { Icon } from "@/components/icon";
 import {
@@ -45,7 +49,7 @@ export function SevadarContactFields({
   return (
     <>
       {showParentContacts && (
-        <section
+        <SimsSectionSurface
           className="card card-pad sevadar-contact-card"
           aria-labelledby="parent-contacts-heading"
         >
@@ -114,10 +118,10 @@ export function SevadarContactFields({
               );
             })}
           </div>
-        </section>
+        </SimsSectionSurface>
       )}
 
-      <section
+      <SimsSectionSurface
         className="card card-pad sevadar-contact-card"
         aria-labelledby="other-contacts-heading"
       >
@@ -135,13 +139,13 @@ export function SevadarContactFields({
               contact. Use the parent section above for parents and guardians.
             </p>
           </div>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-soft btn-sm"
             onClick={onAddOther}
           >
             <Icon name="plus" /> Add other contact
-          </button>
+          </SimsActionButton>
         </div>
 
         {otherContacts.length === 0 ? (
@@ -224,7 +228,7 @@ export function SevadarContactFields({
                       />
                       Primary
                     </label>
-                    <button
+                    <SimsActionButton
                       type="button"
                       className="btn btn-ghost btn-sm"
                       onClick={() => onRemoveOther(row.key)}
@@ -232,7 +236,7 @@ export function SevadarContactFields({
                       style={{ height: 38 }}
                     >
                       <Icon name="x" />
-                    </button>
+                    </SimsActionButton>
                   </div>
                   {error && (
                     <InlineFeedback
@@ -247,7 +251,7 @@ export function SevadarContactFields({
             })}
           </div>
         )}
-      </section>
+      </SimsSectionSurface>
     </>
   );
 }

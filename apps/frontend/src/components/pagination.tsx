@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { Icon } from "@/components/icon";
 
@@ -32,20 +33,20 @@ export function Pagination({
         {isFetching && <span className="faint"> · loading…</span>}
       </span>
       <div className="row" style={{ gap: 8 }}>
-        <button
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           disabled={page === 0}
           onClick={() => onPage(Math.max(0, page - 1))}
         >
           <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Previous
-        </button>
-        <button
+        </SimsActionButton>
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           disabled={rangeEnd >= total}
           onClick={() => onPage(page + 1)}
         >
           Next <Icon name="chevRight" style={{ width: 15, height: 15 }} />
-        </button>
+        </SimsActionButton>
       </div>
     </div>
   );

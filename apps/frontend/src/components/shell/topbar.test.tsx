@@ -115,6 +115,13 @@ describe("Topbar search", () => {
     expect(screen.queryByText("SA")).not.toBeInTheDocument();
     expect(screen.queryByText("L8")).not.toBeInTheDocument();
     expect(screen.queryByText("L12")).not.toBeInTheDocument();
+    await user.keyboard("{End}");
+    expect(screen.getByRole("menuitem", { name: "Adelaide" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: "Melbourne" })).toHaveFocus();
   });
 
   it("opens with Cmd-K and navigates highlighted result", async () => {

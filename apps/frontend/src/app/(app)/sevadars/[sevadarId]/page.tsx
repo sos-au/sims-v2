@@ -6,6 +6,11 @@
  * certificates and languages. The ID Card tab shows card status, event history
  * and QR credential controls. Printed card images remain available in the register.
  */
+import {
+  ActionButton as SimsActionButton,
+  FormSurface as SimsFormSurface,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import { BackDatedBadge } from "@/components/attendance/approval-needed-dialog";
 import { CheckInButton } from "@/components/attendance/check-in-button";
 import * as React from "react";
@@ -173,7 +178,10 @@ export default function SevadarProfilePage() {
             {backLabel}
           </Link>
         </div>
-        <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ padding: "60px 30px" }}
+        >
           <span className="faint">
             {isError
               ? "Sevadar not found."
@@ -181,7 +189,7 @@ export default function SevadarProfilePage() {
                 ? "Loading sevadar…"
                 : "Sevadar not found."}
           </span>
-        </div>
+        </SimsSurface>
       </div>
     );
   }
@@ -211,7 +219,7 @@ export default function SevadarProfilePage() {
       </div>
 
       {/* header card */}
-      <div
+      <SimsSurface
         className="card sevadar-profile-header"
         style={{ overflow: "hidden", marginBottom: 20 }}
       >
@@ -282,7 +290,6 @@ export default function SevadarProfilePage() {
                   gap: 14,
                   marginTop: 8,
                   fontSize: 13,
-                  color: "oklch(0.82 0.02 262)",
                   flexWrap: "wrap",
                 }}
               >
@@ -325,7 +332,7 @@ export default function SevadarProfilePage() {
             </div>
             <div className="row sevadar-profile-actions" style={{ gap: 8 }}>
               {canExportProfile && (
-                <button
+                <SimsActionButton
                   className="btn btn-sm sevadar-profile-action"
                   disabled={exportingPdf}
                   onClick={async () => {
@@ -343,7 +350,7 @@ export default function SevadarProfilePage() {
                 >
                   <Icon name="download" style={{ width: 15, height: 15 }} />{" "}
                   {exportingPdf ? "Exporting…" : "PDF"}
-                </button>
+                </SimsActionButton>
               )}
               <Can permission="attendance.manual" centreId={s.centre_id}>
                 <CheckInButton sevadarId={s.id} />
@@ -351,7 +358,7 @@ export default function SevadarProfilePage() {
               {canInCentre("audit.read", s.centre_id) &&
                 (s.human_ref || s.simsv1_sevadar_id != null) && (
                   <Link
-                    className="btn btn-sm"
+                    className="btn btn-sm sevadar-profile-action"
                     href={auditLogHref(
                       "sevadar",
                       s.human_ref ??
@@ -359,10 +366,6 @@ export default function SevadarProfilePage() {
                           ? `#${s.simsv1_sevadar_id}`
                           : null),
                     )}
-                    style={{
-                      color: "white",
-                      background: "oklch(0.42 0.05 262)",
-                    }}
                   >
                     <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
                     History
@@ -375,14 +378,14 @@ export default function SevadarProfilePage() {
                 <Icon name="edit" style={{ width: 15, height: 15 }} /> Edit
               </Link>
               {canInCentre("person.delete", s.centre_id) && (
-                <button
+                <SimsActionButton
                   type="button"
                   className="btn btn-danger btn-sm"
                   onClick={() => setShowDelete(true)}
                 >
                   <Icon name="trash" style={{ width: 15, height: 15 }} /> Delete
                   permanently
-                </button>
+                </SimsActionButton>
               )}
             </div>
           </div>
@@ -420,7 +423,7 @@ export default function SevadarProfilePage() {
             ))}
           </div>
         </div>
-      </div>
+      </SimsSurface>
 
       {/* body */}
       <div className="fade-in" key={tab}>
@@ -694,7 +697,7 @@ function Overview({
 
         <div style={{ marginTop: 22 }}>
           <Section title="Sangat and Household link">
-            <div
+            <SimsSurface
               className="card card-pad"
               style={{
                 padding: "14px",
@@ -729,14 +732,14 @@ function Overview({
                   )}
                 </div>
               </div>
-            </div>
+            </SimsSurface>
           </Section>
         </div>
 
         {s.general_comments && (
           <div style={{ marginTop: 22 }}>
             <Section title="Comments">
-              <div
+              <SimsSurface
                 className="card card-pad"
                 style={{ padding: "13px 15px", background: "var(--surface-2)" }}
               >
@@ -750,7 +753,7 @@ function Overview({
                 >
                   {s.general_comments}
                 </p>
-              </div>
+              </SimsSurface>
             </Section>
           </div>
         )}
@@ -810,17 +813,17 @@ function EmergencyContacts({
         </div>
       )}
       {sorted.length === 0 ? (
-        <div className="card card-pad">
+        <SimsSurface className="card card-pad">
           <p className="faint" style={{ fontSize: 13, margin: 0 }}>
             No emergency contacts recorded for this sevadar.
           </p>
-        </div>
+        </SimsSurface>
       ) : (
         <div className="col" style={{ gap: 10 }}>
           {sorted.map((c, i) => {
             const highlight = minor && c.relationship === "PARENT";
             return (
-              <div
+              <SimsSurface
                 key={c.name + i}
                 className="card card-pad"
                 style={{
@@ -869,7 +872,7 @@ function EmergencyContacts({
                     )}
                   </div>
                 </div>
-              </div>
+              </SimsSurface>
             );
           })}
         </div>
@@ -892,9 +895,7 @@ const CERT_BADGE: Record<string, CertificateBadge> = {
   WAIVED: { kind: "gray", label: "Waived" },
 };
 
-export function certificateBadge(
-  status: string | null | undefined,
-): CertificateBadge {
+function certificateBadge(status: string | null | undefined): CertificateBadge {
   const key = status?.trim().toUpperCase() ?? "";
   // Sighted/Not sighted is retired — treat legacy values as expiry-unknown.
   if (key === "NOT_SIGHTED" || key === "SIGHTED") {
@@ -1026,11 +1027,11 @@ function CertsLangs({
     <div className="sevadar-profile-grid">
       <Section title="Languages">
         {languages.length === 0 ? (
-          <div className="card card-pad">
+          <SimsSurface className="card card-pad">
             <p className="faint" style={{ fontSize: 13, margin: 0 }}>
               No languages recorded for this sevadar.
             </p>
-          </div>
+          </SimsSurface>
         ) : (
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             {languages.map((lg) => (
@@ -1046,18 +1047,18 @@ function CertsLangs({
         title="Certificates & licences"
         action={
           canWrite && !draft ? (
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-soft btn-sm"
               onClick={() => setDraft({ ...BLANK_CERT_DRAFT })}
             >
               <Icon name="plus" /> Add certificate
-            </button>
+            </SimsActionButton>
           ) : null
         }
       >
         {draft && (
-          <div
+          <SimsSurface
             className="card card-pad"
             style={{ padding: "14px 15px", marginBottom: 10 }}
           >
@@ -1133,16 +1134,16 @@ function CertsLangs({
                 }
               />
               <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                <button
+                <SimsActionButton
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => draftScanRef.current?.click()}
                   title={draft.file?.name}
                 >
                   {draft.file ? "Replace scan" : "Upload scan"}
-                </button>
+                </SimsActionButton>
                 {draft.file && (
-                  <button
+                  <SimsActionButton
                     type="button"
                     className="btn btn-ghost btn-sm"
                     aria-label="Clear chosen scan"
@@ -1152,35 +1153,35 @@ function CertsLangs({
                     }}
                   >
                     <Icon name="x" />
-                  </button>
+                  </SimsActionButton>
                 )}
                 <div style={{ flex: 1 }} />
-                <button
+                <SimsActionButton
                   type="button"
                   className="btn btn-primary btn-sm"
                   onClick={addCertificate}
                   disabled={update.isPending || uploadEvidence.isPending}
                 >
                   Add
-                </button>
-                <button
+                </SimsActionButton>
+                <SimsActionButton
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => setDraft(null)}
                   disabled={update.isPending || uploadEvidence.isPending}
                 >
                   Cancel
-                </button>
+                </SimsActionButton>
               </div>
             </div>
-          </div>
+          </SimsSurface>
         )}
         {certificates.length === 0 && !draft ? (
-          <div className="card card-pad">
+          <SimsSurface className="card card-pad">
             <p className="faint" style={{ fontSize: 13, margin: 0 }}>
               No certificates recorded for this sevadar.
             </p>
-          </div>
+          </SimsSurface>
         ) : (
           <div className="col" style={{ gap: 10 }}>
             {certificates.map((c, i) => {
@@ -1190,7 +1191,7 @@ function CertsLangs({
                 ? fileUrl(`/api/v1/files/${c.file_id}`)
                 : null;
               return (
-                <div
+                <SimsSurface
                   key={c.id ?? c.name + i}
                   className="card card-pad"
                   style={{ padding: "13px 15px" }}
@@ -1265,7 +1266,7 @@ function CertsLangs({
                                 e.target.value = "";
                               }}
                             />
-                            <button
+                            <SimsActionButton
                               type="button"
                               className="btn btn-ghost btn-sm"
                               disabled={uploadEvidence.isPending}
@@ -1274,7 +1275,7 @@ function CertsLangs({
                               }
                             >
                               {c.has_evidence ? "Replace scan" : "Upload scan"}
-                            </button>
+                            </SimsActionButton>
                           </>
                         ) : null}
                       </div>
@@ -1295,7 +1296,7 @@ function CertsLangs({
                       ) : null}
                     </div>
                   </div>
-                </div>
+                </SimsSurface>
               );
             })}
           </div>
@@ -1374,25 +1375,28 @@ function SevaHistory({ sevadarId }: { sevadarId: string }) {
   const gaps = computeGaps(history);
 
   const addButton = (
-    <button className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}>
+    <SimsActionButton
+      className="btn btn-primary btn-sm"
+      onClick={() => setAddOpen(true)}
+    >
       <Icon name="plus" style={{ width: 15, height: 15 }} /> Add seva
-    </button>
+    </SimsActionButton>
   );
 
   return (
     <Section title="Seva history" action={addButton}>
       {isLoading ? (
-        <div className="card card-pad">
+        <SimsSurface className="card card-pad">
           <p className="faint" style={{ fontSize: 13, margin: 0 }}>
             Loading seva…
           </p>
-        </div>
+        </SimsSurface>
       ) : history.length === 0 ? (
-        <div className="card card-pad">
+        <SimsSurface className="card card-pad">
           <p className="faint" style={{ fontSize: 13, margin: 0 }}>
             No seva recorded for this sevadar yet. Use “Add seva” to assign one.
           </p>
-        </div>
+        </SimsSurface>
       ) : (
         <div style={{ position: "relative", paddingLeft: 26 }}>
           <div
@@ -1458,21 +1462,21 @@ function SevaHistory({ sevadarId }: { sevadarId: string }) {
                     </div>
                     <div className="row" style={{ gap: 6 }}>
                       {active && (
-                        <button
+                        <SimsActionButton
                           className="btn btn-ghost btn-sm"
                           onClick={() => setFinishSeva(h)}
                         >
                           <Icon name="flag" style={{ width: 14, height: 14 }} />{" "}
                           Finish
-                        </button>
+                        </SimsActionButton>
                       )}
-                      <button
+                      <SimsActionButton
                         className="btn btn-ghost btn-sm"
                         onClick={() => setEditSeva(h)}
                       >
                         <Icon name="edit" style={{ width: 14, height: 14 }} />{" "}
                         Edit
-                      </button>
+                      </SimsActionButton>
                     </div>
                   </div>
                   <div className="muted" style={{ fontSize: 13, marginTop: 3 }}>
@@ -1575,7 +1579,7 @@ const ATT_BADGE: Record<
 
 function AttStat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div
+    <SimsSurface
       className="card card-pad"
       style={{ padding: "12px 16px", minWidth: 120, flex: "1 1 120px" }}
     >
@@ -1600,7 +1604,7 @@ function AttStat({ label, value }: { label: string; value: React.ReactNode }) {
       >
         {value}
       </div>
-    </div>
+    </SimsSurface>
   );
 }
 
@@ -1738,7 +1742,7 @@ function AttendanceRow({
   };
 
   return (
-    <div className="card card-pad" style={{ padding: "10px 14px" }}>
+    <SimsSurface className="card card-pad" style={{ padding: "10px 14px" }}>
       <div
         className="row sevadar-attendance-record-heading"
         style={{
@@ -1769,24 +1773,24 @@ function AttendanceRow({
           style={{ gap: 6, flexShrink: 0 }}
         >
           {canCorrect && mode === "none" && (
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => setMode("correct")}
               disabled={busy}
             >
               {ATTENDANCE_CORRECT_ACTION_LABEL}
-            </button>
+            </SimsActionButton>
           )}
           {canVoid && mode === "none" && (
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => setMode("void")}
               disabled={busy}
             >
               {ATTENDANCE_VOID_ACTION_LABEL}
-            </button>
+            </SimsActionButton>
           )}
           {record.back_dated && <BackDatedBadge />}
           <Badge kind={badge.kind}>{badge.label}</Badge>
@@ -1891,7 +1895,7 @@ function AttendanceRow({
             className="row sevadar-attendance-confirmation-actions"
             style={{ gap: 8 }}
           >
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-primary btn-sm"
               onClick={mode === "void" ? submitVoid : submitCorrect}
@@ -1902,19 +1906,19 @@ function AttendanceRow({
                 : mode === "void"
                   ? `Confirm ${ATTENDANCE_VOID_ACTION_LABEL.toLowerCase()}`
                   : "Save correction"}
-            </button>
-            <button
+            </SimsActionButton>
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={resetPanel}
               disabled={busy}
             >
               Cancel
-            </button>
+            </SimsActionButton>
           </div>
         </div>
       )}
-    </div>
+    </SimsSurface>
   );
 }
 
@@ -2027,18 +2031,18 @@ function Attendance({
       </div>
 
       {isLoading ? (
-        <div className="card card-pad">
+        <SimsSurface className="card card-pad">
           <p className="faint" style={{ fontSize: 13, margin: 0 }}>
             Loading attendance…
           </p>
-        </div>
+        </SimsSurface>
       ) : items.length === 0 ? (
-        <div className="card card-pad">
+        <SimsSurface className="card card-pad">
           <p className="faint" style={{ fontSize: 13, margin: 0 }}>
             No attendance recorded for this sevadar yet. Use “Add manual
             attendance” to record a session.
           </p>
-        </div>
+        </SimsSurface>
       ) : (
         <div className="col" style={{ gap: 8 }}>
           {items.map((a) => (
@@ -2168,15 +2172,15 @@ function Documents({
         )}
 
         {types.length === 0 ? (
-          <div
+          <SimsSurface
             className="card card-pad faint"
             style={{ marginBottom: 16, textAlign: "center" }}
           >
             No document types configured yet. An admin can add some in Settings
             → Document types.
-          </div>
+          </SimsSurface>
         ) : (
-          <form
+          <SimsFormSurface
             onSubmit={handleUpload}
             className="card card-pad"
             style={{ marginBottom: 16 }}
@@ -2216,15 +2220,15 @@ function Documents({
                   style={inputStyle}
                 />
               </Field>
-              <button
+              <SimsActionButton
                 className="btn btn-primary"
                 type="submit"
                 disabled={upload.isPending}
               >
                 {upload.isPending ? "Uploading…" : "Upload"}
-              </button>
+              </SimsActionButton>
             </div>
-          </form>
+          </SimsFormSurface>
         )}
 
         {isLoading && <p className="faint">Loading…</p>}
@@ -2264,12 +2268,12 @@ function Documents({
               >
                 <Icon name="download" /> Download
               </a>
-              <button
+              <SimsActionButton
                 className="btn btn-ghost btn-sm"
                 onClick={() => handleDelete(d.id)}
               >
                 <Icon name="x" /> Remove
-              </button>
+              </SimsActionButton>
             </div>
           </div>
         ))}

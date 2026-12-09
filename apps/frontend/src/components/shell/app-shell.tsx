@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import Backdrop from "@mui/material/Backdrop";
+import Box from "@mui/material/Box";
 import { CentreProvider } from "@/components/centre-context";
 import { MfaChallengeHost } from "@/components/auth/mfa-challenge-host";
 import { AuthGate } from "@/components/shell/auth-gate";
@@ -12,7 +14,7 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   return (
-    <div
+    <Box
       className={
         "sims-shell" +
         (collapsed ? " collapsed" : "") +
@@ -24,14 +26,21 @@ function ShellChrome({ children }: { children: React.ReactNode }) {
         onNavigate={() => setMobileOpen(false)}
         onToggle={() => setCollapsed((c) => !c)}
       />
-      <div className="sidebar-backdrop" onClick={() => setMobileOpen(false)} />
+      <Backdrop
+        className="sidebar-backdrop"
+        open={mobileOpen}
+        onClick={() => setMobileOpen(false)}
+      />
       <div className="main">
-        <Topbar onMenu={() => setMobileOpen((o) => !o)} />
+        <Topbar
+          onMenu={() => setMobileOpen((o) => !o)}
+          mobileOpen={mobileOpen}
+        />
         <div className="content field-sheet app-field-sheet" tabIndex={0}>
           {children}
         </div>
       </div>
-    </div>
+    </Box>
   );
 }
 

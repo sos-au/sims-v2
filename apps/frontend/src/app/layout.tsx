@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ReactQueryProvider } from "@/components/providers/react-query-provider";
+import { MaterialProvider } from "@/components/providers/material-provider";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -14,7 +15,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   // THESIS: Make centre records clear at a glance, not a dashboard theatre.
-  // OWN-WORLD: Graphite, cool cyan rules, open paper, field-sheet data.
+  // OWN-WORLD: Graphite records, warm paper and indigo actions.
   // STORY: The visitor records one dated count, then checks previous figures.
   // FIRST VIEWPORT: Title rail, export tools, grouped entry form, history start.
   // FORM: Field Sheet, alternate direction 6, seed 14e5118e.
@@ -26,8 +27,10 @@ export default function RootLayout({
         data-design-seed="14e5118e"
         data-design-world="field-sheet"
       >
-        <ReactQueryProvider>{children}</ReactQueryProvider>
-        <Toaster />
+        <MaterialProvider>
+          <ReactQueryProvider>{children}</ReactQueryProvider>
+          <Toaster />
+        </MaterialProvider>
       </body>
     </html>
   );

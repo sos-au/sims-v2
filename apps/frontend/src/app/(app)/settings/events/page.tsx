@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  FormSurface as SimsFormSurface,
+  RecordsTable as SimsRecordsTable,
+  SectionSurface as SimsSectionSurface,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { ReasonDialog } from "@/components/feedback/reason-dialog";
@@ -118,7 +125,7 @@ export default function EventsPage() {
 
   if (!canRead) {
     return (
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ maxWidth: 560, margin: "40px auto" }}
       >
@@ -126,7 +133,7 @@ export default function EventsPage() {
         <p className="faint" style={{ marginTop: 8 }}>
           You need <code>event.read</code> to view events for this centre.
         </p>
-      </div>
+      </SimsSurface>
     );
   }
 
@@ -253,7 +260,10 @@ export default function EventsPage() {
         </div>
       </div>
       {canManageEventTypes && (
-        <section className="card card-pad" style={{ marginBottom: 18 }}>
+        <SimsSectionSurface
+          className="card card-pad"
+          style={{ marginBottom: 18 }}
+        >
           <div className="sec" style={{ marginBottom: 10 }}>
             Event types
           </div>
@@ -272,13 +282,13 @@ export default function EventsPage() {
               value={newEventTypeName}
               onChange={(event) => setNewEventTypeName(event.target.value)}
             />
-            <button
+            <SimsActionButton
               className="btn btn-primary btn-sm"
               type="submit"
               disabled={createEventType.isPending}
             >
               Create event type
-            </button>
+            </SimsActionButton>
           </form>
           {(eventTypesAdmin.data ?? []).map((eventType) => (
             <div
@@ -288,14 +298,14 @@ export default function EventsPage() {
             >
               <span style={{ flex: 1 }}>{eventType.name}</span>
               {!eventType.is_active && <span className="faint">Inactive</span>}
-              <button
+              <SimsActionButton
                 className="btn btn-ghost btn-sm"
                 type="button"
                 onClick={() => setRenameTarget(eventType)}
               >
                 Rename
-              </button>
-              <button
+              </SimsActionButton>
+              <SimsActionButton
                 className="btn btn-ghost btn-sm"
                 type="button"
                 onClick={() =>
@@ -306,10 +316,10 @@ export default function EventsPage() {
                 }
               >
                 {eventType.is_active ? "Deactivate" : "Activate"}
-              </button>
+              </SimsActionButton>
             </div>
           ))}
-        </section>
+        </SimsSectionSurface>
       )}
 
       {isAllCentres && !isEditing && (
@@ -321,7 +331,7 @@ export default function EventsPage() {
 
       {showEditor && (
         <>
-          <form
+          <SimsFormSurface
             onSubmit={saveEvent}
             className="card card-pad"
             style={{ marginBottom: 20 }}
@@ -391,7 +401,7 @@ export default function EventsPage() {
                   placeholder="Optional context for operators"
                 />
               </Field>
-              <button
+              <SimsActionButton
                 className="btn btn-primary"
                 type="submit"
                 disabled={createEvent.isPending || updateEvent.isPending}
@@ -401,18 +411,18 @@ export default function EventsPage() {
                   : isEditing
                     ? "Save changes"
                     : "Schedule event"}
-              </button>
+              </SimsActionButton>
               {isEditing && (
-                <button
+                <SimsActionButton
                   className="btn btn-ghost"
                   type="button"
                   onClick={resetEditor}
                 >
                   Cancel
-                </button>
+                </SimsActionButton>
               )}
             </div>
-          </form>
+          </SimsFormSurface>
         </>
       )}
 
@@ -420,19 +430,22 @@ export default function EventsPage() {
       {eventsQuery.isError && (
         <p className="faint">
           Could not load events.{" "}
-          <button
+          <SimsActionButton
             className="btn btn-ghost btn-sm"
             type="button"
             onClick={() => eventsQuery.refetch()}
           >
             Retry
-          </button>
+          </SimsActionButton>
         </p>
       )}
       {!eventsQuery.isLoading &&
         !eventsQuery.isError &&
         events.length === 0 && (
-          <div className="card card-pad" style={{ textAlign: "center" }}>
+          <SimsSurface
+            className="card card-pad"
+            style={{ textAlign: "center" }}
+          >
             <p style={{ fontWeight: 700 }}>No events</p>
             <p className="faint" style={{ marginTop: 4 }}>
               {isAllCentres
@@ -441,11 +454,11 @@ export default function EventsPage() {
                   ? "Schedule the first event above."
                   : "No events are scheduled for this centre."}
             </p>
-          </div>
+          </SimsSurface>
         )}
       {events.length > 0 && (
-        <div className="card" style={{ overflowX: "auto" }}>
-          <table className="tbl">
+        <SimsSurface className="card" style={{ overflowX: "auto" }}>
+          <SimsRecordsTable className="tbl">
             <thead>
               <tr>
                 {isAllCentres && <th>Centre</th>}
@@ -494,21 +507,21 @@ export default function EventsPage() {
                             className="row"
                             style={{ gap: 4, justifyContent: "flex-end" }}
                           >
-                            <button
+                            <SimsActionButton
                               className="btn btn-ghost btn-sm"
                               type="button"
                               onClick={() => startEditing(event)}
                             >
                               Edit
-                            </button>
-                            <button
+                            </SimsActionButton>
+                            <SimsActionButton
                               className="btn btn-ghost btn-sm"
                               type="button"
                               onClick={() => toggleActive(event)}
                               disabled={updateEvent.isPending}
                             >
                               {event.is_active ? "Deactivate" : "Activate"}
-                            </button>
+                            </SimsActionButton>
                           </div>
                         ) : null}
                       </td>
@@ -517,15 +530,15 @@ export default function EventsPage() {
                 );
               })}
             </tbody>
-          </table>
-        </div>
+          </SimsRecordsTable>
+        </SimsSurface>
       )}
       {(page > 0 || events.length === PAGE_SIZE) && (
         <div
           className="row"
           style={{ justifyContent: "space-between", marginTop: 12 }}
         >
-          <button
+          <SimsActionButton
             className="btn btn-ghost btn-sm"
             type="button"
             disabled={page === 0}
@@ -537,18 +550,18 @@ export default function EventsPage() {
             }
           >
             Previous
-          </button>
+          </SimsActionButton>
           <span className="faint" style={{ fontSize: 12.5 }}>
             Page {page + 1}
           </span>
-          <button
+          <SimsActionButton
             className="btn btn-ghost btn-sm"
             type="button"
             disabled={events.length < PAGE_SIZE}
             onClick={() => setPagination({ scopeKey, page: page + 1 })}
           >
             Next
-          </button>
+          </SimsActionButton>
         </div>
       )}
       <ReasonDialog

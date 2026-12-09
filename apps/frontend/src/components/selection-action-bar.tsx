@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import type { ReactNode } from "react";
 
 export function SelectionActionBar({
@@ -12,7 +16,7 @@ export function SelectionActionBar({
   children: ReactNode;
 }) {
   return (
-    <div
+    <SimsSurface
       className="card card-pad"
       role="region"
       aria-label="Selected record actions"
@@ -29,14 +33,14 @@ export function SelectionActionBar({
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         {children}
       </div>
-      <button
+      <SimsActionButton
         type="button"
         className="btn btn-ghost btn-sm"
         onClick={onClear}
         style={{ marginLeft: "auto" }}
       >
         Clear selection
-      </button>
-    </div>
+      </SimsActionButton>
+    </SimsSurface>
   );
 }

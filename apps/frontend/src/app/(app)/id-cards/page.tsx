@@ -4,6 +4,10 @@
  * Physical ID-card register: Active sevadars' cards, status filter, print
  * downloads and Mark printed for cards chosen on any page.
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
@@ -121,7 +125,10 @@ export default function IdCardsPage() {
         onOpen={setDialog}
       />
 
-      <div className="card card-pad list-toolbar" style={{ marginBottom: 16 }}>
+      <SimsSurface
+        className="card card-pad list-toolbar"
+        style={{ marginBottom: 16 }}
+      >
         <div className="searchbar list-toolbar-search">
           <Icon name="search" />
           <input
@@ -131,41 +138,43 @@ export default function IdCardsPage() {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost btn-sm"
           onClick={clearAllFilters}
         >
           Clear All
-        </button>
-        <button
+        </SimsActionButton>
+        <SimsActionButton
           className="btn btn-ghost btn-sm"
           type="button"
           onClick={() => refetch()}
         >
           Refresh
-        </button>
+        </SimsActionButton>
         <span className="muted list-toolbar-results">
           {total.toLocaleString()} results
         </span>
         <StatusMultiFilter value={statuses} onChange={setStatuses} />
-      </div>
+      </SimsSurface>
 
-      {isLoading && <div className="empty card card-pad">Loading…</div>}
+      {isLoading && (
+        <SimsSurface className="empty card card-pad">Loading…</SimsSurface>
+      )}
       {isError && (
-        <div className="empty card card-pad" role="alert">
+        <SimsSurface className="empty card card-pad" role="alert">
           {serverMessage(
             error,
             "The ID card list cannot be shown because the server did not answer. Check the connection, then try again.",
           )}
-        </div>
+        </SimsSurface>
       )}
       {!isLoading && !isError && items.length === 0 && (
-        <div className="empty card card-pad">
+        <SimsSurface className="empty card card-pad">
           {filtered
             ? "No cards match these filters. Clear a filter or search for another name or card ID."
             : `No cards to show at ${scopeName} yet. A sevadar's card appears here once their profile has a card ID and their status is Active.`}
-        </div>
+        </SimsSurface>
       )}
       {items.length > 0 && (
         <CardsTable

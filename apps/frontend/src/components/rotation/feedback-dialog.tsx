@@ -13,6 +13,10 @@
  * not the six individual criterion scores — so we render the aggregate and an
  * honest note where the per-criterion grid would be.
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import { Icon } from "@/components/icon";
 import { useCentre } from "@/components/centre-context";
 import {
@@ -54,11 +58,11 @@ export function FeedbackPanel({
     <div
       style={{ display: "flex", flexDirection: "column", maxHeight: "88vh" }}
     >
-      {/* dark header band */}
       <div
         style={{
-          background: "oklch(0.32 0.035 262)",
-          color: "white",
+          background: "var(--surface-2)",
+          color: "var(--ink)",
+          borderBottom: "1px solid var(--line)",
           padding: "20px 26px",
           flexShrink: 0,
         }}
@@ -70,7 +74,7 @@ export function FeedbackPanel({
           <span
             style={{
               fontSize: 12.5,
-              color: "oklch(0.78 0.03 262)",
+              color: "var(--ink-soft)",
               fontWeight: 600,
             }}
           >
@@ -82,8 +86,7 @@ export function FeedbackPanel({
                 href={`/sevadars/${p.sevadar_id}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn btn-sm"
-                style={{ color: "white", background: "oklch(0.45 0.05 262)" }}
+                className="btn btn-ghost btn-sm"
               >
                 <Icon name="user" style={{ width: 14, height: 14 }} /> View
                 profile
@@ -91,7 +94,7 @@ export function FeedbackPanel({
             )}
             <button
               className="icon-btn"
-              style={{ color: "oklch(0.85 0.02 262)" }}
+              aria-label="Close proposal"
               onClick={onClose}
             >
               <Icon name="x" />
@@ -110,7 +113,7 @@ export function FeedbackPanel({
             <div
               style={{
                 fontSize: 13,
-                color: "oklch(0.82 0.02 262)",
+                color: "var(--ink-soft)",
                 marginTop: 4,
               }}
             >
@@ -271,7 +274,7 @@ export function FeedbackPanel({
             </div>
 
             {/* average */}
-            <div
+            <SimsSurface
               className="card"
               style={{ overflow: "hidden", marginBottom: 14 }}
             >
@@ -310,14 +313,14 @@ export function FeedbackPanel({
                   aggregate only.
                 </span>
               </div>
-            </div>
+            </SimsSurface>
 
             {/* yes/no cards */}
             <div
               className="row"
               style={{ gap: 10, marginBottom: 8, alignItems: "stretch" }}
             >
-              <div
+              <SimsSurface
                 className="card card-pad grow"
                 style={{ flex: 1, padding: "11px 14px" }}
               >
@@ -340,8 +343,8 @@ export function FeedbackPanel({
                     </Badge>
                   )}
                 </div>
-              </div>
-              <div
+              </SimsSurface>
+              <SimsSurface
                 className="card card-pad grow"
                 style={{ flex: 1, padding: "11px 14px" }}
               >
@@ -360,8 +363,8 @@ export function FeedbackPanel({
                     <Badge kind="gray">No</Badge>
                   )}
                 </div>
-              </div>
-              <div
+              </SimsSurface>
+              <SimsSurface
                 className="card card-pad grow"
                 style={{ flex: 1, padding: "11px 14px" }}
               >
@@ -381,11 +384,11 @@ export function FeedbackPanel({
                     <Badge kind="gray">—</Badge>
                   )}
                 </div>
-              </div>
+              </SimsSurface>
             </div>
 
             {p.comments && (
-              <div
+              <SimsSurface
                 className="card card-pad"
                 style={{
                   padding: "13px 15px",
@@ -410,11 +413,11 @@ export function FeedbackPanel({
                 >
                   &ldquo;{p.comments}&rdquo;
                 </p>
-              </div>
+              </SimsSurface>
             )}
           </div>
         ) : p.from_waitlist && p.caller_comments.length ? (
-          <div className="card card-pad" style={{ marginBottom: 8 }}>
+          <SimsSurface className="card card-pad" style={{ marginBottom: 8 }}>
             <div
               className="faint"
               style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 10 }}
@@ -436,9 +439,9 @@ export function FeedbackPanel({
                 </p>
               ))}
             </div>
-          </div>
+          </SimsSurface>
         ) : (
-          <div
+          <SimsSurface
             className="card card-pad"
             style={{
               textAlign: "center",
@@ -464,7 +467,7 @@ export function FeedbackPanel({
                 ? "This person came from the waitlist; no contact notes have been logged."
                 : "This sevadar is new or the team lead has not submitted the area feedback form."}
             </p>
-          </div>
+          </SimsSurface>
         )}
       </div>
 
@@ -479,13 +482,13 @@ export function FeedbackPanel({
           flexShrink: 0,
         }}
       >
-        <button
+        <SimsActionButton
           className="btn btn-ghost grow"
           style={{ flex: 1 }}
           onClick={onClose}
         >
           Close
-        </button>
+        </SimsActionButton>
         <button
           className={"btn grow " + (finalised ? "btn-soft" : "btn-primary")}
           style={{ flex: 1 }}

@@ -5,6 +5,11 @@
  * Sangat table and Households (families) view. Wired to live backend,
  * centre-scoped via the centre switcher.
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -282,25 +287,25 @@ export default function SangatPage() {
         <div className="row" style={{ gap: 10 }}>
           {view === "households" ? (
             <Can permission="family.export" centreId={centreId}>
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost"
                 onClick={handleDownloadCsv}
                 disabled={downloading}
               >
                 {downloading ? "Downloading…" : "Download CSV"}
-              </button>
+              </SimsActionButton>
             </Can>
           ) : (
             <Can permission="sangat.export" centreId={centreId}>
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost"
                 onClick={handleDownloadCsv}
                 disabled={downloading}
               >
                 {downloading ? "Downloading…" : "Download CSV"}
-              </button>
+              </SimsActionButton>
             </Can>
           )}
           <Can permission="sangat.write">
@@ -314,14 +319,14 @@ export default function SangatPage() {
       {view === "sangats" && selected.size > 0 && (
         <SelectionActionBar count={selected.size} onClear={clearSelection}>
           <Can permission="sangat.export" centreId={centreId}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-primary btn-sm"
               disabled={downloading}
               onClick={handleSelectedCsv}
             >
               {downloading ? "Preparing…" : "Export selected CSV"}
-            </button>
+            </SimsActionButton>
           </Can>
         </SelectionActionBar>
       )}
@@ -346,7 +351,7 @@ export default function SangatPage() {
       </div>
 
       {/* toolbar */}
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <div className="list-toolbar">
           <div className="searchbar list-toolbar-search">
             <Icon name="search" />
@@ -379,7 +384,7 @@ export default function SangatPage() {
             </button>
           </div>
           {view === "sangats" && (
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => setShowFilters((v) => !v)}
@@ -389,15 +394,15 @@ export default function SangatPage() {
               {activeFilterCount > 0 && (
                 <span className="filter-count">{activeFilterCount}</span>
               )}
-            </button>
+            </SimsActionButton>
           )}
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={clearAllFilters}
           >
             Clear All
-          </button>
+          </SimsActionButton>
         </div>
         {view === "sangats" && showFilters && (
           <div className="filter-panel">
@@ -470,7 +475,7 @@ export default function SangatPage() {
             </span>
           </div>
         )}
-      </div>
+      </SimsSurface>
 
       {view === "sangats" ? (
         <>
@@ -482,8 +487,8 @@ export default function SangatPage() {
             onPage={setPage}
             style={{ marginBottom: 12 }}
           />
-          <div className="card" style={{ overflow: "hidden" }}>
-            <table className="tbl">
+          <SimsSurface className="card" style={{ overflow: "hidden" }}>
+            <SimsRecordsTable className="tbl">
               <thead>
                 <tr>
                   <th style={{ width: 42 }}>
@@ -637,8 +642,8 @@ export default function SangatPage() {
                   );
                 })}
               </tbody>
-            </table>
-          </div>
+            </SimsRecordsTable>
+          </SimsSurface>
           <Pagination
             page={page}
             pageSize={PAGE_SIZE}
@@ -710,36 +715,45 @@ function Households({
 
   if (isLoading) {
     return (
-      <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
+      <SimsSurface
+        className="empty card card-pad"
+        style={{ padding: "50px 30px" }}
+      >
         <span className="faint">Loading households…</span>
-      </div>
+      </SimsSurface>
     );
   }
   if (isError) {
     return (
-      <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
+      <SimsSurface
+        className="empty card card-pad"
+        style={{ padding: "50px 30px" }}
+      >
         <div className="col" style={{ alignItems: "center", gap: 10 }}>
           <span className="faint">Could not load households.</span>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={onRetry}
           >
             Try again
-          </button>
+          </SimsActionButton>
         </div>
-      </div>
+      </SimsSurface>
     );
   }
   if (!families || families.length === 0) {
     return (
-      <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
+      <SimsSurface
+        className="empty card card-pad"
+        style={{ padding: "50px 30px" }}
+      >
         <span className="faint">
           {search
             ? "No households match your search."
             : "No households recorded for this centre."}
         </span>
-      </div>
+      </SimsSurface>
     );
   }
   return (
@@ -762,7 +776,7 @@ function Households({
       {families.map((f) => {
         const title = familyFriendlyName(surnamesFromMembers(f.sangats));
         return (
-          <div key={f.id} className="card card-pad">
+          <SimsSurface key={f.id} className="card card-pad">
             <div className="row" style={{ gap: 12, marginBottom: 12 }}>
               <div className="grow" style={{ flex: 1, minWidth: 0 }}>
                 {/* The title is the link, not the card: the card holds its own
@@ -794,7 +808,7 @@ function Households({
                   without one. */}
               {f.sangat_count === 0 && (
                 <Can permission="person.delete">
-                  <button
+                  <SimsActionButton
                     type="button"
                     className="btn btn-ghost btn-sm"
                     aria-label={`Delete the ${title} household`}
@@ -809,7 +823,7 @@ function Households({
                     }
                   >
                     <Icon name="trash" style={{ width: 15, height: 15 }} />
-                  </button>
+                  </SimsActionButton>
                 </Can>
               )}
             </div>
@@ -865,7 +879,7 @@ function Households({
                 );
               })}
             </div>
-          </div>
+          </SimsSurface>
         );
       })}
       <HouseholdDeleteDialog
@@ -926,13 +940,13 @@ function HouseholdDeleteDialog({
 
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="card card-pad" style={{ flex: 1, minWidth: 180 }}>
+    <SimsSurface className="card card-pad" style={{ flex: 1, minWidth: 180 }}>
       <div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>
         {label}
       </div>
       <div className="stat-num" style={{ marginTop: 6 }}>
         {value}
       </div>
-    </div>
+    </SimsSurface>
   );
 }

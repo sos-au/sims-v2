@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import type { TourHost } from "@/lib/tour-allocation";
 import type { AllocationAttendanceWindow } from "@/lib/tour-allocation-api";
+import { MaterialProvider } from "@/components/providers/material-provider";
 import { AllocationRoster } from "./roster";
 
 const mutate = vi.hoisted(() => vi.fn());
@@ -103,6 +104,7 @@ function setup(
       canPlanDemand={false}
       accessKey="test"
     />,
+    { wrapper: MaterialProvider },
   );
 }
 beforeEach(() => vi.resetAllMocks());

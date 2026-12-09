@@ -1,6 +1,9 @@
 "use client";
 
 import * as React from "react";
+import Button from "@mui/material/Button";
+import Paper from "@mui/material/Paper";
+import Typography from "@mui/material/Typography";
 import Image from "next/image";
 import Link from "next/link";
 import axios from "axios";
@@ -287,9 +290,15 @@ const backLinkStyle: React.CSSProperties = {
 
 function BackToSims({ className }: { className?: string } = {}) {
   return (
-    <Link className={className} href="/" style={backLinkStyle}>
+    <Button
+      component={Link}
+      variant="text"
+      className={className}
+      href="/"
+      style={backLinkStyle}
+    >
       Back to SIMS
-    </Link>
+    </Button>
   );
 }
 
@@ -304,9 +313,13 @@ function EmptyState() {
       }}
     >
       <div style={{ flex: 1, paddingTop: 10 }}>
-        <h1 style={{ margin: 0, fontSize: 24, lineHeight: 1.15 }}>
+        <Typography
+          component="h1"
+          variant="h5"
+          style={{ margin: 0, fontSize: 24, lineHeight: 1.15 }}
+        >
           Ready to scan
-        </h1>
+        </Typography>
         <p style={{ margin: "8px 0 0", fontSize: 16 }}>
           Scan a sevadar card with your phone camera.
         </p>
@@ -527,7 +540,10 @@ export function QrCheckIn({
         overflowWrap: "anywhere",
       }}
     >
-      <section
+      <Paper
+        component="section"
+        elevation={0}
+        square
         aria-label="QR check-in"
         style={{
           display: "flex",
@@ -566,7 +582,7 @@ export function QrCheckIn({
         ) : kioskMode ? null : (
           <EmptyState />
         )}
-      </section>
+      </Paper>
     </main>
   );
 }
@@ -725,7 +741,10 @@ function PreviewActions({
   }
   return (
     <div className="qr-check-in-actions">
-      <button
+      <Button
+        variant="contained"
+        size="large"
+        disableElevation
         className="btn btn-primary qr-check-in-action"
         type="button"
         onClick={onConfirm}
@@ -738,15 +757,17 @@ function PreviewActions({
           : checkedIn
             ? "Check out"
             : "Check in"}
-      </button>
-      <button
+      </Button>
+      <Button
+        variant="text"
+        size="large"
         className="btn btn-ghost qr-check-in-cancel"
         type="button"
         onClick={onCancel}
         disabled={pending}
       >
         Cancel
-      </button>
+      </Button>
     </div>
   );
 }
@@ -820,13 +841,16 @@ function OutcomeCard({
         <div className="qr-check-in-outcome-footer">
           {onRetry && (
             <div className="qr-check-in-outcome-actions">
-              <button
+              <Button
+                variant="contained"
+                size="large"
+                disableElevation
                 className="btn btn-primary qr-check-in-action"
                 type="button"
                 onClick={onRetry}
               >
                 Retry
-              </button>
+              </Button>
             </div>
           )}
           <div className="qr-check-in-outcome-navigation">

@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { Icon } from "@/components/icon";
 import { useApprovalFlow } from "@/components/attendance/approval-needed-dialog";
@@ -51,7 +52,7 @@ export function CheckInButton({ sevadarId }: { sevadarId: string }) {
 
   return (
     <>
-      <button
+      <SimsActionButton
         ref={buttonRef}
         className={`btn btn-sm sevadar-check-in ${checkedIn ? "is-checked-in" : ""}`}
         onClick={act}
@@ -62,7 +63,7 @@ export function CheckInButton({ sevadarId }: { sevadarId: string }) {
           style={{ width: 15, height: 15 }}
         />{" "}
         {busy ? "Saving…" : checkedIn ? "Check out" : "Check in now"}
-      </button>
+      </SimsActionButton>
       {approval.dialog}
     </>
   );

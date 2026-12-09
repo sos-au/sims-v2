@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { useCentre } from "@/components/centre-context";
@@ -121,7 +125,7 @@ export function PlacementsSection({
       canInCentre("sevadar.write", row.centre_id));
 
   return (
-    <div className="card card-pad">
+    <SimsSurface className="card card-pad">
       <div
         className="row"
         style={{ justifyContent: "space-between", marginBottom: 6 }}
@@ -130,13 +134,13 @@ export function PlacementsSection({
           Placement history
         </h2>
         {canCreatePlacement && selectableCentres.length > 0 && (
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-primary btn-sm"
             onClick={() => setAdding((v) => !v)}
           >
             {adding ? "Cancel" : "+ Add placement"}
-          </button>
+          </SimsActionButton>
         )}
       </div>
 
@@ -195,7 +199,7 @@ export function PlacementsSection({
               style={{ ...inputStyle, display: "block", marginTop: 5 }}
             />
           </label>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-primary btn-sm"
             disabled={!targetCentreId || createPlacement.isPending}
@@ -203,7 +207,7 @@ export function PlacementsSection({
             style={{ whiteSpace: "nowrap" }}
           >
             {createPlacement.isPending ? "Saving…" : "+ Add"}
-          </button>
+          </SimsActionButton>
         </div>
       )}
 
@@ -268,23 +272,23 @@ export function PlacementsSection({
             <div className="faint">{row.reason || "—"}</div>
             <div className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
               {canCreatePlacement && row.status === "ACTIVE" && (
-                <button
+                <SimsActionButton
                   type="button"
                   className="btn btn-sm btn-ghost"
                   onClick={() => onExportHandoff(row)}
                 >
                   Export
-                </button>
+                </SimsActionButton>
               )}
               {canEnd(row) && (
-                <button
+                <SimsActionButton
                   type="button"
                   className="btn btn-sm btn-ghost"
                   disabled={endPlacement.isPending}
                   onClick={() => onEnd(row)}
                 >
                   End
-                </button>
+                </SimsActionButton>
               )}
             </div>
           </div>
@@ -306,7 +310,7 @@ export function PlacementsSection({
         pending={endPlacement.isPending}
         onConfirm={confirmEnd}
       />
-    </div>
+    </SimsSurface>
   );
 }
 
@@ -381,7 +385,7 @@ export function PlacementsSummary({
   };
 
   return (
-    <div className="card card-pad">
+    <SimsSurface className="card card-pad">
       <div
         className="row"
         style={{ justifyContent: "space-between", marginBottom: 10 }}
@@ -390,13 +394,13 @@ export function PlacementsSummary({
           Placements
         </h2>
         {canManage && (
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={onViewAll}
           >
             Add placement
-          </button>
+          </SimsActionButton>
         )}
       </div>
 
@@ -428,22 +432,22 @@ export function PlacementsSummary({
             </div>
           </div>
           <div className="row" style={{ gap: 8, flexShrink: 0 }}>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={onExportHandoff}
             >
               Export handoff
-            </button>
+            </SimsActionButton>
             {canEndCurrent && (
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost btn-sm"
                 disabled={endPlacement.isPending}
                 onClick={onEnd}
               >
                 End
-              </button>
+              </SimsActionButton>
             )}
           </div>
         </div>
@@ -485,7 +489,7 @@ export function PlacementsSummary({
         pending={endPlacement.isPending}
         onConfirm={confirmEnd}
       />
-    </div>
+    </SimsSurface>
   );
 }
 

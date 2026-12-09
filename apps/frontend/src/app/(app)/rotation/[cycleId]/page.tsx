@@ -5,6 +5,10 @@
  * Kanban / Table / Split layouts; moving a card optimistically updates the
  * summary; clicking a card opens the feedback Dialog (no drawers).
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -327,9 +331,12 @@ export default function RotationBoardPage() {
     return (
       <div className="page page-wide fade-in field-sheet field-sheet-list">
         {back}
-        <div className="empty card card-pad" style={{ padding: "70px 30px" }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ padding: "70px 30px" }}
+        >
           <span className="faint">Loading rotation…</span>
-        </div>
+        </SimsSurface>
       </div>
     );
   }
@@ -338,14 +345,17 @@ export default function RotationBoardPage() {
     return (
       <div className="page page-wide fade-in field-sheet field-sheet-list">
         {back}
-        <div className="empty card card-pad" style={{ padding: "70px 30px" }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ padding: "70px 30px" }}
+        >
           <h1 className="title" style={{ marginBottom: 8 }}>
             Rotation not found
           </h1>
           <p className="subtitle" style={{ margin: "0 auto" }}>
             This rotation cycle no longer exists.
           </p>
-        </div>
+        </SimsSurface>
       </div>
     );
   }
@@ -378,32 +388,35 @@ export default function RotationBoardPage() {
               <Icon name="history" /> History
             </Link>
           </Can>
-          <button
+          <SimsActionButton
             className="btn btn-ghost"
             disabled={deleteCycle.isPending}
             style={{ color: "var(--discont)" }}
             onClick={() => setDeleteOpen(true)}
           >
             <Icon name="x" /> Delete
-          </button>
+          </SimsActionButton>
           <Can permission="rotation.export" centreId={cycle?.centre_id}>
-            <button className="btn btn-ghost" onClick={() => setGenOpen(true)}>
+            <SimsActionButton
+              className="btn btn-ghost"
+              onClick={() => setGenOpen(true)}
+            >
               <Icon name="download" /> Feedback forms
-            </button>
-            <button
+            </SimsActionButton>
+            <SimsActionButton
               className="btn btn-ghost"
               onClick={() => setFinalRotationsOpen(true)}
             >
               <Icon name="download" /> Download final rotations
-            </button>
+            </SimsActionButton>
           </Can>
           {cycle.status !== "CONFIRMED" && cycle.status !== "COMPLETE" && (
-            <button
+            <SimsActionButton
               className="btn btn-ghost"
               onClick={() => setWaitlistOpen(true)}
             >
               <Icon name="plus" /> Bring in from waitlist
-            </button>
+            </SimsActionButton>
           )}
           <input
             ref={fileInputRef}
@@ -412,16 +425,16 @@ export default function RotationBoardPage() {
             style={{ display: "none" }}
             onChange={onUpload}
           />
-          <button
+          <SimsActionButton
             className="btn btn-ghost"
             disabled={uploadFeedback.isPending}
             onClick={() => fileInputRef.current?.click()}
           >
             <Icon name="upload" />{" "}
             {uploadFeedback.isPending ? "Uploading…" : "Upload feedback"}
-          </button>
+          </SimsActionButton>
           {!allFinalised && (
-            <button
+            <SimsActionButton
               className="btn btn-ghost"
               disabled={finaliseAll.isPending}
               onClick={handleFinaliseAll}
@@ -429,17 +442,17 @@ export default function RotationBoardPage() {
             >
               <Icon name="check" />{" "}
               {finaliseAll.isPending ? "Finalising…" : "Finalise all"}
-            </button>
+            </SimsActionButton>
           )}
-          <button
+          <SimsActionButton
             className="btn btn-primary"
             disabled={!allFinalised || confirmCycle.isPending}
             onClick={handleConfirm}
           >
             <Icon name="check" /> Confirm rotation
-          </button>
+          </SimsActionButton>
           {allocatedWaitlistIds.length > 0 && (
-            <button
+            <SimsActionButton
               className="btn btn-ghost"
               disabled={removeAllocated.isPending}
               onClick={handleRemoveAllocated}
@@ -449,7 +462,7 @@ export default function RotationBoardPage() {
               {removeAllocated.isPending
                 ? "Removing…"
                 : `Remove allocated (${allocatedWaitlistIds.length})`}
-            </button>
+            </SimsActionButton>
           )}
         </div>
       </div>
@@ -537,11 +550,14 @@ export default function RotationBoardPage() {
       </div>
 
       {propsLoading && (
-        <div className="empty card card-pad" style={{ padding: "50px 30px" }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ padding: "50px 30px" }}
+        >
           <span className="faint">
             Loading {cycle.total_proposals} proposals…
           </span>
-        </div>
+        </SimsSurface>
       )}
 
       {!propsLoading && layout === "kanban" && (

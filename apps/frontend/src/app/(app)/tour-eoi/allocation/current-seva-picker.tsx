@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import Autocomplete, { createFilterOptions } from "@mui/material/Autocomplete";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
-import { MaterialProvider } from "@/components/providers/material-provider";
 import type { currentSevaGroups } from "./roster-current-seva";
 import styles from "./current-seva-picker.module.css";
 
@@ -93,20 +92,18 @@ export function CurrentSevaPicker({
   );
   return (
     <div className={styles.currentArea} data-current-seva-picker="">
-      <MaterialProvider>
-        <SearchPicker
-          label="Current seva"
-          placeholder="Search areas…"
-          options={choices}
-          value={value}
-          onChange={onChange}
-        />
-        <CurrentSevaRefinement
-          group={groups.find((g) => g.value === value)}
-          value={subArea}
-          onChange={onSubAreaChange}
-        />
-      </MaterialProvider>
+      <SearchPicker
+        label="Current seva"
+        placeholder="Search areas…"
+        options={choices}
+        value={value}
+        onChange={onChange}
+      />
+      <CurrentSevaRefinement
+        group={groups.find((g) => g.value === value)}
+        value={subArea}
+        onChange={onSubAreaChange}
+      />
     </div>
   );
 }

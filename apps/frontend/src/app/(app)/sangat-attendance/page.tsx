@@ -8,6 +8,10 @@
  * the design has no separate "entry centre" picker; switch centre via the
  * global centre switcher instead).
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { normalizeApiError } from "@/lib/api-error";
@@ -398,14 +402,14 @@ export default function SangatAttendancePage() {
                 max={today}
               />
             </Field>
-            <button
+            <SimsActionButton
               className="btn btn-ghost"
               onClick={handleDownloadCsv}
               disabled={downloading}
             >
               <Icon name="download" />
               {downloading ? "Downloading…" : "Download CSV"}
-            </button>
+            </SimsActionButton>
           </div>
         </Can>
       </div>
@@ -495,7 +499,7 @@ export default function SangatAttendancePage() {
               ? "Saved against the selected centre and date."
               : "Enter at least one non-zero headcount to enable recording."}
           </p>
-          <button
+          <SimsActionButton
             className="btn btn-primary"
             type="submit"
             disabled={create.isPending || !canRecord}
@@ -506,7 +510,7 @@ export default function SangatAttendancePage() {
             }
           >
             {create.isPending ? "Saving…" : "Record attendance"}
-          </button>
+          </SimsActionButton>
         </div>
       </form>
 
@@ -524,7 +528,7 @@ export default function SangatAttendancePage() {
           aria-label="Recorded attendance table"
           tabIndex={0}
         >
-          <table className="tbl attendance-table">
+          <SimsRecordsTable className="tbl attendance-table">
             <thead>
               <tr>
                 <th>Date</th>
@@ -579,25 +583,25 @@ export default function SangatAttendancePage() {
                     <td className="faint">{r.comments}</td>
                     <td>
                       <div className="row" style={{ gap: 6 }}>
-                        <button
+                        <SimsActionButton
                           className="btn btn-ghost"
                           type="button"
                           onClick={() => setEditingId(r.id)}
                         >
                           Edit
-                        </button>
+                        </SimsActionButton>
                         <Can
                           permission="sangat_attendance.delete"
                           centreId={r.centre_id}
                         >
-                          <button
+                          <SimsActionButton
                             className="btn btn-ghost"
                             type="button"
                             onClick={() => setRemoveTarget(r)}
                             disabled={remove.isPending}
                           >
                             Delete
-                          </button>
+                          </SimsActionButton>
                         </Can>
                       </div>
                     </td>
@@ -605,7 +609,7 @@ export default function SangatAttendancePage() {
                 ),
               )}
             </tbody>
-          </table>
+          </SimsRecordsTable>
         </div>
       </section>
       <Pagination
@@ -767,7 +771,7 @@ function EditRow({
         />
       </td>
       <td className="row" style={{ gap: 6 }}>
-        <button
+        <SimsActionButton
           className="btn btn-primary"
           type="button"
           onClick={save}
@@ -777,10 +781,14 @@ function EditRow({
           }
         >
           Save
-        </button>
-        <button className="btn btn-ghost" type="button" onClick={onDone}>
+        </SimsActionButton>
+        <SimsActionButton
+          className="btn btn-ghost"
+          type="button"
+          onClick={onDone}
+        >
           Cancel
-        </button>
+        </SimsActionButton>
       </td>
     </tr>
   );

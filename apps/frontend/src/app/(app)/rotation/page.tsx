@@ -4,6 +4,11 @@
  * Rotation planner — INDEX. Lists the centre's rotation cycles in a table;
  * each row opens that cycle's board. "New rotation" launches the wizard.
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -81,11 +86,14 @@ export default function RotationIndexPage() {
       </div>
 
       {isLoading ? (
-        <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ padding: "60px 30px" }}
+        >
           <span className="faint">Loading rotations…</span>
-        </div>
+        </SimsSurface>
       ) : cycles.length === 0 ? (
-        <div
+        <SimsSurface
           className="empty card card-pad"
           style={{ padding: "70px 30px", textAlign: "center" }}
         >
@@ -99,10 +107,10 @@ export default function RotationIndexPage() {
           <Link className="btn btn-primary" href="/rotation/new">
             <Icon name="plus" /> New rotation
           </Link>
-        </div>
+        </SimsSurface>
       ) : (
-        <div className="card" style={{ overflow: "hidden" }}>
-          <table className="tbl">
+        <SimsSurface className="card" style={{ overflow: "hidden" }}>
+          <SimsRecordsTable className="tbl">
             <thead>
               <tr>
                 <th>Rotation</th>
@@ -152,7 +160,7 @@ export default function RotationIndexPage() {
                       className="row"
                       style={{ gap: 4, justifyContent: "flex-end" }}
                     >
-                      <button
+                      <SimsActionButton
                         className="btn btn-ghost btn-sm"
                         title="Delete rotation"
                         aria-label="Delete rotation"
@@ -164,7 +172,7 @@ export default function RotationIndexPage() {
                         style={{ color: "var(--discont)" }}
                       >
                         <Icon name="x" style={{ width: 15, height: 15 }} />
-                      </button>
+                      </SimsActionButton>
                       <Icon
                         name="chevRight"
                         style={{
@@ -178,8 +186,8 @@ export default function RotationIndexPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </SimsRecordsTable>
+        </SimsSurface>
       )}
       <ConfirmDialog
         open={deleteTarget !== null}
