@@ -201,20 +201,20 @@ function compactCard(withPlacements: boolean) {
       </table>
     </ApplicantReviewProvider>,
   );
+  const summary = screen
+    .getByRole("row")
+    .querySelector("[data-roster-compact-summary]");
+  return { onOpen, onMatch, summary };
+}
+
+it("summarises every allocated sub-area and discloses the same inline controls without moving focus", async () => {
+  const { onOpen, summary } = compactCard(true);
   const disclosure = screen.getByRole("button", {
-    name: `${withPlacements ? "Edit" : "Manage"} allocation for ${candidate.display_name}`,
+    name: "Edit allocation for Sample Applicant",
   });
   const controls = document.getElementById(
     disclosure.getAttribute("aria-controls")!,
   )!;
-  const summary = screen
-    .getByRole("row")
-    .querySelector("[data-roster-compact-summary]");
-  return { onOpen, onMatch, disclosure, controls, summary };
-}
-
-it("summarises every allocated sub-area and discloses the same inline controls without moving focus", async () => {
-  const { onOpen, disclosure, controls, summary } = compactCard(true);
   const user = userEvent.setup();
   expect(summary).toHaveTextContent(
     "Welcome desk (Sevadar) · Housekeeping / Caretaker (Sevadar)",
@@ -241,10 +241,18 @@ it("summarises every allocated sub-area and discloses the same inline controls w
 });
 
 it("keeps matching and review available for an unassigned guest without claiming availability", async () => {
-  const { onMatch, summary, controls } = compactCard(false);
+  const { onMatch, onOpen, summary } = compactCard(false);
   expect(summary).toHaveTextContent("Unassigned");
   expect(screen.getByText("Not recorded")).toBeInTheDocument();
-  expect(controls).toHaveAttribute("data-expanded", "false");
+  const assign = screen.getByRole("button", {
+    name: "Assign seva to Sample Guest",
+  });
+  expect(assign.closest("[data-roster-row-controls]")).toHaveAttribute(
+    "data-expanded",
+    "true",
+  );
+  await userEvent.click(assign);
+  expect(onOpen).toHaveBeenCalledWith(assign);
   await userEvent.click(
     screen.getByRole("button", { name: "Find match for Sample Guest" }),
   );
