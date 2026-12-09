@@ -114,17 +114,24 @@ function openMoreFilters() {
   if (more) fireEvent.click(more);
 }
 const changeFilter = (label: string, value: string) => {
-  if (
-    [
-      attendanceLabel,
-      "Age (approx.)",
-      "Current seva",
-      tourHistoryLabel,
-    ].includes(label)
-  )
+  if ([attendanceLabel, "Age (approx.)", tourHistoryLabel].includes(label))
     openMoreFilters();
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 };
+async function chooseCurrentSeva(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+) {
+  await user.click(
+    screen.getByLabelText("Current seva", { selector: "input" }),
+  );
+  const choices = within(await screen.findByRole("listbox"));
+  await user.click(choices.getByRole("option", { name }));
+}
+const currentSubArea = { name: "Current seva sub-area" };
+function expectNoCurrentSubArea() {
+  expect(screen.queryByLabelText(currentSubArea.name)).toBeNull();
+}
 it("keeps frequent filters visible and identifies hidden criteria without clearing them", () => {
   setup();
   expect(
@@ -528,7 +535,8 @@ it("supports one-sided and inclusive custom age bounds and selects only matching
   expect(shownApplicants()).toEqual(["Guest", "Older", "Volunteer"]);
   expect(mutate).not.toHaveBeenCalled();
 });
-it("shows matched history without expanding, falls back to initials if the photo fails and combines roster filters", () => {
+it("shows matched history without expanding, falls back to initials if the photo fails and combines roster filters", async () => {
+  const user = userEvent.setup();
   setup();
   const row = screen.getByRole("row", { name: /Select Test Volunteer/ });
   expect(within(row).getByRole("cell", { name: /8 days$/ })).toBeVisible();
@@ -545,7 +553,8 @@ it("shows matched history without expanding, falls back to initials if the photo
   const applicant = within(row).getByText(sample.display_name).closest("td");
   expect(applicant).not.toHaveTextContent("Verified EOI");
   expect(applicant).not.toHaveTextContent(sample.external_reference_id);
-  choose("Current seva", "area:Kitchen (Sunday)");
+  await chooseCurrentSeva(user, "Kitchen (Sunday)");
+  expectNoCurrentSubArea();
   choose(tourHistoryLabel, "area:Hall");
   choose("Allocation status", "assigned");
   choose("Search people", "12345");
@@ -561,13 +570,15 @@ it("shows matched history without expanding, falls back to initials if the photo
   ).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
   choose("Source centre", "adelaide");
-  choose("Current seva", "unmatched");
+  await chooseCurrentSeva(user, "No local SIMS match");
+  expectNoCurrentSubArea();
   expect(
     screen.getByRole("checkbox", { name: "Select Test Guest" }),
   ).toBeVisible();
   expect(mutate).not.toHaveBeenCalled();
 });
-it("summarises current seva by area and category and filters by the same labels", () => {
+it("shows current seva leaves and categories while the parent filter includes all leaves", async () => {
+  const user = userEvent.setup();
   const maintenance = {
     area: "Maintenance",
     category: "Property",
@@ -575,12 +586,15 @@ it("summarises current seva by area and category and filters by the same labels"
   };
   const transport = { area: "Transport", category: "Satsang", role: "SEVADAR" };
   setup((data) => {
-    data.candidates[0].existing_seva = [
-      { ...maintenance, sub_area: "Gardens" },
-      { ...transport, sub_area: "Sangat Pickup" },
-      { ...transport, sub_area: "Bus", role: "HEAD_SEVADAR" },
-      { ...transport, category: "Property", sub_area: "Vehicles" },
-    ];
+    data.candidates[0] = {
+      ...data.candidates[0],
+      existing_seva: [
+        { ...maintenance, sub_area: "Gardens" },
+        { ...transport, sub_area: "Sangat Pickup" },
+        { ...transport, sub_area: "Bus", role: "HEAD_SEVADAR" },
+        { ...transport, category: "Property", sub_area: "Vehicles" },
+      ],
+    };
     data.candidates.push(
       {
         ...sample,
@@ -612,20 +626,17 @@ it("summarises current seva by area and category and filters by the same labels"
       .closest("td")!;
   const volunteer = cell("Volunteer");
   for (const text of [
-    "Maintenance (Property)",
-    "Transport (Sunday)",
-    "Transport (Property)",
+    "Gardens (Property)",
+    "Sangat Pickup (Sunday)",
+    "Bus (Sunday)",
+    "Vehicles (Property)",
   ]) {
     expect(within(volunteer).getByText(text)).toBeVisible();
   }
-  expect(volunteer).not.toHaveTextContent(
-    /Gardens|Sangat Pickup|Bus|Vehicles|Sevadar|→/i,
-  );
+  expect(cell("Property")).toHaveTextContent("Transport (Property)");
   expect(cell("Guest")).toHaveTextContent(/Unavailable$/);
   expect(cell("Unknown")).toHaveTextContent(/Unavailable$/);
   expect(cell("None")).toHaveTextContent(/None recorded$/);
-  changeFilter(label, "");
-  const filter = screen.getByLabelText(label);
   for (const [name, people] of [
     ["Transport (Property)", ["Property", "Volunteer"]],
     ["Transport (Sunday)", ["Volunteer"]],
@@ -634,12 +645,177 @@ it("summarises current seva by area and category and filters by the same labels"
     ["Unavailable", ["Guest", "Unknown"]],
     ["No local SIMS match", ["Guest"]],
   ] as const) {
-    const option = within(filter).getByRole<HTMLOptionElement>("option", {
-      name,
-    });
-    changeFilter(label, option.value);
+    await chooseCurrentSeva(user, name);
     expect(shownApplicants()).toEqual(people);
   }
+});
+it("filters ordinary seva sub-areas on the roster by the same parent and category, independently of tour allocations", async () => {
+  const user = userEvent.setup();
+  const ushering = { category: "Satsang", area: "Ushering", role: "SEVADAR" };
+  const inside = { ...ushering, sub_area: "Inside Ushering" };
+  const outside = { ...ushering, sub_area: "Outside Ushering" };
+  setup((data) => {
+    const candidate = (
+      name: string,
+      existing_seva: TourAllocationWorkspace["candidates"][number]["existing_seva"],
+    ) => ({
+      ...sample,
+      display_name: "Test " + name,
+      sevadar_id: "s-" + name,
+      submission_id: "e-" + name,
+      existing_seva,
+    });
+    data.candidates = [
+      candidate("Inside", [inside, { ...inside, role: "HEAD_SEVADAR" }]),
+      candidate("Outside", [outside]),
+      candidate("Multiple", [outside, { ...inside, category: "Property" }]),
+      candidate("Other", [{ ...inside, area: "Reception" }]),
+      candidate("Parent only", [ushering]),
+      {
+        ...data.candidates[1],
+        existing_seva: [inside, { ...ushering, sub_area: "Guest only" }],
+      },
+    ];
+    // The Outside volunteer is *allocated* Inside for this tour.
+    const eventLabel = "Master Tour / Ushering / Inside Ushering";
+    data.targets[0] = {
+      ...data.targets[0],
+      label: eventLabel,
+    };
+    data.assignments[0] = {
+      ...data.assignments[0],
+      submission_id: "e-Outside",
+      sevadar_id: "s-Outside",
+      display_name: "Test Outside",
+      target_label: eventLabel,
+    };
+  });
+  const parent = screen.getByLabelText("Current seva", { selector: "input" });
+  expect(parent).toHaveAttribute("role", "combobox");
+  expectNoCurrentSubArea();
+  expect(screen.getByRole("button", { name: /^More filters/ })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await user.type(parent, "outside");
+  expect(
+    screen.queryByRole("option", { name: "Reception (Sunday)" }),
+  ).toBeNull();
+  await user.click(
+    await screen.findByRole("option", { name: "Ushering (Sunday)" }),
+  );
+  const leafChoices = () => within(screen.getByRole("group", currentSubArea));
+  const button = (name: string) => leafChoices().getByRole("button", { name });
+  expect(leafChoices().getAllByRole("button")).toHaveLength(3);
+  expect(button("All sub-areas")).toHaveAttribute("aria-pressed", "true");
+  expect(shownApplicants()).toEqual([
+    "Inside",
+    "Multiple",
+    "Outside",
+    "Parent only",
+  ]);
+
+  await user.click(button("Inside Ushering"));
+  expect(button("Inside Ushering")).toHaveAttribute("aria-pressed", "true");
+  expect(shownApplicants()).toEqual(["Inside"]);
+  const row = within(screen.getByRole("row", { name: /Select Test Inside/ }));
+  const cell = row.getByText("Current seva").closest("td")!;
+  expect(within(cell).getAllByText("Inside Ushering (Sunday)")).toHaveLength(1);
+  await user.click(button("Outside Ushering"));
+  expect(shownApplicants()).toEqual(["Multiple", "Outside"]);
+
+  await user.click(button("All sub-areas"));
+  expect(parent).toHaveValue("Ushering (Sunday)");
+  expect(shownApplicants()).toEqual([
+    "Inside",
+    "Multiple",
+    "Outside",
+    "Parent only",
+  ]);
+  await user.click(button("Outside Ushering"));
+  await chooseCurrentSeva(user, "Ushering (Property)");
+  expect(button("All sub-areas")).toHaveAttribute("aria-pressed", "true");
+  expect(
+    leafChoices().queryByRole("button", { name: "Outside Ushering" }),
+  ).toBeNull();
+  expect(shownApplicants()).toEqual(["Multiple"]);
+  await user.click(button("Inside Ushering"));
+  // The same named leaf under another parent is a different selection.
+  await chooseCurrentSeva(user, "Reception (Sunday)");
+  expect(button("All sub-areas")).toHaveAttribute("aria-pressed", "true");
+  await user.click(button("Inside Ushering"));
+  expect(shownApplicants()).toEqual(["Other"]);
+
+  changeFilter("Source centre", "melbourne");
+  await user.click(parent);
+  await user.click(screen.getByRole("button", { name: "Clear current seva" }));
+  expect(parent).toHaveValue("");
+  expectNoCurrentSubArea();
+  expect(screen.getByLabelText("Source centre")).toHaveValue("melbourne");
+  expect(shownApplicants()).toEqual([
+    "Inside",
+    "Multiple",
+    "Other",
+    "Outside",
+    "Parent only",
+  ]);
+  await user.keyboard("{Escape}");
+  await chooseCurrentSeva(user, "Ushering (Sunday)");
+  await user.click(button("Outside Ushering"));
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expectNoCurrentSubArea();
+  expect(shownApplicants()).toEqual([
+    "Guest",
+    "Inside",
+    "Multiple",
+    "Other",
+    "Outside",
+    "Parent only",
+  ]);
+  expect(mutate).not.toHaveBeenCalled();
+});
+it("searches larger current seva sub-area lists and hides the second control when the leaf just repeats the area", async () => {
+  const user = userEvent.setup();
+  const facilities = {
+    area: "Facilities",
+    category: "Property",
+    role: "SEVADAR",
+  };
+  setup((data) => {
+    data.candidates = [
+      ...Array.from({ length: 6 }, (_, i) => ({
+        ...sample,
+        display_name: "Test Room " + (i + 1),
+        submission_id: "e-room-" + i,
+        sevadar_id: "s-room-" + i,
+        existing_seva: [{ ...facilities, sub_area: "Room " + (i + 1) }],
+      })),
+      {
+        ...sample,
+        display_name: "Test Library",
+        existing_seva: [
+          { ...facilities, area: "Library", sub_area: "Library" },
+        ],
+      },
+    ];
+  });
+  await chooseCurrentSeva(user, "Facilities (Property)");
+  expect(screen.queryByRole("group", currentSubArea)).toBeNull();
+  const leaf = screen.getByLabelText(currentSubArea.name, {
+    selector: "input",
+  });
+  expect(leaf).toHaveAttribute("role", "combobox");
+  await user.type(leaf, "6");
+  const list = within(await screen.findByRole("listbox"));
+  expect(list.queryByRole("option", { name: "Room 1" })).toBeNull();
+  await user.click(list.getByRole("option", { name: "Room 6" }));
+  expect(shownApplicants()).toEqual(["Room 6"]);
+  await chooseCurrentSeva(user, "Library (Property)");
+  expectNoCurrentSubArea();
+  expect(shownApplicants()).toEqual(["Library"]);
+  await chooseCurrentSeva(user, "Facilities (Property)");
+  expect(shownApplicants()).toHaveLength(6);
+  expect(mutate).not.toHaveBeenCalled();
 });
 it("preselects the only allocated area and lets the planner cancel without removing it", async () => {
   setup();

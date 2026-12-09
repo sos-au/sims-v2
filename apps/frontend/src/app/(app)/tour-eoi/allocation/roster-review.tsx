@@ -17,6 +17,14 @@ import {
 import { ApplicantAvatar } from "./applicant-avatar";
 import { tourRoleLabel, type TourHost } from "@/lib/tour-allocation";
 import styles from "./workspace.module.css";
+import { CurrentSevaPicker } from "./current-seva-picker";
+import {
+  currentSeva,
+  currentSevaDisplay,
+  currentSevaGroups,
+  matchesCurrentSeva,
+  missingAreaLabel,
+} from "./roster-current-seva";
 
 type Candidate = TourAllocationWorkspace["candidates"][number];
 type Placement = TourAllocationWorkspace["assignments"][number];
@@ -31,13 +39,11 @@ export const initialFilters = {
   attendanceCount: "",
   attendanceUpper: "",
   current: "",
+  currentSubArea: "",
   previous: "",
   placement: "",
 };
 export type Filters = typeof initialFilters;
-type Seva = NonNullable<Candidate["existing_seva"]>[number];
-
-const missingAreaLabel = "Area not recorded";
 export const lastTourSevaLabel = "Last Tour Seva";
 export function attendanceWindowLabel(window: AllocationAttendanceWindow) {
   const period =
@@ -47,20 +53,6 @@ export function attendanceWindowLabel(window: AllocationAttendanceWindow) {
           window.period
         ];
   return `Attendance (${period})`;
-}
-function currentSevaLabel(s: Seva) {
-  const area = s.area?.trim() || missingAreaLabel;
-  const category = s.category?.trim();
-  switch (category?.toLowerCase()) {
-    case "satsang":
-    case "sunday":
-    case "sunday satsang":
-      return area + " (Sunday)";
-    case "property":
-      return area + " (Property)";
-    default:
-      return category ? area + " (" + category + ")" : area;
-  }
 }
 function lastTourAreas(
   c: Candidate,
@@ -127,11 +119,7 @@ export function reviewOptions(data: TourAllocationWorkspace) {
   const previous = data.candidates.flatMap(lastTourAreas);
   return {
     centres: centreOptions(data),
-    current: unique(
-      data.candidates.flatMap(
-        (c) => currentSeva(c)?.map(currentSevaLabel) ?? [],
-      ),
-    ),
+    current: currentSevaGroups(data.candidates),
     previous: unique(
       previous.flatMap(({ value, label }) =>
         value.startsWith("area:") ? [label] : [],
@@ -139,19 +127,6 @@ export function reviewOptions(data: TourAllocationWorkspace) {
     ),
     missingPreviousArea: previous.some(({ value }) => value === "missing-area"),
   };
-}
-function currentSeva(c: Candidate) {
-  return c.sevadar_id ? (c.existing_seva ?? null) : null;
-}
-function matchesSeva(filter: string, c: Candidate) {
-  if (!filter) return true;
-  if (filter === "unmatched") return !c.sevadar_id;
-  const recorded = currentSeva(c);
-  if (filter === "unavailable") return recorded === null;
-  if (recorded === null) return false;
-  return filter === "none"
-    ? !recorded.length
-    : recorded.some((s) => "area:" + currentSevaLabel(s) === filter);
 }
 function recordedDays(c: Candidate) {
   return c.sevadar_id ? (c.attendance_12m ?? null) : null;
@@ -217,7 +192,7 @@ export function matchesApplicant(
     (!f.availability || f.availability === c.availability) &&
     matchesAge(applicantAge(c)) &&
     matchesAttendance(c, f) &&
-    matchesSeva(f.current, c) &&
+    matchesCurrentSeva(c, f.current, f.currentSubArea) &&
     (!f.previous ||
       lastTourAreas(c).some(
         ({ value }) =>
@@ -283,6 +258,8 @@ export function ReviewFilters({
     filters.centre ||
     (!allocationsView &&
       (filters.availability ||
+        filters.current ||
+        filters.currentSubArea ||
         filters.placement ||
         detailFilters.length ||
         dates ||
@@ -345,6 +322,13 @@ export function ReviewFilters({
                 <option value="assigned">Assigned</option>
               </select>
             </Field>
+            <CurrentSevaPicker
+              groups={options.current}
+              value={filters.current}
+              onChange={(value) => update("current", value)}
+              subArea={filters.currentSubArea}
+              onSubAreaChange={(value) => update("currentSubArea", value)}
+            />
             {attendanceWindow && onAttendanceWindow && (
               <Field label="Attendance period">
                 <select
@@ -564,15 +548,6 @@ export function ReviewFilters({
                 </div>
               )}
             </div>
-            <Field label="Current seva">
-              <select
-                style={inputStyle}
-                value={filters.current}
-                onChange={(e) => update("current", e.target.value)}
-              >
-                <SevaOptions areas={options.current} />
-              </select>
-            </Field>
             <Field label={lastTourSevaLabel}>
               <select
                 style={inputStyle}
@@ -625,26 +600,21 @@ function filterSummaries(f: Filters) {
           "Unknown");
     items.push({ key: "ageBand", label: `Age: ${value}` });
   }
-  for (const [key, prefix] of [
-    ["current", "Current seva"],
-    ["previous", lastTourSevaLabel],
-  ] as const) {
-    if (f[key]) {
-      const value =
-        f[key] === "none"
-          ? "None recorded"
-          : f[key] === "unmatched"
-            ? "No local SIMS match"
-            : f[key] === "unavailable"
-              ? "Unavailable"
-              : f[key] === "missing-area"
-                ? missingAreaLabel
-                : f[key].replace(/^area:/, "");
-      items.push({
-        key,
-        label: `${prefix}: ${value}`,
-      });
-    }
+  if (f.previous) {
+    const value =
+      f.previous === "none"
+        ? "None recorded"
+        : f.previous === "unmatched"
+          ? "No local SIMS match"
+          : f.previous === "unavailable"
+            ? "Unavailable"
+            : f.previous === "missing-area"
+              ? missingAreaLabel
+              : f.previous.replace(/^area:/, "");
+    items.push({
+      key: "previous",
+      label: `${lastTourSevaLabel}: ${value}`,
+    });
   }
   return items;
 }
@@ -806,7 +776,7 @@ export function ReviewRow({
         <span className={styles.mobileLabel}>Current seva</span>
         {current !== null
           ? current.length
-            ? [...new Set(current.map(currentSevaLabel))].map((label) => (
+            ? [...new Set(current.map(currentSevaDisplay))].map((label) => (
                 <div className={styles.sevaItem} key={label}>
                   {label}
                 </div>
