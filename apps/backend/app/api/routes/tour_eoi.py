@@ -109,7 +109,7 @@ _MAX_AGE = 120
 _ATTENDANCE_PERIOD_MONTHS = {"12m": 12, "6m": 6, "1m": 1}
 # ISO weekday (Monday = 1 … Sunday = 7) of the centre-local business day.
 _ISO_WEEKDAY = {"saturday": 6, "sunday": 7}
-_GENDER_CODES = {GenderEnum.MALE.value: "M", GenderEnum.FEMALE.value: "F"}
+_GENDER_CODES: dict[str, GenderFilter] = {GenderEnum.MALE.value: "M", GenderEnum.FEMALE.value: "F"}
 # Attendance Register is admin noise; Pool is a real Property team and is listed.
 EXCLUDED_SEVA_AREA_NAMES = {"attendance register"}
 TOUR_EOI_SEVA_CATEGORIES = ("Satsang", "Property")
@@ -552,7 +552,7 @@ def _age(birth_year: int | None, this_year: int) -> int | None:
     return None if birth_year is None else this_year - birth_year
 
 
-def _gender(value: str | None) -> str | None:
+def _gender(value: str | None) -> GenderFilter | None:
     return _GENDER_CODES.get(value or "")
 
 

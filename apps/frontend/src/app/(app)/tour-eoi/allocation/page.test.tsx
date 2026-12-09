@@ -18,7 +18,8 @@ import type { AllocationAttendanceWindow } from "@/lib/tour-allocation-api";
 
 async function chooseParking() {
   const user = userEvent.setup();
-  await user.click(screen.getByRole("combobox", { name: "Seva area" }));
+  const picker = screen.getByRole("combobox", { name: "Seva area" });
+  if (picker.getAttribute("aria-expanded") !== "true") await user.click(picker);
   await user.click(await screen.findByRole("option", { name: /^Parking/i }));
 }
 
@@ -142,9 +143,9 @@ describe("Tour EOI allocation", () => {
       },
     );
     const view = render(boardView());
+    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
     const period = screen.getByRole("combobox", { name: "Attendance period" });
     expect(period).toHaveValue("12m");
-    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
     fireEvent.change(
       screen.getByRole("combobox", { name: "Attendance (last 12 months)" }),
       { target: { value: "gte" } },
@@ -186,7 +187,9 @@ describe("Tour EOI allocation", () => {
     expect(screen.getByLabelText("Attendance count")).toHaveValue(2);
     expect(screen.queryByLabelText("Select Person a")).toBeNull();
     expect(screen.getByLabelText("Select Person b")).toBeVisible();
-    expect(screen.getByText("0 selected")).toBeVisible();
+    expect(
+      screen.queryByRole("group", { name: "Roster selection" }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(period).toHaveValue("12m");
     expect(screen.getByLabelText("Select Person a")).toBeVisible();
@@ -194,6 +197,7 @@ describe("Tour EOI allocation", () => {
   });
   it("can change the attendance period without applying a count comparison", () => {
     render(boardView());
+    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
     const period = screen.getByLabelText("Attendance period");
     for (const [value, title] of [
       ["6m", "last 6 months"],
@@ -442,7 +446,9 @@ describe("Tour EOI allocation", () => {
     view.rerender(boardView("perth"));
     expect(screen.getByText("WA a")).toBeVisible();
     expect(screen.queryByText("Person a")).toBeNull();
-    expect(screen.getByText("0 selected")).toBeVisible();
+    expect(
+      screen.queryByRole("group", { name: "Roster selection" }),
+    ).toBeNull();
     expect(mock.change).not.toHaveBeenCalled();
   });
   it("sends selected identities to the bulk operation only after choosing a target with enough places", async () => {
@@ -516,6 +522,7 @@ describe("Tour EOI allocation", () => {
           within(row).getByRole("button", { name: "Assign seva to Person a" }),
         );
       }
+      await chooseParking();
       const role = screen.getByRole("combobox", { name: "Seva role" });
       const offered = Array.from(
         (role as HTMLSelectElement).options,
@@ -540,7 +547,6 @@ describe("Tour EOI allocation", () => {
       ]);
       expect(role).toHaveValue("SEVADAR");
       await userEvent.selectOptions(role, "SECONDARY_AFTER");
-      await chooseParking();
       fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
       await waitFor(() =>
         expect(mock.change).toHaveBeenCalledWith({
@@ -560,10 +566,9 @@ describe("Tour EOI allocation", () => {
   it("retains the standard three roles in the Perth roster", () => {
     render(boardView("perth"));
     const row = screen.getByLabelText("Select WA a").closest("tr")!;
-    fireEvent.click(
-      within(row).getByRole("button", { name: "Assign seva to WA a" }),
-    );
-    const role = screen.getByRole("combobox", { name: "Seva role" });
+    const role = within(row).getByRole("combobox", {
+      name: "Role for new allocation for WA a",
+    });
     expect(
       Array.from((role as HTMLSelectElement).options, (o) => o.text),
     ).toEqual(["Sevadar", "Head Incharge", "Second Incharge"]);
@@ -592,7 +597,11 @@ describe("Tour EOI allocation", () => {
       ];
       mock.board.mockReturnValue({ data });
       render(boardView(host));
-      expect(screen.getByText(`Role: ${label}`)).toBeVisible();
+      expect(
+        within(
+          screen.getByRole("group", { name: "Saved allocation: Parking" }),
+        ).getByText(label),
+      ).toBeVisible();
       fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
       expect(screen.getByText(`Role: ${label}`)).toBeVisible();
       fireEvent.click(screen.getByRole("button", { name: "Edit" }));
@@ -619,7 +628,7 @@ describe("Tour EOI allocation", () => {
       );
     },
   );
-  it("selects every matching EOI across pages and clears the full selection from a later page", () => {
+  it("selects all matching EOIs within the limit and leaves other source centres unselected", () => {
     const data = boardWithApplicants(33);
     data.candidates[0].source_centre_id = "adelaide";
     data.candidates[0].source_centre_name = "Adelaide";
@@ -633,42 +642,45 @@ describe("Tour EOI allocation", () => {
     });
     fireEvent.click(screen.getByLabelText("Select Applicant 2"));
     expect(header).toBePartiallyChecked();
-    fireEvent.click(header);
-    expect(header).toBeChecked();
-    expect(screen.getByText("25 selected")).toBeVisible();
     fireEvent.click(
       screen.getByRole("button", { name: "Select all 32 matching" }),
     );
+    expect(header).toBeChecked();
     expect(screen.getByText("32 selected")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByLabelText("Select Applicant 33")).toBeChecked();
+    fireEvent.change(screen.getByLabelText("Source centre"), {
+      target: { value: "" },
+    });
+    expect(header).toBePartiallyChecked();
+    expect(screen.getByLabelText("Select Applicant 1")).not.toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(header).not.toBeChecked();
     expect(header).not.toBePartiallyChecked();
     expect(screen.getByLabelText("Select Applicant 33")).not.toBeChecked();
-    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
     expect(screen.getByLabelText("Select Applicant 2")).not.toBeChecked();
     expect(mock.change).not.toHaveBeenCalled();
   });
   it("preserves the selection across filters and warns when assigning hidden people", () => {
-    mock.board.mockReturnValue({ data: boardWithApplicants(27) });
+    mock.board.mockReturnValue({ data: boardWithApplicants(101) });
     render(boardView());
     const header = screen.getByRole("checkbox", {
       name: "Select this page",
     });
     fireEvent.click(header);
     fireEvent.change(screen.getByLabelText("Search people"), {
-      target: { value: "Applicant 27" },
+      target: { value: "Applicant 101" },
     });
     expect(header).not.toBeChecked();
     expect(header).not.toBePartiallyChecked();
-    expect(screen.getByLabelText("Select Applicant 27")).not.toBeChecked();
+    expect(screen.getByLabelText("Select Applicant 101")).not.toBeChecked();
     expect(
-      screen.getByText("25 selected · 25 hidden by current filters"),
+      screen.getByText(
+        "100 selected · 100 hidden by current filters · 100-person limit reached",
+      ),
     ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
     expect(
-      screen.getByRole("heading", { name: "Assign seva to 25 selected" }),
+      screen.getByRole("heading", { name: "Assign seva to 100 selected" }),
     ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.change(screen.getByLabelText("Search people"), {
@@ -678,7 +690,7 @@ describe("Tour EOI allocation", () => {
     expect(mock.change).not.toHaveBeenCalled();
   });
   it("caps cross-page selection at 100 and can assign just the current page", async () => {
-    mock.board.mockReturnValue({ data: boardWithApplicants(101) });
+    mock.board.mockReturnValue({ data: boardWithApplicants(103) });
     render(boardView());
     const header = screen.getByRole("checkbox", {
       name: "Select this page",
@@ -687,15 +699,19 @@ describe("Tour EOI allocation", () => {
       screen.getByRole("button", { name: "Add next 100 matching" }),
     );
     expect(header).toBeChecked();
+    expect(screen.getByLabelText("Select Applicant 100")).toBeChecked();
+    expect(screen.queryByLabelText("Select Applicant 101")).toBeNull();
     expect(
       screen.getByText("100 selected · 100-person limit reached"),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Assign seva" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(header).toBeDisabled();
+    expect(screen.getByLabelText("Select Applicant 101")).not.toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     fireEvent.click(header);
     expect(header).toBeChecked();
-    expect(screen.getByText("25 selected")).toBeVisible();
+    expect(screen.getByText("3 selected")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
     await chooseParking();
     expect(mock.change).not.toHaveBeenCalled();
@@ -707,7 +723,7 @@ describe("Tour EOI allocation", () => {
           target_id: "t",
           role: "SEVADAR",
           notes: "",
-          submission_ids: Array.from({ length: 25 }, (_, i) => `eoi-${26 + i}`),
+          submission_ids: ["eoi-101", "eoi-102", "eoi-103"],
         },
       }),
     );
@@ -808,9 +824,7 @@ describe("Tour EOI allocation", () => {
     ];
     mock.board.mockReturnValue({ data });
     render(boardView());
-    fireEvent.change(screen.getByLabelText("Allocation status"), {
-      target: { value: "unassigned" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Unassigned" }));
     expect(screen.queryByLabelText("Select Person a")).toBeNull();
     expect(screen.getByLabelText("Select Person b")).toBeVisible();
     fireEvent.click(screen.getByLabelText("Select Person b"));
@@ -952,9 +966,9 @@ describe("Tour EOI allocation", () => {
     mock.board.mockReturnValue({ data });
     const view = render(boardView());
     expect(
-      within(screen.getByLabelText("Select Person a").closest("tr")!).getByText(
-        "Role: Head Incharge",
-      ),
+      within(
+        screen.getByRole("group", { name: "Saved allocation: Parking" }),
+      ).getByText("Head Incharge"),
     ).toBeVisible();
     fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
     expect(

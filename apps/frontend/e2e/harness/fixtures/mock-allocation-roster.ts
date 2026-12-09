@@ -2,7 +2,17 @@ import type { Page } from "@playwright/test";
 import type { TourAllocationWorkspace } from "../../../src/lib/api-types";
 
 /** Serve a local synthetic roster; unfamiliar API requests never hit a backend. */
-export async function mockAllocationRoster(page: Page, baseURL: string) {
+export async function mockAllocationRoster(
+  page: Page,
+  baseURL: string,
+  placements: Partial<
+    Pick<
+      TourAllocationWorkspace,
+      "targets" | "assignments" | "availability_dates" | "candidates"
+    >
+  > = {},
+  applicantDates: Record<string, string[]> = {},
+) {
   await page
     .context()
     .addCookies([{ name: "sims_session", value: "test", url: baseURL }]);
@@ -36,11 +46,13 @@ export async function mockAllocationRoster(page: Page, baseURL: string) {
       source_centre_id: "mel",
       source_centre_name: "Melbourne",
       availability: "yes" as const,
+      available_dates: applicantDates[String(i + 1)],
       unavailable_dates: null,
       attendance_12m: null,
       existing_seva: null,
       last_tour_seva: null,
     })),
+    ...placements,
   } satisfies TourAllocationWorkspace;
   const responses: Record<string, unknown> = {
     "/api/v1/users/me": {

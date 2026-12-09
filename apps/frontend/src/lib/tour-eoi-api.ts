@@ -24,6 +24,7 @@ import { CACHE_POLICY } from "@/lib/cache-policy";
 import { feedback } from "@/lib/feedback";
 import { queryKeys } from "@/lib/query-keys";
 import type { TourHost } from "@/lib/tour-allocation";
+import { EOI_PEOPLE_PAGE_SIZE } from "@/lib/tour-eoi";
 
 export type TourEoiMatchStatus =
   | "MATCHED"
@@ -109,7 +110,7 @@ export function useTourEoiSevadars(params: TourEoiSevadarParams) {
     answers = [],
     sort = "name",
     offset = 0,
-    limit = 50,
+    limit = EOI_PEOPLE_PAGE_SIZE,
     enabled = true,
   } = params;
   return useQuery({

@@ -1,3 +1,4 @@
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import { useState } from "react";
 import { Field, inputStyle } from "@/components/primitives";
 import { Button } from "@/components/ui/button";
@@ -94,7 +95,7 @@ export function BulkDeallocation({
 
   return (
     <>
-      <button
+      <SimsActionButton
         type="button"
         className="btn btn-ghost btn-sm"
         aria-haspopup="dialog"
@@ -102,7 +103,7 @@ export function BulkDeallocation({
         onClick={open}
       >
         Deallocate selected
-      </button>
+      </SimsActionButton>
       {review && (
         <Dialog
           open

@@ -51,6 +51,7 @@ from app.services.tour_allocation_candidates import (
     unique_host_centre_code,
 )
 from app.services.tour_allocation_identity import draft_guard, effective_person
+from app.services.tour_eoi_availability_dates import enrich_candidate_dates
 from app.services.tour_eoi_settings import effective_settings
 
 
@@ -529,6 +530,7 @@ def workspace(
     event_id: str | None,
     *,
     access: EffectiveAccess,
+    include_availability_dates: bool = False,
 ) -> TourAllocationWorkspace:
     config = effective_settings(db)
     metadata = setup(db, destination, access, config)
@@ -548,7 +550,8 @@ def workspace(
     if event_id is None:
         return result
     archived = {e.id for e in metadata.events if e.archived}
-    if access and event_id not in archived and (event := db.get(Event, event_id)):
+    event = db.get(Event, event_id) if event_id not in archived else None
+    if event is not None:
         result.can_review_availability = access.can_plan_tour_for(
             event.centre_id
         ) and "reports.allocation.export" in access.permissions_for(event.centre_id)
@@ -560,6 +563,8 @@ def workspace(
     people.sort(key=lambda p: (p.display_name.casefold(), p.submission_id))
     if event_id not in archived:
         result.candidates = people
+        if include_availability_dates and event is not None:
+            result.availability_dates = enrich_candidate_dates(db, people, event, config)
     planned = db.execute(
         sa_select(
             TourAllocation,
@@ -586,19 +591,23 @@ def workspace(
     counts = Counter(row[0].target_id for row in planned)
     demand = db.exec(select(SevaDemand).where(SevaDemand.event_id == event_id)).all()
     area_cache = seva_demand._load_area_cache(db, {d.seva_area_id for d in demand})
-    labels = {}
+    target_names: dict[str, tuple[str, str | None]] = {}
     for d in demand:
         path = seva_demand.to_read(db, d, "", area_cache)
         parts = [path.category_name, path.area_name]
         if path.sub_area_id != path.area_id:
             parts.append(path.sub_area_name)
         label = " / ".join(p for p in parts if p)
-        labels[d.id] = label
+        # A leaf's own name can contain " / ". Keep it alongside the breadcrumb
+        # even for retired targets, which are still referenced by saved plans.
+        sub_area_name = path.sub_area_name or path.area_name or path.category_name
+        target_names[d.id] = (label, sub_area_name)
         if d.deleted_at is None:
             result.targets.append(
                 TourAllocationTarget(
                     id=d.id,
                     label=label,
+                    sub_area_name=sub_area_name,
                     required_count=d.required_count,
                     assigned_count=counts[d.id],
                 )
@@ -639,6 +648,7 @@ def workspace(
         fallback = f"Former applicant (EOI {plan.submission_id[-8:]})"
         if profile_readable and home_id == plan.source_centre_id:
             fallback = " ".join(part for part in (first, last) if part) or fallback
+        target_label, sub_area_name = target_names[plan.target_id]
         draft = TourAllocationRead(
             id=plan.id,
             submission_id=plan.submission_id,
@@ -657,7 +667,8 @@ def workspace(
             ),
             eligible=eligible,
             target_id=plan.target_id,
-            target_label=labels[plan.target_id],
+            target_label=target_label,
+            sub_area_name=sub_area_name,
             role=plan.role,
             notes=plan.notes,
             version=plan.version,

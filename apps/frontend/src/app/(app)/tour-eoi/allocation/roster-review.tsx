@@ -1,13 +1,21 @@
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import TextField from "@mui/material/TextField";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import { Icon } from "@/components/icon";
 import { Badge, Field, inputStyle } from "@/components/primitives";
+import { formatDisplayDate } from "@/lib/utils";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import type { AllocationAttendanceWindow } from "@/lib/tour-allocation-api";
 import {
   AGE_BAND_OPTS,
   AGE_MAX,
   ATTENDANCE_OP_OPTS,
+  GENDER_OPTS,
   ageParams,
   attendanceBounds,
   attendancePeriodText,
@@ -15,8 +23,14 @@ import {
   type AttendanceOp,
 } from "@/lib/tour-eoi";
 import { ApplicantAvatar } from "./applicant-avatar";
+import { ApplicantReviewTrigger } from "./applicant-review-sheet";
+import reviewStyles from "./applicant-review-sheet.module.css";
 import { tourRoleLabel, type TourHost } from "@/lib/tour-allocation";
 import styles from "./workspace.module.css";
+import filterStyles from "./roster-filter-bar.module.css";
+import phoneStyles from "./roster-mobile-filters.module.css";
+import { allocationSubAreaName, allocationSubAreaOptions } from "./area-path";
+import { FilterSelect } from "./filter-select";
 import { CurrentSevaPicker } from "./current-seva-picker";
 import {
   currentSeva,
@@ -25,6 +39,7 @@ import {
   matchesCurrentSeva,
   missingAreaLabel,
 } from "./roster-current-seva";
+import { rosterAvailabilityLabel } from "./roster-availability";
 
 type Candidate = TourAllocationWorkspace["candidates"][number];
 type Placement = TourAllocationWorkspace["assignments"][number];
@@ -32,6 +47,8 @@ export const initialFilters = {
   term: "",
   centre: "",
   availability: "",
+  availableOn: "",
+  gender: "",
   ageBand: "",
   ageMin: "",
   ageMax: "",
@@ -42,6 +59,7 @@ export const initialFilters = {
   currentSubArea: "",
   previous: "",
   placement: "",
+  targetId: "",
 };
 export type Filters = typeof initialFilters;
 export const lastTourSevaLabel = "Last Tour Seva";
@@ -118,7 +136,9 @@ export function reviewOptions(data: TourAllocationWorkspace) {
     [...new Set(values)].sort((a, b) => a.localeCompare(b));
   const previous = data.candidates.flatMap(lastTourAreas);
   return {
+    areas: allocationSubAreaOptions(data.targets, data.assignments),
     centres: centreOptions(data),
+    availabilityDates: data.availability_dates ?? [],
     current: currentSevaGroups(data.candidates),
     previous: unique(
       previous.flatMap(({ value, label }) =>
@@ -133,6 +153,19 @@ function recordedDays(c: Candidate) {
 }
 function applicantAge(c: Candidate) {
   return c.sevadar_id ? (c.age ?? null) : null;
+}
+export function matchesGender(filter: string, candidate?: Candidate) {
+  const gender = candidate?.sevadar_id ? candidate.gender : null;
+  return !filter || filter === (gender ?? "unknown");
+}
+export function matchesAvailability(
+  { availability, availableOn }: Filters,
+  candidate?: Candidate,
+) {
+  return (
+    (!availability || availability === candidate?.availability) &&
+    (!availableOn || candidate?.available_dates?.includes(availableOn) === true)
+  );
 }
 // Roster comparisons are local: the EOI list API's 1,000-day bound does not apply.
 const rosterAttendanceMax = Number.MAX_SAFE_INTEGER;
@@ -180,6 +213,7 @@ export function matchesApplicant(
   const term = f.term.trim().toLowerCase();
   return (
     (!f.centre || f.centre === sourceKey(c)) &&
+    (!f.targetId || placements.some((p) => p.target_id === f.targetId)) &&
     (!term ||
       [
         c.display_name,
@@ -189,7 +223,8 @@ export function matchesApplicant(
         c.identity_mode === "guest" ? c.submission_id : null,
         c.sevadar_id,
       ].some((v) => v?.toLowerCase().includes(term))) &&
-    (!f.availability || f.availability === c.availability) &&
+    matchesAvailability(f, c) &&
+    matchesGender(f.gender, c) &&
     matchesAge(applicantAge(c)) &&
     matchesAttendance(c, f) &&
     matchesCurrentSeva(c, f.current, f.currentSubArea) &&
@@ -233,6 +268,8 @@ export function ReviewFilters({
   update,
   clear,
   allocationsView,
+  placementCounts,
+  archived = false,
 }: {
   attendanceWindow?: AllocationAttendanceWindow;
   onAttendanceWindow?: (next: AllocationAttendanceWindow) => void;
@@ -241,8 +278,15 @@ export function ReviewFilters({
   update: (key: keyof Filters, value: string) => void;
   clear: () => void;
   allocationsView: boolean;
+  placementCounts?: { all: number; assigned: number; unassigned: number };
+  archived?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const phoneTrigger = useRef<HTMLButtonElement>(null);
+  const smallScreen = useMediaQuery("(max-width: 40rem)");
+  const phoneRoster = smallScreen && !allocationsView;
+  const showDetails = phoneRoster ? phoneOpen : expanded;
   const [draftDates, setDraftDates] = useState<{
     from: string;
     to: string;
@@ -253,140 +297,435 @@ export function ReviewFilters({
   const reversed = !!(dates?.from && dates.to && dates.from > dates.to);
   const filterId = useId();
   const detailFilters = filterSummaries(filters);
+  if (!allocationsView && filters.targetId) {
+    const label =
+      options.areas.find(([id]) => id === filters.targetId)?.[1] ??
+      "Selected sub-area";
+    detailFilters.push({
+      key: "targetId",
+      label: "Allocated sub-area: " + label,
+    });
+  }
+  const customWindow = attendanceWindow && attendanceWindow.period !== "12m";
+  const selectedArea = options.current.find(
+    (area) => area.value === filters.current,
+  );
+  const selectedLeaf = selectedArea?.options.find(
+    (leaf) => leaf.value === filters.currentSubArea,
+  )?.label;
+  const currentLabel = selectedArea
+    ? [selectedArea.parent, selectedLeaf].filter(Boolean).join(" / ")
+    : {
+        none: "None recorded",
+        unavailable: "Unavailable",
+        unmatched: "No local SIMS match",
+      }[filters.current];
+  const phoneSummary = [
+    filters.centre &&
+      (options.centres.find((centre) => centre.key === filters.centre)?.label ??
+        filters.centre),
+    filters.availability && rosterAvailabilityLabel(filters.availability),
+    filters.availableOn &&
+      `Available on: ${formatDisplayDate(filters.availableOn)}`,
+    filters.placement === "assigned"
+      ? "Assigned"
+      : filters.placement === "unassigned"
+        ? "Unassigned"
+        : "",
+    currentLabel && `Current seva: ${currentLabel}`,
+    customWindow && attendanceWindowLabel(attendanceWindow),
+    ...detailFilters.map((item) => item.label),
+  ].filter(Boolean);
+  const hiddenFilterCount =
+    detailFilters.length + Number(Boolean(customWindow));
   const canClear = !!(
     filters.term ||
     filters.centre ||
+    filters.targetId ||
+    (!archived &&
+      (filters.gender || filters.availability || filters.availableOn)) ||
     (!allocationsView &&
-      (filters.availability ||
-        filters.current ||
+      (filters.current ||
         filters.currentSubArea ||
         filters.placement ||
         detailFilters.length ||
         dates ||
-        (attendanceWindow && attendanceWindow.period !== "12m")))
+        customWindow))
+  );
+  const allocatedSubAreaFilter = (
+    <FilterSelect
+      label={allocationsView ? "Sub-area" : "Allocated sub-area"}
+      name="allocationSubArea"
+      title="Filter by the sub-area allocated for this event"
+      value={filters.targetId}
+      onChange={(e) => update("targetId", e.target.value)}
+    >
+      <option value="">All sub-areas</option>
+      {options.areas.map(([id, label]) => (
+        <option key={id} value={id}>
+          {label}
+        </option>
+      ))}
+    </FilterSelect>
+  );
+  const genderFilter = (
+    <FilterSelect
+      label="Gender"
+      value={filters.gender}
+      onChange={(e) => update("gender", e.target.value)}
+    >
+      <option value="">All genders</option>
+      {GENDER_OPTS.map(({ value, label }) => (
+        <option key={value} value={value}>
+          {label}
+        </option>
+      ))}
+      <option value="unknown">Unknown</option>
+    </FilterSelect>
+  );
+  const availableOnFilter = !archived && (
+    <FilterSelect
+      label="Available on"
+      title="Dates covered by the EOI forms for this event"
+      value={filters.availableOn}
+      disabled={!options.availabilityDates.length}
+      onChange={(e) => update("availableOn", e.target.value)}
+    >
+      <option value="">
+        {options.availabilityDates.length ? "Any date" : "No EOI dates"}
+      </option>
+      {options.availabilityDates.map((date) => (
+        <option key={date} value={date}>
+          {formatDisplayDate(date)}
+        </option>
+      ))}
+    </FilterSelect>
+  );
+  const availabilityFilter = !archived && (
+    <FilterSelect
+      label="Availability"
+      title="Availability reported on the EOI"
+      value={filters.availability}
+      onChange={(e) => update("availability", e.target.value)}
+    >
+      <option value="">All responses</option>
+      <option value="yes">All dates</option>
+      <option value="partial">Partial availability</option>
+    </FilterSelect>
+  );
+  const quickFields = (
+    <>
+      {!allocationsView && availableOnFilter}
+      {!allocationsView && availabilityFilter}
+      <FilterSelect
+        label="Source centre"
+        name="sourceCentre"
+        value={filters.centre}
+        onChange={(e) => update("centre", e.target.value)}
+      >
+        <option value="">All contributing centres</option>
+        {options.centres.map((centre) => (
+          <option key={centre.key} value={centre.key}>
+            {centre.label} (
+            {allocationsView
+              ? `${centre.placements} ${centre.placements === 1 ? "allocation" : "allocations"}`
+              : `${centre.eligible} eligible`}
+            )
+          </option>
+        ))}
+      </FilterSelect>
+      {allocationsView && !archived && genderFilter}
+      {allocationsView ? (
+        allocatedSubAreaFilter
+      ) : (
+        <CurrentSevaPicker
+          groups={options.current}
+          value={filters.current}
+          onChange={(value) => update("current", value)}
+          subArea={filters.currentSubArea}
+          onSubAreaChange={(value) => update("currentSubArea", value)}
+        />
+      )}
+      {allocationsView && availabilityFilter}
+      {allocationsView && availableOnFilter}
+      <div className={styles.filterActions}>
+        {!allocationsView && !phoneRoster && (
+          <Button
+            type="button"
+            variant="outlined"
+            size="small"
+            startIcon={<Icon name="filter" width={14} height={14} />}
+            aria-expanded={expanded}
+            aria-controls={filterId}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? "Fewer filters" : "More filters"}
+            {hiddenFilterCount ? ` (${hiddenFilterCount})` : ""}
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="text"
+          size="small"
+          onClick={() => {
+            setDraftDates(null);
+            clear();
+          }}
+          disabled={!canClear}
+        >
+          Clear filters
+        </Button>
+      </div>
+    </>
   );
   return (
     <section className={styles.filters} aria-labelledby={filterId + "-title"}>
       <h2 className="sr-only" id={filterId + "-title"}>
         {allocationsView ? "Find allocations" : "Find people"}
       </h2>
-      <div className={styles.quickFilters}>
-        <Field label="Search people">
-          <input
-            type="search"
-            placeholder="Name or ID"
-            style={inputStyle}
-            value={filters.term}
-            onChange={(e) => update("term", e.target.value)}
-          />
-        </Field>
-        <Field label="Source centre">
-          <select
-            style={inputStyle}
-            value={filters.centre}
-            onChange={(e) => update("centre", e.target.value)}
-          >
-            <option value="">All contributing centres</option>
-            {options.centres.map((centre) => (
-              <option key={centre.key} value={centre.key}>
-                {centre.label} (
-                {allocationsView
-                  ? `${centre.placements} ${centre.placements === 1 ? "allocation" : "allocations"}`
-                  : `${centre.eligible} eligible`}
-                )
-              </option>
-            ))}
-          </select>
-        </Field>
-        {!allocationsView && (
-          <>
-            <Field label="Availability">
-              <select
-                style={inputStyle}
-                value={filters.availability}
-                onChange={(e) => update("availability", e.target.value)}
-              >
-                <option value="">All responses</option>
-                <option value="yes">All dates</option>
-                <option value="partial">Partial availability</option>
-              </select>
-            </Field>
-            <Field label="Allocation status">
-              <select
-                style={inputStyle}
-                value={filters.placement}
-                onChange={(e) => update("placement", e.target.value)}
-              >
-                <option value="">Any allocation</option>
-                <option value="unassigned">Unassigned</option>
-                <option value="assigned">Assigned</option>
-              </select>
-            </Field>
-            <CurrentSevaPicker
-              groups={options.current}
-              value={filters.current}
-              onChange={(value) => update("current", value)}
-              subArea={filters.currentSubArea}
-              onSubAreaChange={(value) => update("currentSubArea", value)}
-            />
-            {attendanceWindow && onAttendanceWindow && (
-              <Field label="Attendance period">
-                <select
-                  style={inputStyle}
-                  value={dates ? "custom" : attendanceWindow.period}
-                  onChange={(e) => {
-                    const period = e.target.value;
-                    if (period === "custom")
-                      setDraftDates({ from: "", to: "" });
-                    else if (
-                      period === "12m" ||
-                      period === "6m" ||
-                      period === "1m"
-                    ) {
-                      setDraftDates(null);
-                      onAttendanceWindow({ period });
-                    }
-                  }}
-                >
-                  <option value="12m">Last 12 months</option>
-                  <option value="6m">Last 6 months</option>
-                  <option value="1m">Last month</option>
-                  <option value="custom">Custom dates</option>
-                </select>
-              </Field>
-            )}
-          </>
-        )}
-        <div className={styles.filterActions}>
-          {!allocationsView && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              aria-expanded={expanded}
-              aria-controls={filterId}
-              onClick={() => setExpanded((v) => !v)}
-            >
-              <Icon name="filter" width={14} height={14} />
-              {expanded ? "Fewer filters" : "More filters"}
-              {detailFilters.length ? ` (${detailFilters.length})` : ""}
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => {
-              setDraftDates(null);
-              clear();
+      {!allocationsView && (
+        <div className={filterStyles.statusRow}>
+          <ToggleButtonGroup
+            className={filterStyles.statusGroup}
+            aria-label="Allocation status"
+            value={filters.placement}
+            exclusive
+            color="primary"
+            size="small"
+            onChange={(_, next: string | null) => {
+              if (next !== null) update("placement", next);
             }}
-            disabled={!canClear}
           >
-            Clear filters
-          </button>
+            {(
+              [
+                ["", "All applicants", placementCounts?.all],
+                ["unassigned", "Unassigned", placementCounts?.unassigned],
+                ["assigned", "Assigned", placementCounts?.assigned],
+              ] as const
+            ).map(([value, label, count]) => (
+              <ToggleButton
+                key={label}
+                type="button"
+                value={value}
+                aria-label={label}
+                aria-description={
+                  count === undefined
+                    ? undefined
+                    : `${count.toLocaleString()} matching ${count === 1 ? "applicant" : "applicants"}`
+                }
+              >
+                {label}
+                {count !== undefined && (
+                  <span className={filterStyles.count} aria-hidden="true">
+                    {count.toLocaleString()}
+                  </span>
+                )}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
         </div>
+      )}
+      <div
+        className={`${styles.quickFilters} ${allocationsView ? "" : phoneStyles.rosterQuick}`}
+      >
+        <TextField
+          type="search"
+          label="Search people"
+          placeholder="Name or ID"
+          size="small"
+          fullWidth
+          slotProps={{
+            inputLabel: { shrink: true, style: { maxWidth: "120%" } },
+          }}
+          value={filters.term}
+          onChange={(e) => update("term", e.target.value)}
+        />
+        {!allocationsView && (
+          <Button
+            className={phoneStyles.toggle}
+            ref={phoneTrigger}
+            type="button"
+            variant="outlined"
+            size="small"
+            startIcon={<Icon name="filter" width={16} height={16} />}
+            aria-expanded={phoneOpen}
+            aria-controls={filterId + "-quick " + filterId}
+            onClick={() => setPhoneOpen((open) => !open)}
+          >
+            Filters{phoneSummary.length ? ` (${phoneSummary.length})` : ""}
+          </Button>
+        )}
+        {allocationsView ? (
+          quickFields
+        ) : (
+          <div
+            id={filterId + "-quick"}
+            className={phoneStyles.quickFields}
+            data-open={phoneOpen}
+          >
+            {quickFields}
+          </div>
+        )}
       </div>
+      {phoneRoster && !phoneOpen && phoneSummary.length > 0 && (
+        <p className={phoneStyles.summary}>{phoneSummary.join(" · ")}</p>
+      )}
       {!allocationsView && (
         <>
-          {dates && onAttendanceWindow && (
+          {!phoneRoster && !expanded && hiddenFilterCount > 0 && (
+            <div
+              className={styles.actions}
+              role="group"
+              aria-label="Additional filters"
+            >
+              {detailFilters.map(({ key, label }) => (
+                <Chip
+                  key={key}
+                  component="button"
+                  size="small"
+                  variant="outlined"
+                  label={label}
+                  aria-label={`Remove filter: ${label}`}
+                  onClick={() => update(key, "")}
+                  onDelete={() => update(key, "")}
+                />
+              ))}
+              {customWindow && onAttendanceWindow && (
+                <Chip
+                  component="button"
+                  size="small"
+                  variant="outlined"
+                  label={attendanceWindowLabel(attendanceWindow)}
+                  aria-label={`Remove filter: ${attendanceWindowLabel(attendanceWindow)}`}
+                  onClick={() => {
+                    setDraftDates(null);
+                    onAttendanceWindow({ period: "12m" });
+                  }}
+                  onDelete={() => {
+                    setDraftDates(null);
+                    onAttendanceWindow({ period: "12m" });
+                  }}
+                />
+              )}
+            </div>
+          )}
+          <div
+            id={filterId}
+            hidden={!showDetails}
+            className={styles.filterGrid}
+          >
+            {attendanceWindow && onAttendanceWindow && (
+              <FilterSelect
+                label="Attendance period"
+                value={dates ? "custom" : attendanceWindow.period}
+                onChange={(e) => {
+                  const period = e.target.value;
+                  if (period === "custom") setDraftDates({ from: "", to: "" });
+                  else if (
+                    period === "12m" ||
+                    period === "6m" ||
+                    period === "1m"
+                  ) {
+                    setDraftDates(null);
+                    onAttendanceWindow({ period });
+                  }
+                }}
+              >
+                <option value="12m">Last 12 months</option>
+                <option value="6m">Last 6 months</option>
+                <option value="1m">Last month</option>
+                <option value="custom">Custom dates</option>
+              </FilterSelect>
+            )}
+            <div className={styles.numericFilter}>
+              <FilterSelect
+                label={attendanceWindowLabel(
+                  attendanceWindow ?? { period: "12m" },
+                )}
+                value={filters.attendance}
+                onChange={(e) => update("attendance", e.target.value)}
+              >
+                <option value="">Any attendance</option>
+                {ATTENDANCE_OP_OPTS.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+                <option value="unavailable">Unavailable</option>
+              </FilterSelect>
+              {filters.attendance && filters.attendance !== "unavailable" && (
+                <div className={styles.countBounds}>
+                  <FilterNumber
+                    label="Attendance count"
+                    max={rosterAttendanceMax}
+                    value={filters.attendanceCount}
+                    change={(value) => update("attendanceCount", value)}
+                  />
+                  {filters.attendance === "between" && (
+                    <>
+                      <span>to</span>
+                      <FilterNumber
+                        label="Attendance upper count"
+                        max={rosterAttendanceMax}
+                        value={filters.attendanceUpper}
+                        change={(value) => update("attendanceUpper", value)}
+                      />
+                    </>
+                  )}
+                  <span>days</span>
+                </div>
+              )}
+            </div>
+            <div className={styles.numericFilter}>
+              <FilterSelect
+                label="Age (approx.)"
+                value={filters.ageBand}
+                title="Approximate age this year, based on the SIMS birth year"
+                onChange={(e) => update("ageBand", e.target.value)}
+              >
+                <option value="">Any age</option>
+                {AGE_BAND_OPTS.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+                <option value="unknown">Age unknown</option>
+              </FilterSelect>
+              {filters.ageBand === "custom" && (
+                <div className={styles.countBounds}>
+                  <FilterNumber
+                    label="Minimum age"
+                    placeholder="Min"
+                    max={AGE_MAX}
+                    value={filters.ageMin}
+                    change={(v) => update("ageMin", v)}
+                  />
+                  <span>to</span>
+                  <FilterNumber
+                    label="Maximum age"
+                    placeholder="Max"
+                    max={AGE_MAX}
+                    value={filters.ageMax}
+                    change={(v) => update("ageMax", v)}
+                  />
+                  <span>years</span>
+                </div>
+              )}
+            </div>
+            {genderFilter}
+            {allocatedSubAreaFilter}
+            <FilterSelect
+              label={lastTourSevaLabel}
+              value={filters.previous}
+              onChange={(e) => update("previous", e.target.value)}
+            >
+              <SevaOptions
+                areas={options.previous}
+                missingArea={options.missingPreviousArea}
+              />
+            </FilterSelect>
+          </div>
+          {showDetails && dates && onAttendanceWindow && (
             <form
               className={styles.attendanceDates}
               aria-label="Custom attendance dates"
@@ -432,13 +771,14 @@ export function ReviewFilters({
                   }
                 />
               </Field>
-              <button
+              <Button
                 type="submit"
-                className="btn btn-outline btn-sm"
+                variant="outlined"
+                size="small"
                 disabled={!dates.from || !dates.to || reversed || !draftDates}
               >
                 Apply dates
-              </button>
+              </Button>
               <small aria-live="polite">
                 {reversed
                   ? "End date must be on or after the start date."
@@ -446,121 +786,19 @@ export function ReviewFilters({
               </small>
             </form>
           )}
-          {!expanded && detailFilters.length > 0 && (
-            <div
-              className={styles.actions}
-              role="group"
-              aria-label="Additional filters"
+          {phoneRoster && phoneOpen && (
+            <Button
+              type="button"
+              variant="contained"
+              className={phoneStyles.showResults}
+              onClick={() => {
+                setPhoneOpen(false);
+                phoneTrigger.current?.focus();
+              }}
             >
-              {detailFilters.map(({ key, label }) => (
-                <button
-                  key={key}
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  aria-label={`Remove filter: ${label}`}
-                  onClick={() => update(key, "")}
-                >
-                  {label}
-                  <span aria-hidden="true">×</span>
-                </button>
-              ))}
-            </div>
+              Show results
+            </Button>
           )}
-          <div id={filterId} hidden={!expanded} className={styles.filterGrid}>
-            <div className={styles.numericFilter}>
-              <Field
-                label={attendanceWindowLabel(
-                  attendanceWindow ?? { period: "12m" },
-                )}
-              >
-                <select
-                  style={inputStyle}
-                  value={filters.attendance}
-                  onChange={(e) => update("attendance", e.target.value)}
-                >
-                  <option value="">Any attendance</option>
-                  {ATTENDANCE_OP_OPTS.map(({ value, label }) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                  <option value="unavailable">Unavailable</option>
-                </select>
-              </Field>
-              {filters.attendance && filters.attendance !== "unavailable" && (
-                <div className={styles.countBounds}>
-                  <FilterNumber
-                    label="Attendance count"
-                    max={rosterAttendanceMax}
-                    value={filters.attendanceCount}
-                    change={(value) => update("attendanceCount", value)}
-                  />
-                  {filters.attendance === "between" && (
-                    <>
-                      <span>to</span>
-                      <FilterNumber
-                        label="Attendance upper count"
-                        max={rosterAttendanceMax}
-                        value={filters.attendanceUpper}
-                        change={(value) => update("attendanceUpper", value)}
-                      />
-                    </>
-                  )}
-                  <span>days</span>
-                </div>
-              )}
-            </div>
-            <div className={styles.numericFilter}>
-              <Field label="Age (approx.)">
-                <select
-                  style={inputStyle}
-                  value={filters.ageBand}
-                  title="Approximate age this year, based on the SIMS birth year"
-                  onChange={(e) => update("ageBand", e.target.value)}
-                >
-                  <option value="">Any age</option>
-                  {AGE_BAND_OPTS.map(({ value, label }) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                  <option value="unknown">Age unknown</option>
-                </select>
-              </Field>
-              {filters.ageBand === "custom" && (
-                <div className={styles.countBounds}>
-                  <FilterNumber
-                    label="Minimum age"
-                    placeholder="Min"
-                    max={AGE_MAX}
-                    value={filters.ageMin}
-                    change={(v) => update("ageMin", v)}
-                  />
-                  <span>to</span>
-                  <FilterNumber
-                    label="Maximum age"
-                    placeholder="Max"
-                    max={AGE_MAX}
-                    value={filters.ageMax}
-                    change={(v) => update("ageMax", v)}
-                  />
-                  <span>years</span>
-                </div>
-              )}
-            </div>
-            <Field label={lastTourSevaLabel}>
-              <select
-                style={inputStyle}
-                value={filters.previous}
-                onChange={(e) => update("previous", e.target.value)}
-              >
-                <SevaOptions
-                  areas={options.previous}
-                  missingArea={options.missingPreviousArea}
-                />
-              </select>
-            </Field>
-          </div>
         </>
       )}
     </section>
@@ -568,6 +806,11 @@ export function ReviewFilters({
 }
 function filterSummaries(f: Filters) {
   const items: { key: keyof Filters; label: string }[] = [];
+  if (f.gender) {
+    const label =
+      GENDER_OPTS.find(({ value }) => value === f.gender)?.label ?? "Unknown";
+    items.push({ key: "gender", label: `Gender: ${label}` });
+  }
   const range = (min?: number, max?: number) =>
     min !== undefined && max !== undefined
       ? min === max
@@ -650,65 +893,94 @@ function FilterNumber({
   );
 }
 export function ReviewRow({
-  host,
   attendanceLabel,
   candidate: c,
+  host,
   placements,
+  allocationControls,
   checked,
   disabled,
   selectionAtLimit,
   onCheck,
-  onAssign,
   onFindMatch,
-  onRemove,
-  removalPending,
-  expanded,
   profileHref,
 }: {
-  host: TourHost;
   attendanceLabel: string;
   candidate: Candidate;
+  host: TourHost;
   placements: Placement[];
+  allocationControls: ReactNode;
   checked: boolean;
   disabled: boolean;
   selectionAtLimit: boolean;
   onCheck: (checked: boolean) => void;
-  onAssign: (button: HTMLButtonElement) => void;
   onFindMatch?: (button: HTMLButtonElement) => void;
-  onRemove?: (placement: Placement) => void;
-  removalPending: boolean;
-  expanded: boolean;
   profileHref?: string;
 }) {
+  const [allocationOpen, setAllocationOpen] = useState(false);
+  const allocationId = useId();
   const days = recordedDays(c);
   const current = currentSeva(c);
   const age = applicantAge(c);
+  const currentLabels =
+    current === null
+      ? ["Unavailable"]
+      : current.length
+        ? [...new Set(current.map(currentSevaDisplay))]
+        : ["None recorded"];
+  const lastLabels = [
+    ...new Set(
+      lastTourAreas(c).map(({ label, year }) =>
+        year === undefined ? label : `${label} (${year})`,
+      ),
+    ),
+  ];
   return (
-    <tr className={styles.reviewRow} data-selected={checked}>
-      <td className={styles.checkCell}>
-        <input
-          aria-label={`Select ${c.display_name}`}
-          type="checkbox"
-          checked={checked}
-          disabled={disabled || (!checked && selectionAtLimit)}
-          onChange={(e) => onCheck(e.target.checked)}
-        />
+    <tr
+      className={`${styles.reviewRow} ${reviewStyles.compactRow}`}
+      data-selected={checked}
+    >
+      <td data-roster-column="selection" className={styles.checkCell}>
+        <label className={reviewStyles.selectTarget}>
+          <input
+            aria-label={`Select ${c.display_name}`}
+            type="checkbox"
+            checked={checked}
+            disabled={disabled || (!checked && selectionAtLimit)}
+            onChange={(e) => onCheck(e.target.checked)}
+          />
+        </label>
       </td>
-      <td className={styles.personCell}>
+      <td data-roster-column="applicant" className={styles.personCell}>
         <div className={styles.person}>
           <ApplicantAvatar person={c} />
           <div>
-            {profileHref ? (
-              <Link
-                prefetch={false}
-                href={profileHref}
-                className={styles.nameLink}
-              >
-                {c.display_name}
-              </Link>
-            ) : (
-              <strong>{c.display_name}</strong>
-            )}
+            <div className={reviewStyles.nameRow}>
+              {profileHref ? (
+                <Link
+                  prefetch={false}
+                  href={profileHref}
+                  className={styles.nameLink}
+                >
+                  {c.display_name}
+                </Link>
+              ) : (
+                <strong>{c.display_name}</strong>
+              )}
+              <ApplicantReviewTrigger
+                review={{
+                  candidate: c,
+                  centre: sourceDisplayName(c),
+                  age,
+                  attendance: { days, label: attendanceLabel },
+                  current: currentLabels,
+                  previous: lastLabels,
+                  host,
+                  placements,
+                  profileHref,
+                }}
+              />
+            </div>
             <small className={styles.personMeta}>
               <span>
                 {age === null ? "Age unknown" : `Age (approx.): ${age}`}
@@ -723,13 +995,17 @@ export function ReviewRow({
               )}
             </small>
             {c.phone_number && (
-              <small className={styles.personMeta}>
+              <small
+                className={`${styles.personMeta} ${reviewStyles.secondary}`}
+              >
                 <span className="sr-only">Phone: </span>
                 {c.phone_number}
               </small>
             )}
             {c.identity_mode === "guest" && (
-              <details className={styles.guestId}>
+              <details
+                className={`${styles.guestId} ${reviewStyles.secondary}`}
+              >
                 <summary>Guest submission ID</summary>
                 <code>{c.submission_id}</code>
               </details>
@@ -737,14 +1013,14 @@ export function ReviewRow({
           </div>
         </div>
         {!c.sevadar_id && (
-          <small>
+          <small className={reviewStyles.secondary}>
             No local SIMS match · attendance and seva history unavailable
           </small>
         )}
         {onFindMatch && (
           <button
             type="button"
-            className="btn btn-outline btn-sm"
+            className={`btn btn-outline btn-sm ${reviewStyles.findMatch}`}
             aria-haspopup="dialog"
             aria-label={`Find match for ${c.display_name}`}
             onClick={(e) => onFindMatch(e.currentTarget)}
@@ -753,7 +1029,10 @@ export function ReviewRow({
           </button>
         )}
       </td>
-      <td className={styles.attendanceCell}>
+      <td
+        data-roster-column="attendance"
+        className={`${styles.attendanceCell} ${reviewStyles.secondary}`}
+      >
         <span className={styles.mobileLabel}>{attendanceLabel}</span>
         {days === null ? (
           <span className="faint">Unavailable</span>
@@ -763,86 +1042,89 @@ export function ReviewRow({
           </span>
         )}
       </td>
-      <td className={styles.availabilityCell}>
-        <span className={styles.mobileLabel}>Availability</span>
-        <Badge kind={c.availability === "yes" ? "ok" : "warn"}>
-          {c.availability === "yes" ? "All dates" : "Partial"}
+      <td data-roster-column="availability" className={styles.availabilityCell}>
+        <span className={`${styles.mobileLabel} ${reviewStyles.factLabel}`}>
+          Availability
+        </span>
+        <Badge
+          kind={
+            c.availability === "yes"
+              ? "ok"
+              : c.availability === "partial"
+                ? "warn"
+                : "gray"
+          }
+        >
+          {rosterAvailabilityLabel(c.availability)}
         </Badge>
         {!!c.unavailable_dates?.length && (
-          <small>Unavailable: {c.unavailable_dates.join(", ")}</small>
+          <small className={reviewStyles.secondary}>
+            Unavailable: {c.unavailable_dates.join(", ")}
+          </small>
         )}
       </td>
-      <td className={styles.historyCell}>
+      <td
+        data-roster-column="current"
+        className={`${styles.historyCell} ${reviewStyles.secondary}`}
+      >
         <span className={styles.mobileLabel}>Current seva</span>
-        {current !== null
-          ? current.length
-            ? [...new Set(current.map(currentSevaDisplay))].map((label) => (
-                <div className={styles.sevaItem} key={label}>
-                  {label}
-                </div>
-              ))
-            : "None recorded"
-          : "Unavailable"}
-      </td>
-      <td className={styles.lastCell}>
-        <span className={styles.mobileLabel}>{lastTourSevaLabel}</span>
-        {lastTourAreas(c).map(({ value, label, year }) => (
-          <div
-            key={year === undefined ? value : `${year}:${value}`}
-            className={styles.sevaItem}
-          >
-            {year === undefined ? label : `${label} (${year})`}
+        {currentLabels.map((label) => (
+          <div className={styles.sevaItem} key={label}>
+            {label}
           </div>
         ))}
       </td>
-      <td className={styles.placementCell}>
-        <span className={styles.mobileLabel}>Tour allocation</span>
-        {placements.length ? (
-          placements.map((a) => (
-            <div className={styles.savedPlacement} key={a.id}>
-              <span>
-                {a.target_label}{" "}
-                <small>Role: {tourRoleLabel(host, a.role)}</small>
-              </span>
-              {onRemove && (
-                <button
-                  type="button"
-                  className={styles.removePlacement}
-                  aria-label={`Remove ${a.target_label} from ${a.display_name}`}
-                  aria-haspopup="dialog"
-                  disabled={removalPending}
-                  onClick={() => onRemove(a)}
-                >
-                  Remove
-                </button>
-              )}
-            </div>
-          ))
-        ) : (
-          <small>Unassigned</small>
-        )}
-        <button
-          type="button"
-          className={styles.assignButton}
-          aria-label={
-            expanded
-              ? `Close assignment for ${c.display_name}`
-              : `Assign seva to ${c.display_name}`
-          }
-          aria-expanded={expanded}
-          disabled={disabled}
-          onClick={(e) => onAssign(e.currentTarget)}
+      <td
+        data-roster-column="last"
+        className={`${styles.lastCell} ${reviewStyles.secondary}`}
+      >
+        <span className={styles.mobileLabel}>{lastTourSevaLabel}</span>
+        {lastLabels.map((label) => (
+          <div key={label} className={styles.sevaItem}>
+            {label}
+          </div>
+        ))}
+      </td>
+      <td data-roster-column="allocation" className={styles.placementCell}>
+        <div className={reviewStyles.compactAllocation}>
+          <span className={reviewStyles.compactSummary}>
+            <span className={`${styles.mobileLabel} ${reviewStyles.factLabel}`}>
+              Tour allocation
+            </span>
+            <span data-roster-compact-summary="">
+              {placements.length
+                ? placements
+                    .map(
+                      (p) =>
+                        `${allocationSubAreaName(p.target_label, p.sub_area_name)} (${tourRoleLabel(host, p.role)})`,
+                    )
+                    .join(" · ")
+                : "Unassigned"}
+            </span>
+          </span>
+          {allocationControls && placements.length > 0 && (
+            <button
+              type="button"
+              data-roster-disclosure=""
+              aria-label={`Edit allocation for ${c.display_name}`}
+              aria-controls={allocationId}
+              aria-expanded={allocationOpen}
+              className={reviewStyles.disclosure}
+              onClick={() => setAllocationOpen((open) => !open)}
+            >
+              Edit allocation{" "}
+              <Icon name="chevDown" width={16} height={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div
+          id={allocationId}
+          data-roster-row-controls=""
+          data-expanded={!placements.length || allocationOpen}
+          data-unassigned={!placements.length}
         >
-          {expanded ? "Close" : "Assign area"}{" "}
-          <Icon
-            name="chevDown"
-            style={{
-              width: 14,
-              height: 14,
-              transform: expanded ? "rotate(180deg)" : undefined,
-            }}
-          />
-        </button>
+          {allocationControls}
+        </div>
       </td>
     </tr>
   );
