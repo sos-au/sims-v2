@@ -247,6 +247,7 @@ class TourAllocationStarted(BaseModel):
 class TourAllocationTarget(BaseModel):
     id: str
     label: str
+    sub_area_name: str | None = None
     required_count: int
     assigned_count: int
 
@@ -294,9 +295,16 @@ class TourAllocationCandidate(BaseModel):
     source_location_slug: str | None = None
     availability: str
     unavailable_dates: list[str] | None
+    available_dates: list[date] = PydanticField(
+        default_factory=list,
+        description="Dates the applicant's own EOI confirms as available for the selected event.",
+    )
     external_reference_id: str | None
     age: int | None = PydanticField(
         default=None, description="Age reached this calendar year, from a readable SIMS profile."
+    )
+    gender: Literal["M", "F"] | None = PydanticField(
+        default=None, description="Recorded SIMS gender; null when unknown or not readable."
     )
     attendance_12m: AllocationAttendance = None
     existing_seva: AllocationCurrentSeva = None
@@ -318,6 +326,7 @@ class TourAllocationRead(BaseModel):
     source_location_slug: str | None = None
     target_id: str
     target_label: str
+    sub_area_name: str | None = None
     role: TourAllocationRole
     notes: str
     version: int
@@ -345,6 +354,10 @@ class TourAllocationSetup(BaseModel):
 class TourAllocationWorkspace(TourAllocationSetup):
     can_review_availability: bool = False
     can_publish_event_seva: bool = False
+    availability_dates: list[date] = PydanticField(
+        default_factory=list,
+        description="Dates offered on the current allocation roster's EOI forms for this event.",
+    )
     targets: list[TourAllocationTarget]
     candidates: list[TourAllocationCandidate]
     assignments: list[TourAllocationRead]

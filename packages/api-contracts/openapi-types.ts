@@ -10283,6 +10283,11 @@ export interface components {
             attendance_12m?: number | null;
             /** Availability */
             availability: string;
+            /**
+             * Available Dates
+             * @description Dates the applicant's own EOI confirms as available for the selected event.
+             */
+            available_dates?: string[];
             /** Display Name */
             display_name: string;
             /**
@@ -10294,6 +10299,11 @@ export interface components {
             external_reference_id: string | null;
             /** First Name */
             first_name?: string | null;
+            /**
+             * Gender
+             * @description Recorded SIMS gender; null when unknown or not readable.
+             */
+            gender?: ("M" | "F") | null;
             /**
              * Identity Mode
              * @enum {string}
@@ -10398,6 +10408,8 @@ export interface components {
             source_centre_name: string;
             /** Source Location Slug */
             source_location_slug?: string | null;
+            /** Sub Area Name */
+            sub_area_name?: string | null;
             /** Submission Id */
             submission_id: string;
             /** Target Id */
@@ -10452,6 +10464,8 @@ export interface components {
             label: string;
             /** Required Count */
             required_count: number;
+            /** Sub Area Name */
+            sub_area_name?: string | null;
         };
         /** TourAllocationUpdate */
         TourAllocationUpdate: {
@@ -10477,6 +10491,11 @@ export interface components {
         TourAllocationWorkspace: {
             /** Assignments */
             assignments: components["schemas"]["TourAllocationRead"][];
+            /**
+             * Availability Dates
+             * @description Dates offered on the current allocation roster's EOI forms for this event.
+             */
+            availability_dates?: string[];
             /**
              * Can Publish Event Seva
              * @default false
