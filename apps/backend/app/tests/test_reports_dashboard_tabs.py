@@ -9,8 +9,10 @@ removes its cards, and the query list reports where each query is used.
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import create_engine
 from sqlmodel import Session, select
 
+from app.api.routes import reports_dashboard as reports_dashboard_routes
 from app.models.audit_log import AuditLog
 from app.models.centre import Centre
 from app.models.role_enum import Role, permission_id
@@ -19,6 +21,14 @@ from app.models.user import RolePermission, User, UserCentreRole
 
 API = "/api/v1/reports/dashboard"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
+
+
+@pytest.fixture(autouse=True)
+def _scratch_query_database(monkeypatch):
+    """Run report SQL against a scratch database, not whatever DB_URL points at."""
+    monkeypatch.setattr(
+        reports_dashboard_routes, "_make_readonly_engine", lambda: create_engine("sqlite://")
+    )
 
 
 def _make_user(session: Session, username: str, role: Role = Role.NATIONAL_ADMIN) -> User:

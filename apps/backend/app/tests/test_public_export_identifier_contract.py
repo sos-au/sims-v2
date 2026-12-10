@@ -106,6 +106,9 @@ EXPECTED_DOWNLOAD_ROUTES = {
         "GET",
         f"{API}/tour-eoi/allocation/{{destination}}/{{event_id}}/spreadsheet",
     ),
+    # Author-written SQL: the CSV holds exactly the columns the report selects, so the
+    # identifier policy is the author's. Its own tests cover content, audit and permissions.
+    "custom_report": ("GET", f"{API}/reports/dashboard/queries/{{query_id}}/export"),
     "waitlist": ("GET", f"{API}/waitlist/export"),
 }
 
@@ -597,4 +600,6 @@ def _openapi_download_operations() -> set[tuple[str, str]]:
 def test_download_endpoint_inventory_is_complete() -> None:
     expected_routes = set(EXPECTED_DOWNLOAD_ROUTES.values())
     assert _openapi_download_operations() == expected_routes
-    assert PUBLIC_DOWNLOAD_ENDPOINTS | {"tour_availability_pack"} == set(EXPECTED_DOWNLOAD_ROUTES)
+    assert PUBLIC_DOWNLOAD_ENDPOINTS | {"tour_availability_pack", "custom_report"} == set(
+        EXPECTED_DOWNLOAD_ROUTES
+    )
