@@ -742,25 +742,6 @@ export function AllocationRoster({
                   disabled={selectionDisabled}
                   onSelect={selectPeople}
                 />
-                <div className={styles.rosterSort}>
-                  <FilterSelect
-                    label="Sort"
-                    value={rosterSortValue(rosterSort)}
-                    onChange={(e) =>
-                      changeRosterSort(
-                        ROSTER_SORT_OPTIONS.find(
-                          (o) => o.value === e.target.value,
-                        )?.sort ?? null,
-                      )
-                    }
-                  >
-                    {ROSTER_SORT_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </FilterSelect>
-                </div>
                 <div ref={setColumnToolsHost} />
               </div>
             </header>
@@ -859,6 +840,25 @@ export function AllocationRoster({
                   sort={rosterSort}
                   onSort={(key) =>
                     changeRosterSort(nextRosterSort(rosterSort, key))
+                  }
+                  sortControl={
+                    <FilterSelect
+                      label="Sort"
+                      value={rosterSortValue(rosterSort)}
+                      onChange={(e) =>
+                        changeRosterSort(
+                          ROSTER_SORT_OPTIONS.find(
+                            (o) => o.value === e.target.value,
+                          )?.sort ?? null,
+                        )
+                      }
+                    >
+                      {ROSTER_SORT_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </FilterSelect>
                   }
                   selectionControl={
                     <RosterPageCheckbox

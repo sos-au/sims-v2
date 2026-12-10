@@ -127,6 +127,7 @@ export function ResizableRosterTable({
   selectionControl,
   sort = null,
   onSort,
+  sortControl,
 }: {
   attendanceLabel: string;
   children: ReactNode;
@@ -134,6 +135,8 @@ export function ResizableRosterTable({
   selectionControl?: ReactNode;
   sort?: RosterSort;
   onSort?: (key: RosterSortKey) => void;
+  /** Shown instead of the sortable headers once the roster becomes cards. */
+  sortControl?: ReactNode;
 }) {
   const tableId = useId();
   const table = useRef<HTMLTableElement>(null);
@@ -239,6 +242,7 @@ export function ResizableRosterTable({
         : toolsContainer
           ? createPortal(tools, toolsContainer)
           : null}
+      {sortControl && <div className={styles.sortControl}>{sortControl}</div>}
       <div className={styles.scroll}>
         <SimsRecordsTable
           ref={table}

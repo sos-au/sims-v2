@@ -102,9 +102,18 @@ th[aria-sort] .sortIcon {
     border-color: var(--indigo);
   }
 }
+/* Headers sort the desktop table; this menu replaces them on applicant cards. */
+.sortControl {
+  display: none;
+}
 @container (max-width: 54rem) {
   .tools {
     display: none;
+  }
+  .sortControl {
+    display: block;
+    width: min(13.5rem, 100%);
+    margin-block-end: 0.75rem;
   }
   /* Only expose the select-page cell; the remaining headers describe the desktop table. */
   .table[data-select-page] thead tr {
