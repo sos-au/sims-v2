@@ -1,6 +1,34 @@
 .handle {
   display: none;
 }
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.sortButton:hover {
+  color: var(--ink);
+}
+.sortButton:focus-visible {
+  outline: 2px solid var(--focus-ring, currentColor);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.sortIcon {
+  font-size: 0.65rem;
+  opacity: 0.55;
+}
+th[aria-sort] .sortIcon {
+  opacity: 1;
+}
 .tools {
   display: flex;
   align-items: center;
@@ -74,9 +102,18 @@
     border-color: var(--indigo);
   }
 }
+/* Headers sort the desktop table; this menu replaces them on applicant cards. */
+.sortControl {
+  display: none;
+}
 @container (max-width: 54rem) {
   .tools {
     display: none;
+  }
+  .sortControl {
+    display: block;
+    width: min(13.5rem, 100%);
+    margin-block-end: 0.75rem;
   }
   /* Only expose the select-page cell; the remaining headers describe the desktop table. */
   .table[data-select-page] thead tr {

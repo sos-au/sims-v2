@@ -151,6 +151,80 @@ export function reviewOptions(data: TourAllocationWorkspace) {
 function recordedDays(c: Candidate) {
   return c.sevadar_id ? (c.attendance_12m ?? null) : null;
 }
+
+export type RosterSortKey = "name" | "attendance";
+export type RosterSortDirection = "asc" | "desc";
+export type RosterSort = {
+  key: RosterSortKey;
+  direction: RosterSortDirection;
+} | null;
+export const ROSTER_SORT_OPTIONS: {
+  value: string;
+  label: string;
+  sort: RosterSort;
+}[] = [
+  { value: "", label: "Default order", sort: null },
+  {
+    value: "name:asc",
+    label: "Name (A to Z)",
+    sort: { key: "name", direction: "asc" },
+  },
+  {
+    value: "name:desc",
+    label: "Name (Z to A)",
+    sort: { key: "name", direction: "desc" },
+  },
+  {
+    value: "attendance:desc",
+    label: "Attendance (most first)",
+    sort: { key: "attendance", direction: "desc" },
+  },
+  {
+    value: "attendance:asc",
+    label: "Attendance (least first)",
+    sort: { key: "attendance", direction: "asc" },
+  },
+];
+export const rosterSortValue = (sort: RosterSort) =>
+  sort ? `${sort.key}:${sort.direction}` : "";
+
+/** Header clicks cycle: ascending, descending, then back to the default order. */
+export function nextRosterSort(
+  current: RosterSort,
+  key: RosterSortKey,
+): RosterSort {
+  // Attendance starts with the most active people, as on the EOI page.
+  const first: RosterSortDirection = key === "attendance" ? "desc" : "asc";
+  if (current?.key !== key) return { key, direction: first };
+  if (current.direction === first)
+    return { key, direction: first === "asc" ? "desc" : "asc" };
+  return null;
+}
+
+const nameCollator = new Intl.Collator(undefined, { sensitivity: "base" });
+const compareNames = (a: Candidate, b: Candidate) =>
+  nameCollator.compare(a.display_name ?? "", b.display_name ?? "");
+
+/**
+ * Sort the whole filtered roster, before it is split into pages. Unknown
+ * attendance stays last in both directions; ties fall back to name A to Z.
+ */
+export function sortRoster<T extends Candidate>(
+  people: readonly T[],
+  sort: RosterSort,
+): T[] {
+  if (!sort) return [...people];
+  const sign = sort.direction === "asc" ? 1 : -1;
+  return [...people].sort((a, b) => {
+    if (sort.key === "name") return sign * compareNames(a, b);
+    const x = recordedDays(a),
+      y = recordedDays(b);
+    if (x === null || y === null) {
+      if (x !== y) return x === null ? 1 : -1;
+    } else if (x !== y) return sign * (x - y);
+    return compareNames(a, b);
+  });
+}
 function applicantAge(c: Candidate) {
   return c.sevadar_id ? (c.age ?? null) : null;
 }

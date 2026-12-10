@@ -11,7 +11,11 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { lastTourSevaLabel } from "./roster-review";
+import {
+  lastTourSevaLabel,
+  type RosterSort,
+  type RosterSortKey,
+} from "./roster-review";
 import { RosterColumns } from "./roster-columns";
 import workspace from "./workspace.module.css";
 import styles from "./resizable-roster-table.module.css";
@@ -62,6 +66,14 @@ const columns = [
   },
 ];
 const optionalColumns = columns.filter(({ optional }) => optional);
+const sortKeys: Record<string, RosterSortKey | undefined> = {
+  applicant: "name",
+  attendance: "attendance",
+};
+const directionWords = {
+  name: { asc: "A to Z", desc: "Z to A" },
+  attendance: { asc: "least first", desc: "most first" },
+} as const;
 const MAX = 800;
 const KEY = "sims.eoi.roster-column-widths.v1";
 const HIDDEN_KEY = "sims.eoi.roster-hidden-columns.v1";
@@ -113,11 +125,18 @@ export function ResizableRosterTable({
   children,
   toolsContainer,
   selectionControl,
+  sort = null,
+  onSort,
+  sortControl,
 }: {
   attendanceLabel: string;
   children: ReactNode;
   toolsContainer?: HTMLElement | null;
   selectionControl?: ReactNode;
+  sort?: RosterSort;
+  onSort?: (key: RosterSortKey) => void;
+  /** Shown instead of the sortable headers once the roster becomes cards. */
+  sortControl?: ReactNode;
 }) {
   const tableId = useId();
   const table = useRef<HTMLTableElement>(null);
@@ -223,6 +242,7 @@ export function ResizableRosterTable({
         : toolsContainer
           ? createPortal(tools, toolsContainer)
           : null}
+      {sortControl && <div className={styles.sortControl}>{sortControl}</div>}
       <div className={styles.scroll}>
         <SimsRecordsTable
           ref={table}
@@ -263,19 +283,50 @@ export function ResizableRosterTable({
               </th>
               {visible.map(({ id, label, min, i }) => {
                 const text = label === "Attendance" ? attendanceLabel : label;
+                const sortKey = onSort ? sortKeys[id] : undefined;
+                const sorted = sortKey && sort?.key === sortKey ? sort : null;
                 return (
                   <th
                     key={id}
                     data-roster-column={id}
                     scope="col"
                     aria-label={text}
+                    aria-sort={
+                      sorted
+                        ? sorted.direction === "asc"
+                          ? "ascending"
+                          : "descending"
+                        : undefined
+                    }
                     title={
                       label === lastTourSevaLabel
                         ? "Areas served in the two calendar years before this event"
                         : undefined
                     }
                   >
-                    {text}
+                    {sortKey ? (
+                      <button
+                        type="button"
+                        className={styles.sortButton}
+                        onClick={() => onSort?.(sortKey)}
+                        title={
+                          sorted
+                            ? `Sorted ${directionWords[sortKey][sorted.direction]}. Click to change.`
+                            : `Sort by ${label.toLowerCase()}`
+                        }
+                      >
+                        {text}
+                        <span aria-hidden="true" className={styles.sortIcon}>
+                          {sorted
+                            ? sorted.direction === "asc"
+                              ? "\u25B2"
+                              : "\u25BC"
+                            : "\u21C5"}
+                        </span>
+                      </button>
+                    ) : (
+                      text
+                    )}
                     <span
                       role="separator"
                       tabIndex={0}
