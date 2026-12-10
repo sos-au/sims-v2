@@ -214,6 +214,8 @@ export function Sidebar({
           label: "Reports",
           icon: "reports",
           perm: [
+            "reports.dashboard.read",
+            "reports.custom_report.read",
             "reports.allocation.read",
             "reports.compliance.read",
             "reports.induction.read",
@@ -247,8 +249,10 @@ export function Sidebar({
 
   const matches = (href: string) => {
     if (href === "/") return pathname === "/";
-    // Hub paths match exactly so /reports/allocation activates report nav, not Reports hub.
-    if (href === "/reports" || href === "/id-cards") return pathname === href;
+    // Reports stays active on every /reports/** route (Custom Reports redesign).
+    if (href === "/reports")
+      return pathname === "/reports" || pathname.startsWith("/reports/");
+    if (href === "/id-cards") return pathname === href;
     return pathname === href || pathname.startsWith(href + "/");
   };
   // The longest matching href wins, so /attendance/approvals does not also

@@ -64,6 +64,12 @@ from app.models.phone_tree import (  # noqa: F401
     PhoneTreeUpload,
 )
 from app.models.qr_credential import QrCredential  # noqa: F401
+from app.models.reports_dashboard import (  # noqa: F401
+    Dashboard,
+    DashboardCard,
+    DashboardTab,
+    SavedQuery,
+)
 from app.models.rotation import (  # noqa: F401
     RotationCycle,
     RotationLeadFeedback,

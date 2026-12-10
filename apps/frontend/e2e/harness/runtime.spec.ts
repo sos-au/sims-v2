@@ -616,7 +616,7 @@ harness.describe("generic browser runtime harness", () => {
 
       await page.goto("/reports");
       await expect(
-        page.getByRole("heading", { name: "Reports" }),
+        page.getByRole("heading", { name: "Reports", exact: true }),
       ).toBeVisible();
       await expect(page.locator(".section-register")).toBeVisible();
       await expect(page.locator(".section-register-row").first()).toBeVisible();
