@@ -68,13 +68,19 @@ import {
   matchesApplicant,
   matchesAvailability,
   matchesGender,
+  nextRosterSort,
   reviewOptions,
+  ROSTER_SORT_OPTIONS,
+  rosterSortValue,
+  sortRoster,
   sourceDisplayName,
   sourceKey,
   ReviewFilters,
   ReviewRow,
   type Filters,
+  type RosterSort,
 } from "./roster-review";
+import { FilterSelect } from "./filter-select";
 import styles from "./workspace.module.css";
 
 type Placement = TourAllocationWorkspace["assignments"][number];
@@ -139,6 +145,7 @@ export function AllocationRoster({
     (() => void) | null
   >(null);
   const [peoplePage, setPeoplePage] = useState(0);
+  const [rosterSort, setRosterSort] = useState<RosterSort>(null);
   const [assignmentPage, setAssignmentPage] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<Placement | null>(null);
@@ -248,8 +255,13 @@ export function AllocationRoster({
       placementCounts[state]++;
       if (!filters.placement || filters.placement === state) people.push(c);
     }
-    return { people, placementCounts };
-  }, [data.candidates, filters, bySubmission, alreadyInArea]);
+    // Sort every match before paging, so later pages continue the order.
+    return { people: sortRoster(people, rosterSort), placementCounts };
+  }, [data.candidates, filters, bySubmission, alreadyInArea, rosterSort]);
+  function changeRosterSort(next: RosterSort) {
+    setRosterSort(next);
+    resetRosterPage();
+  }
   const candidateById = useMemo(
     () => new Map(data.candidates.map((c) => [c.submission_id, c])),
     [data.candidates],
@@ -730,6 +742,25 @@ export function AllocationRoster({
                   disabled={selectionDisabled}
                   onSelect={selectPeople}
                 />
+                <div className={styles.rosterSort}>
+                  <FilterSelect
+                    label="Sort"
+                    value={rosterSortValue(rosterSort)}
+                    onChange={(e) =>
+                      changeRosterSort(
+                        ROSTER_SORT_OPTIONS.find(
+                          (o) => o.value === e.target.value,
+                        )?.sort ?? null,
+                      )
+                    }
+                  >
+                    {ROSTER_SORT_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </FilterSelect>
+                </div>
                 <div ref={setColumnToolsHost} />
               </div>
             </header>
@@ -825,6 +856,10 @@ export function AllocationRoster({
                 <ResizableRosterTable
                   attendanceLabel={attendanceLabel}
                   toolsContainer={columnToolsHost}
+                  sort={rosterSort}
+                  onSort={(key) =>
+                    changeRosterSort(nextRosterSort(rosterSort, key))
+                  }
                   selectionControl={
                     <RosterPageCheckbox
                       pageIds={pagePeople.map((person) => person.submission_id)}
