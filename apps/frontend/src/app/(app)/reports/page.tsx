@@ -70,11 +70,18 @@ export default function ReportsHubPage() {
   const searchParams = useSearchParams();
   const { centre } = useCentre();
   const { isLoading: meLoading, can } = useCurrentUser();
-  const canReadCustom = can("reports.dashboard.read");
-  const canWriteCustom = can("reports.dashboard.write");
+  const canReadDashboards = can("reports.dashboard.read");
+  const canWriteDashboards = can("reports.dashboard.write");
+  const canWriteReports = can("reports.custom_report.write");
+  const canDeleteReports = can("reports.custom_report.delete");
+  const canReadReports = can("reports.custom_report.read") || canWriteReports;
+  const canReadCustom = canReadDashboards || canReadReports;
 
+  const wantsQueries = searchParams.get("tab") === "queries";
   const tab: HubTab =
-    searchParams.get("tab") === "queries" ? "queries" : "dashboards";
+    canReadReports && (wantsQueries || !canReadDashboards)
+      ? "queries"
+      : "dashboards";
   const [search, setSearch] = React.useState("");
   const [deleteTarget, setDeleteTarget] = React.useState<SavedQuery | null>(
     null,
@@ -83,8 +90,9 @@ export default function ReportsHubPage() {
   const [newDashboardName, setNewDashboardName] = React.useState("");
 
   const { data: dashboards = [], isLoading: dashboardsLoading } =
-    useDashboards();
-  const { data: queries = [], isLoading: queriesLoading } = useSavedQueries();
+    useDashboards(canReadDashboards);
+  const { data: queries = [], isLoading: queriesLoading } =
+    useSavedQueries(canReadReports);
   const createDashboard = useCreateDashboard();
   const deleteQuery = useDeleteSavedQuery();
 
@@ -163,20 +171,24 @@ export default function ReportsHubPage() {
             centre writes.
           </p>
         </div>
-        {canWriteCustom && (
+        {(canWriteDashboards || canWriteReports) && (
           <div className="rpt-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => setCreatingDashboard(true)}
-            >
-              <Icon name="layout-dashboard" />
-              New dashboard
-            </button>
-            <Link href="/reports/queries/new" className="btn btn-primary">
-              <Icon name="plus" />
-              New query
-            </Link>
+            {canWriteDashboards && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setCreatingDashboard(true)}
+              >
+                <Icon name="layout-dashboard" />
+                New dashboard
+              </button>
+            )}
+            {canWriteReports && (
+              <Link href="/reports/queries/new" className="btn btn-primary">
+                <Icon name="plus" />
+                New query
+              </Link>
+            )}
           </div>
         )}
       </div>
@@ -196,24 +208,28 @@ export default function ReportsHubPage() {
 
               <div className="rpt-toolbar">
                 <div className="seg" role="tablist" aria-label="Custom reports">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "dashboards"}
-                    className={tab === "dashboards" ? "on" : undefined}
-                    onClick={() => setTab("dashboards")}
-                  >
-                    Dashboards {dashboards.length}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === "queries"}
-                    className={tab === "queries" ? "on" : undefined}
-                    onClick={() => setTab("queries")}
-                  >
-                    Saved queries {queries.length}
-                  </button>
+                  {canReadDashboards && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === "dashboards"}
+                      className={tab === "dashboards" ? "on" : undefined}
+                      onClick={() => setTab("dashboards")}
+                    >
+                      Dashboards {dashboards.length}
+                    </button>
+                  )}
+                  {canReadReports && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === "queries"}
+                      className={tab === "queries" ? "on" : undefined}
+                      onClick={() => setTab("queries")}
+                    >
+                      Saved queries {queries.length}
+                    </button>
+                  )}
                 </div>
                 <label className="rpt-search">
                   <Icon name="search" />
@@ -361,28 +377,28 @@ export default function ReportsHubPage() {
                               "—"}
                           </span>
                           <span className="rpt-row-actions">
-                            {canWriteCustom && (
-                              <>
-                                <Link
-                                  href={`/reports/queries/${item.id}/edit`}
-                                  className="btn btn-ghost btn-sm"
-                                >
-                                  <Icon
-                                    name="edit"
-                                    style={{ width: 13, height: 13 }}
-                                  />
-                                  Edit
-                                </Link>
-                                <button
-                                  type="button"
-                                  className="rpt-icon-btn rpt-danger"
-                                  aria-label={`Delete ${item.name}`}
-                                  title="Delete query"
-                                  onClick={() => setDeleteTarget(item)}
-                                >
-                                  <Icon name="trash-2" />
-                                </button>
-                              </>
+                            {canWriteReports && (
+                              <Link
+                                href={`/reports/queries/${item.id}/edit`}
+                                className="btn btn-ghost btn-sm"
+                              >
+                                <Icon
+                                  name="edit"
+                                  style={{ width: 13, height: 13 }}
+                                />
+                                Edit
+                              </Link>
+                            )}
+                            {canDeleteReports && (
+                              <button
+                                type="button"
+                                className="rpt-icon-btn rpt-danger"
+                                aria-label={`Delete ${item.name}`}
+                                title="Delete query"
+                                onClick={() => setDeleteTarget(item)}
+                              >
+                                <Icon name="trash-2" />
+                              </button>
                             )}
                           </span>
                         </div>

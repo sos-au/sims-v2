@@ -82,8 +82,9 @@ export interface QueryRunResult {
 // Saved Queries
 // ---------------------------------------------------------------------------
 
-export function useSavedQueries() {
+export function useSavedQueries(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.reportsDashboard.queries,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
@@ -175,6 +176,24 @@ export function useRunSavedQuery() {
   });
 }
 
+/** Download a custom report's results as CSV (needs reports.custom_report.export). */
+export async function downloadCustomReportCsv(id: string): Promise<void> {
+  const response = await api.get<Blob>(
+    `/api/v1/reports/dashboard/queries/${id}/export`,
+    { responseType: "blob" },
+  );
+  const disposition = String(response.headers["content-disposition"] ?? "");
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  const url = window.URL.createObjectURL(response.data);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = match?.[1] ?? "custom-report.csv";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 export function useRunAdhocQuery() {
   return useMutation({
     mutationFn: async (sql: string) => {
@@ -207,8 +226,9 @@ export function useSchemaTables() {
 // Dashboards
 // ---------------------------------------------------------------------------
 
-export function useDashboards() {
+export function useDashboards(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.reportsDashboard.dashboards,
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {

@@ -33501,6 +33501,53 @@
         ]
       }
     },
+    "/api/v1/reports/dashboard/queries/{query_id}/export": {
+      "get": {
+        "description": "Download a saved report's results as CSV (never implied by read).",
+        "operationId": "export_saved_query_api_v1_reports_dashboard_queries__query_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "query_id",
+            "required": true,
+            "schema": {
+              "title": "Query Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV of the custom report's results"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Saved Query",
+        "tags": [
+          "reports-dashboard"
+        ]
+      }
+    },
     "/api/v1/reports/dashboard/queries/{query_id}/run": {
       "post": {
         "operationId": "run_saved_query_api_v1_reports_dashboard_queries__query_id__run_post",

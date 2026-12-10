@@ -23,6 +23,7 @@ import { extractErrorDetail, plainQueryError } from "@/lib/query-errors";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { formatDateAU, relativeTime } from "@/lib/relative-time";
 import {
+  downloadCustomReportCsv,
   useAddCard,
   useDashboard,
   useDeleteDashboard,
@@ -46,6 +47,8 @@ function DashboardCardView({
   tab,
   editMode,
   canWrite,
+  canEditQuery,
+  canExport,
   refreshKey,
   refreshing,
   justAdded,
@@ -55,6 +58,8 @@ function DashboardCardView({
   tab: DashboardTab;
   editMode: boolean;
   canWrite: boolean;
+  canEditQuery: boolean;
+  canExport: boolean;
   refreshKey: number;
   refreshing: boolean;
   justAdded: boolean;
@@ -70,6 +75,14 @@ function DashboardCardView({
   const [error, setError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [refreshedAt, setRefreshedAt] = React.useState<Date | null>(null);
+  const [exporting, setExporting] = React.useState(false);
+
+  function handleExport() {
+    setExporting(true);
+    downloadCustomReportCsv(card.saved_query_id)
+      .catch(() => feedback.error("Failed to export the report."))
+      .finally(() => setExporting(false));
+  }
 
   const onRefreshedRef = React.useRef(onRefreshed);
   React.useEffect(() => {
@@ -253,7 +266,17 @@ function DashboardCardView({
               {chartTypeLabel(card.chart_type)}
               {result ? ` · ${result.row_count} rows` : ""}
             </span>
-            {canWrite && (
+            {canExport && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={exporting}
+                onClick={handleExport}
+              >
+                {exporting ? "Exporting…" : "Export"}
+              </button>
+            )}
+            {canEditQuery && (
               <Link
                 href={`/reports/queries/${card.saved_query_id}/edit`}
                 className="btn btn-ghost btn-sm"
@@ -332,6 +355,9 @@ export function DashboardView({
   const { can, isLoading: meLoading } = useCurrentUser();
   const canRead = can("reports.dashboard.read");
   const canWrite = can("reports.dashboard.write");
+  const canDelete = can("reports.dashboard.delete");
+  const canEditQuery = can("reports.custom_report.write");
+  const canExport = can("reports.custom_report.export");
 
   const { data: dashboard, isLoading } = useDashboard(dashboardId);
   const updateDashboard = useUpdateDashboard(dashboardId);
@@ -519,13 +545,15 @@ export function DashboardView({
         <div className="rpt-actions">
           {editMode ? (
             <>
-              <button
-                type="button"
-                className="rpt-danger-text"
-                onClick={() => setDeleteOpen(true)}
-              >
-                Delete dashboard
-              </button>
+              {canDelete && (
+                <button
+                  type="button"
+                  className="rpt-danger-text"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  Delete dashboard
+                </button>
+              )}
               {canWrite && (
                 <button
                   type="button"
@@ -727,6 +755,8 @@ export function DashboardView({
                   tab={activeTab}
                   editMode={editMode}
                   canWrite={canWrite}
+                  canEditQuery={canEditQuery}
+                  canExport={canExport}
                   refreshKey={refreshKey}
                   refreshing={refreshing}
                   justAdded={justAddedCardId === card.id}

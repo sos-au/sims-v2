@@ -79,8 +79,14 @@ vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({ centre: { name: "Melbourne" } }),
 }));
 
+const access = vi.hoisted(() => ({ granted: null as Set<string> | null }));
+
 vi.mock("@/lib/hooks/use-current-user", () => ({
-  useCurrentUser: () => ({ can: () => true, isLoading: false }),
+  useCurrentUser: () => ({
+    can: (permission: string) =>
+      access.granted === null || access.granted.has(permission),
+    isLoading: false,
+  }),
 }));
 
 vi.mock("@/lib/feedback", () => ({
@@ -178,5 +184,33 @@ describe("ReportsHubPage (1a workbench)", () => {
     expect(nav.replace).toHaveBeenCalledWith("/reports?tab=queries", {
       scroll: false,
     });
+  });
+
+  it("hides saved queries and their actions from a dashboard-only reader", () => {
+    access.granted = new Set(["reports.dashboard.read"]);
+    nav.tab = "queries"; // ignored: the user cannot read custom reports
+    render(<ReportsHubPage />);
+    expect(screen.queryByRole("tab", { name: /Saved queries/ })).toBeNull();
+    expect(
+      screen.getByRole("tab", { name: "Dashboards 1" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /New query/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /New dashboard/ })).toBeNull();
+    access.granted = null;
+  });
+
+  it("splits query edit from query delete", () => {
+    access.granted = new Set([
+      "reports.dashboard.read",
+      "reports.custom_report.read",
+      "reports.custom_report.delete",
+    ]);
+    nav.tab = "queries";
+    render(<ReportsHubPage />);
+    expect(screen.queryByRole("link", { name: /Edit/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Delete Attendance by month" }),
+    ).toBeInTheDocument();
+    access.granted = null;
   });
 });

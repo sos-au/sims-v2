@@ -120,8 +120,15 @@ PERMISSIONS: dict[str, str] = {
     "reports.attendance.export": "Export the sevadar attendance report CSV",
     "reports.seva.read": "View the seva assignment report with certificate columns",
     "reports.seva.export": "Export the seva assignment report CSV",
-    "reports.dashboard.read": "View custom dashboards and saved queries",
-    "reports.dashboard.write": "Create and run custom SQL dashboards and queries",
+    "reports.dashboard.read": "View custom dashboards",
+    "reports.dashboard.write": "Create and edit custom dashboards, their tabs and cards",
+    "reports.dashboard.delete": "Delete custom dashboards",
+    "reports.custom_report.read": "View custom reports and run them",
+    "reports.custom_report.write": (
+        "Create and edit custom reports, including writing and running their SQL"
+    ),
+    "reports.custom_report.delete": "Delete custom reports",
+    "reports.custom_report.export": "Export a custom report's results",
     "id_cards.read": "View the physical ID-card register",
     "id_cards.write": "Mark ID cards printed and record handover",
     "id_cards.print.pdf": "Print ID cards as PDF",
@@ -148,13 +155,19 @@ PERMISSIONS: dict[str, str] = {
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
 # Read codes that VIEWER and NATIONAL_VIEWER must not inherit from the blanket
 # ``.read`` rule. Comms previews and import rows expose phone numbers.
-_RESTRICTED_READ_PERMISSIONS: frozenset[str] = frozenset({"comms.read", "attendance_import.read"})
+# Custom reports run saved SQL over the whole database, not one centre's rows.
+_RESTRICTED_READ_PERMISSIONS: frozenset[str] = frozenset(
+    {"comms.read", "attendance_import.read", "reports.custom_report.read"}
+)
 READ_PERMISSIONS: frozenset[str] = frozenset(
     p for p in PERMISSIONS if p.endswith(".read") and p not in _RESTRICTED_READ_PERMISSIONS
 )
 # Event Type management is national configuration; Seva Area management is
-# scoped to the parent centre catalogue.
-NATIONAL_ONLY_PERMISSIONS: frozenset[str] = frozenset({"event_type.manage"})
+# scoped to the parent centre catalogue. Custom report SQL is not limited to a
+# centre, so writing or deleting it is national only.
+NATIONAL_ONLY_PERMISSIONS: frozenset[str] = frozenset(
+    {"event_type.manage", "reports.custom_report.write", "reports.custom_report.delete"}
+)
 # Granted together on any national role, these make it a national tour planner.
 NATIONAL_TOUR_PLANNER_PERMISSIONS: frozenset[str] = frozenset(
     {"tour_eoi.read", "tour_eoi.allocate", "tour.manage"}
@@ -189,8 +202,11 @@ def permission_module(code: str) -> str:
 _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     p
     for p in PERMISSIONS
-    if p.endswith((".read", ".write")) and permission_module(p) in _CENTRE_ADMIN_MODULES
+    if p.endswith((".read", ".write"))
+    and permission_module(p) in _CENTRE_ADMIN_MODULES
+    and p not in NATIONAL_ONLY_PERMISSIONS
 ) | {
+    "reports.dashboard.delete",
     "role.read",
     "role.assign",
     "audit.read",

@@ -3,21 +3,30 @@
 Saved queries and dashboards are global (shared across all admins). The query
 runner executes raw SELECT statements against the application database with
 strict safety guards (SELECT-only, read-only session, 5 000-row cap, 10 s
-timeout). Requires the ``reports.dashboard.write`` permission for mutations and
-the query runner; ``reports.dashboard.read`` for list / detail views.
+timeout). Dashboards use ``reports.dashboard.read`` / ``write`` / ``delete``; custom
+reports (saved queries) use ``reports.custom_report.read`` / ``write`` / ``delete``.
+A dashboard-only viewer may run just the saved queries that sit on a dashboard.
 """
 
 from __future__ import annotations
 
 import re
 import textwrap
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlmodel import Session, select
 
-from app.api.deps import CurrentUser, SessionDep, require_permission
+from app.api.deps import (
+    CurrentAccess,
+    CurrentAuthSession,
+    CurrentUser,
+    SessionDep,
+    require_permission,
+    require_totp_assurance,
+)
 from app.core.config import settings
 from app.core.sqlite import is_sqlite_url
 from app.core.time import utc_now
@@ -44,11 +53,18 @@ from app.models.reports_dashboard import (
     SavedQueryUpdate,
     SchemaTableRead,
 )
+from app.services import custom_report_export
+from app.services.export_presentation import public_export_headers
 
 router = APIRouter(prefix="/reports/dashboard", tags=["reports-dashboard"])
 
-_READ_PERM = "reports.dashboard.read"
-_WRITE_PERM = "reports.dashboard.write"
+_DASH_READ = "reports.dashboard.read"
+_DASH_WRITE = "reports.dashboard.write"
+_DASH_DELETE = "reports.dashboard.delete"
+_REPORT_READ = "reports.custom_report.read"
+_REPORT_WRITE = "reports.custom_report.write"
+_REPORT_DELETE = "reports.custom_report.delete"
+_REPORT_EXPORT = "reports.custom_report.export"
 
 _SELECT_RE = re.compile(r"^\s*(--[^\n]*\n\s*|/\*.*?\*/\s*)*SELECT\b", re.IGNORECASE | re.DOTALL)
 _ROW_CAP = 5_000
@@ -80,8 +96,8 @@ def _run_query(sql: str) -> QueryRunResult:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Only SELECT statements are allowed.",
         )
+    engine = _make_readonly_engine()
     try:
-        engine = _make_readonly_engine()
         with engine.connect() as conn:
             if not is_sqlite_url(settings.DB_URL):
                 conn.execute(text(f"SET SESSION MAX_EXECUTION_TIME={_TIMEOUT_S * 1000}"))
@@ -100,6 +116,8 @@ def _run_query(sql: str) -> QueryRunResult:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Query error: {exc}",
         ) from exc
+    finally:
+        engine.dispose()
     return QueryRunResult(
         columns=columns,
         rows=rows,
@@ -135,12 +153,20 @@ def _used_on(db: Session, query_id: str) -> list[QueryUsageRead]:
     ]
 
 
-def _query_to_read(db: Session, query: SavedQuery) -> SavedQueryRead:
+def _show_sql(access: CurrentAccess) -> bool:
+    """Only people who can read or write custom reports may see their SQL."""
+    return bool({_REPORT_READ, _REPORT_WRITE} & access.all_permissions)
+
+
+ShowSql = Annotated[bool, Depends(_show_sql)]
+
+
+def _query_to_read(db: Session, query: SavedQuery, show_sql: bool = True) -> SavedQueryRead:
     return SavedQueryRead(
         id=query.id,
         name=query.name,
         description=query.description,
-        sql=query.sql,
+        sql=query.sql if show_sql else "",
         created_by=query.created_by,
         created_by_name=_user_label(db, query.created_by),
         updated_by=query.updated_by,
@@ -151,7 +177,7 @@ def _query_to_read(db: Session, query: SavedQuery) -> SavedQueryRead:
     )
 
 
-def _card_to_read(card: DashboardCard, db: Session) -> DashboardCardRead:
+def _card_to_read(card: DashboardCard, db: Session, show_sql: bool = True) -> DashboardCardRead:
     sq = db.get(SavedQuery, card.saved_query_id)
     return DashboardCardRead(
         id=card.id,
@@ -161,7 +187,7 @@ def _card_to_read(card: DashboardCard, db: Session) -> DashboardCardRead:
         position=card.position,
         chart_type=card.chart_type,
         chart_config=card.chart_config,
-        saved_query=_query_to_read(db, sq) if sq else None,
+        saved_query=_query_to_read(db, sq, show_sql) if sq else None,
     )
 
 
@@ -185,13 +211,13 @@ def _cards_for_tab(db: Session, tab_id: str) -> list[DashboardCard]:
     )
 
 
-def _tab_to_read(tab: DashboardTab, db: Session) -> DashboardTabRead:
+def _tab_to_read(tab: DashboardTab, db: Session, show_sql: bool = True) -> DashboardTabRead:
     return DashboardTabRead(
         id=tab.id,
         dashboard_id=tab.dashboard_id,
         name=tab.name,
         position=tab.position,
-        cards=[_card_to_read(c, db) for c in _cards_for_tab(db, tab.id)],
+        cards=[_card_to_read(c, db, show_sql) for c in _cards_for_tab(db, tab.id)],
     )
 
 
@@ -243,7 +269,7 @@ def _prune_empty_tab(db: Session, tab_id: str) -> None:
 
 @router.post(
     "/queries/run",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_REPORT_WRITE))],
     response_model=QueryRunResult,
 )
 def run_adhoc_query(body: SavedQueryCreate, db: SessionDep):
@@ -252,17 +278,17 @@ def run_adhoc_query(body: SavedQueryCreate, db: SessionDep):
 
 @router.get(
     "/queries",
-    dependencies=[Depends(require_permission(_READ_PERM))],
+    dependencies=[Depends(require_permission(_REPORT_READ, _REPORT_WRITE, _DASH_WRITE))],
     response_model=list[SavedQueryRead],
 )
-def list_saved_queries(db: SessionDep):
+def list_saved_queries(db: SessionDep, show_sql: ShowSql):
     queries = db.exec(select(SavedQuery).order_by(SavedQuery.name)).all()
-    return [_query_to_read(db, q) for q in queries]
+    return [_query_to_read(db, q, show_sql) for q in queries]
 
 
 @router.post(
     "/queries",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_REPORT_WRITE))],
     response_model=SavedQueryRead,
     status_code=status.HTTP_201_CREATED,
 )
@@ -285,7 +311,7 @@ def create_saved_query(body: SavedQueryCreate, db: SessionDep, current_user: Cur
 
 @router.get(
     "/queries/{query_id}",
-    dependencies=[Depends(require_permission(_READ_PERM))],
+    dependencies=[Depends(require_permission(_REPORT_READ, _REPORT_WRITE))],
     response_model=SavedQueryRead,
 )
 def get_saved_query(query_id: str, db: SessionDep):
@@ -297,7 +323,7 @@ def get_saved_query(query_id: str, db: SessionDep):
 
 @router.put(
     "/queries/{query_id}",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_REPORT_WRITE))],
     response_model=SavedQueryRead,
 )
 def update_saved_query(
@@ -321,7 +347,7 @@ def update_saved_query(
 
 @router.delete(
     "/queries/{query_id}",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_REPORT_DELETE))],
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def delete_saved_query(query_id: str, db: SessionDep):
@@ -345,19 +371,81 @@ def delete_saved_query(query_id: str, db: SessionDep):
 
 @router.post(
     "/queries/{query_id}/run",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_REPORT_READ, _REPORT_WRITE, _DASH_READ))],
     response_model=QueryRunResult,
 )
-def run_saved_query(query_id: str, db: SessionDep):
+def run_saved_query(query_id: str, db: SessionDep, access: CurrentAccess):
     query = db.get(SavedQuery, query_id)
     if not query:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Query not found.")
+    if not {_REPORT_READ, _REPORT_WRITE} & access.all_permissions and not _used_on(db, query_id):
+        # Dashboard viewers see the data behind a dashboard card, not any stored SQL.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Requires one of permissions: {_REPORT_READ}, {_REPORT_WRITE}",
+        )
     return _run_query(query.sql)
 
 
 @router.get(
+    "/queries/{query_id}/export",
+    responses={
+        200: {
+            "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+            "description": "CSV of the custom report's results",
+        }
+    },
+)
+def export_saved_query(
+    query_id: str,
+    db: SessionDep,
+    access: CurrentAccess,
+    current_user: CurrentUser,
+    auth_session: CurrentAuthSession,
+) -> Response:
+    """Download a saved report's results as CSV (never implied by read)."""
+
+    def deny(reason: str) -> None:
+        custom_report_export.record_export_denied(
+            db, actor_id=current_user.id, query_id=query_id, reason=reason
+        )
+
+    if _REPORT_EXPORT not in access.all_permissions:
+        deny(_REPORT_EXPORT)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Requires one of permissions: {_REPORT_EXPORT}",
+        )
+    require_totp_assurance(
+        auth_session, permission=_REPORT_EXPORT, on_denied=lambda: deny("totp_assurance")
+    )
+    query = db.get(SavedQuery, query_id)
+    if not query:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Query not found.")
+    try:
+        result = _run_query(query.sql)
+    except HTTPException:
+        custom_report_export.record_export_failed(db, actor_id=current_user.id, query_id=query_id)
+        raise
+    export = custom_report_export.build_custom_report_export(
+        db,
+        actor_id=current_user.id,
+        query_id=query_id,
+        name=query.name,
+        columns=result.columns,
+        rows=result.rows,
+        truncated=result.truncated,
+    )
+    return Response(
+        content=export.body,
+        media_type="text/csv; charset=utf-8",
+        headers=public_export_headers(export),
+    )
+
+
+@router.get(
     "/schema",
-    dependencies=[Depends(require_permission(_READ_PERM))],
+    dependencies=[Depends(require_permission(_REPORT_WRITE))],
     response_model=list[SchemaTableRead],
 )
 def list_queryable_schema(db: SessionDep):
@@ -379,7 +467,7 @@ def list_queryable_schema(db: SessionDep):
 
 @router.get(
     "/dashboards",
-    dependencies=[Depends(require_permission(_READ_PERM))],
+    dependencies=[Depends(require_permission(_DASH_READ))],
     response_model=list[DashboardRead],
 )
 def list_dashboards(db: SessionDep):
@@ -409,7 +497,7 @@ def list_dashboards(db: SessionDep):
 
 @router.post(
     "/dashboards",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_DASH_WRITE))],
     response_model=DashboardRead,
     status_code=status.HTTP_201_CREATED,
 )
@@ -438,14 +526,14 @@ def create_dashboard(body: DashboardCreate, db: SessionDep, current_user: Curren
 
 @router.get(
     "/dashboards/{dashboard_id}",
-    dependencies=[Depends(require_permission(_READ_PERM))],
+    dependencies=[Depends(require_permission(_DASH_READ))],
     response_model=DashboardWithCards,
 )
-def get_dashboard(dashboard_id: str, db: SessionDep):
+def get_dashboard(dashboard_id: str, db: SessionDep, show_sql: ShowSql):
     dashboard = db.get(Dashboard, dashboard_id)
     if not dashboard:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dashboard not found.")
-    tabs = [_tab_to_read(t, db) for t in _tabs_for(db, dashboard_id)]
+    tabs = [_tab_to_read(t, db, show_sql) for t in _tabs_for(db, dashboard_id)]
     flat_cards = [card for tab in tabs for card in tab.cards]
     return DashboardWithCards(
         id=dashboard.id,
@@ -461,7 +549,7 @@ def get_dashboard(dashboard_id: str, db: SessionDep):
 
 @router.put(
     "/dashboards/{dashboard_id}",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_DASH_WRITE))],
     response_model=DashboardRead,
 )
 def update_dashboard(
@@ -490,7 +578,7 @@ def update_dashboard(
 
 @router.delete(
     "/dashboards/{dashboard_id}",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_DASH_DELETE))],
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def delete_dashboard(dashboard_id: str, db: SessionDep):
@@ -514,24 +602,28 @@ def delete_dashboard(dashboard_id: str, db: SessionDep):
 
 @router.post(
     "/dashboards/{dashboard_id}/tabs",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_DASH_WRITE))],
     response_model=DashboardTabRead,
     status_code=status.HTTP_201_CREATED,
 )
 def create_tab(
-    dashboard_id: str, body: DashboardTabCreate, db: SessionDep, current_user: CurrentUser
+    dashboard_id: str,
+    body: DashboardTabCreate,
+    db: SessionDep,
+    current_user: CurrentUser,
+    show_sql: ShowSql,
 ):
     if not db.get(Dashboard, dashboard_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dashboard not found.")
     tab = _create_tab(db, dashboard_id, body.name, current_user.id)
     db.commit()
     db.refresh(tab)
-    return _tab_to_read(tab, db)
+    return _tab_to_read(tab, db, show_sql)
 
 
 @router.patch(
     "/dashboards/{dashboard_id}/tabs/{tab_id}",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_DASH_WRITE))],
     response_model=DashboardTabRead,
 )
 def update_tab(
@@ -540,6 +632,7 @@ def update_tab(
     body: DashboardTabUpdate,
     db: SessionDep,
     current_user: CurrentUser,
+    show_sql: ShowSql,
 ):
     tab = db.get(DashboardTab, tab_id)
     if not tab or tab.dashboard_id != dashboard_id:
@@ -558,12 +651,12 @@ def update_tab(
     db.add(tab)
     db.commit()
     db.refresh(tab)
-    return _tab_to_read(tab, db)
+    return _tab_to_read(tab, db, show_sql)
 
 
 @router.delete(
     "/dashboards/{dashboard_id}/tabs/{tab_id}",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_DASH_WRITE))],
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def delete_tab(dashboard_id: str, tab_id: str, db: SessionDep):
@@ -585,12 +678,16 @@ def delete_tab(dashboard_id: str, tab_id: str, db: SessionDep):
 
 @router.post(
     "/dashboards/{dashboard_id}/cards",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_DASH_WRITE))],
     response_model=DashboardCardRead,
     status_code=status.HTTP_201_CREATED,
 )
 def add_card(
-    dashboard_id: str, body: DashboardCardCreate, db: SessionDep, current_user: CurrentUser
+    dashboard_id: str,
+    body: DashboardCardCreate,
+    db: SessionDep,
+    current_user: CurrentUser,
+    show_sql: ShowSql,
 ):
     dashboard = db.get(Dashboard, dashboard_id)
     if not dashboard:
@@ -631,12 +728,12 @@ def add_card(
         _renumber_tab_cards(db, tab.id)
     db.commit()
     db.refresh(card)
-    return _card_to_read(card, db)
+    return _card_to_read(card, db, show_sql)
 
 
 @router.put(
     "/dashboards/{dashboard_id}/cards/{card_id}",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_DASH_WRITE))],
     response_model=DashboardCardRead,
 )
 def update_card(
@@ -645,6 +742,7 @@ def update_card(
     body: DashboardCardUpdate,
     db: SessionDep,
     current_user: CurrentUser,
+    show_sql: ShowSql,
 ):
     card = db.get(DashboardCard, card_id)
     if not card or card.dashboard_id != dashboard_id:
@@ -682,12 +780,12 @@ def update_card(
         _prune_empty_tab(db, old_tab_id)
     db.commit()
     db.refresh(card)
-    return _card_to_read(card, db)
+    return _card_to_read(card, db, show_sql)
 
 
 @router.delete(
     "/dashboards/{dashboard_id}/cards/{card_id}",
-    dependencies=[Depends(require_permission(_WRITE_PERM))],
+    dependencies=[Depends(require_permission(_DASH_WRITE))],
     status_code=status.HTTP_204_NO_CONTENT,
 )
 def remove_card(dashboard_id: str, card_id: str, db: SessionDep):

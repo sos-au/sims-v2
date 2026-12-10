@@ -25,6 +25,7 @@ import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { queryKeys } from "@/lib/query-keys";
 import { extractErrorDetail, plainQueryError } from "@/lib/query-errors";
 import {
+  downloadCustomReportCsv,
   useAddCard,
   useCreateSavedQuery,
   useDashboards,
@@ -57,11 +58,16 @@ export function QueryEditor({ queryId }: { queryId?: string }) {
   const qc = useQueryClient();
   const { centre } = useCentre();
   const { can, isLoading: meLoading } = useCurrentUser();
-  const canWrite = can("reports.dashboard.write");
+  const canWrite = can("reports.custom_report.write");
+  const canDelete = can("reports.custom_report.delete");
+  const canExport = can("reports.custom_report.export");
+  const [exporting, setExporting] = React.useState(false);
   const isNew = !queryId;
 
   const { data: existing, isLoading: queryLoading } = useSavedQuery(queryId);
-  const { data: dashboards = [] } = useDashboards();
+  const { data: dashboards = [] } = useDashboards(
+    can("reports.dashboard.read"),
+  );
   const { data: schemaTables = [] } = useSchemaTables();
 
   const [name, setName] = React.useState("");
@@ -416,16 +422,35 @@ export function QueryEditor({ queryId }: { queryId?: string }) {
                   placeholder="What does it show, and who is it for?"
                 />
               </div>
-              {!isNew && (
-                <div>
-                  <button
-                    type="button"
-                    className="btn rpt-btn-danger-outline btn-sm"
-                    onClick={() => setDeleteOpen(true)}
-                  >
-                    <Icon name="trash-2" style={{ width: 13, height: 13 }} />
-                    Delete query
-                  </button>
+              {!isNew && (canExport || canDelete) && (
+                <div style={{ display: "flex", gap: 8 }}>
+                  {canExport && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={exporting}
+                      onClick={() => {
+                        setExporting(true);
+                        downloadCustomReportCsv(queryId!)
+                          .catch(() =>
+                            feedback.error("Failed to export the report."),
+                          )
+                          .finally(() => setExporting(false));
+                      }}
+                    >
+                      {exporting ? "Exporting…" : "Export CSV"}
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button
+                      type="button"
+                      className="btn rpt-btn-danger-outline btn-sm"
+                      onClick={() => setDeleteOpen(true)}
+                    >
+                      <Icon name="trash-2" style={{ width: 13, height: 13 }} />
+                      Delete query
+                    </button>
+                  )}
                 </div>
               )}
             </div>

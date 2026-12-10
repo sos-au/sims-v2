@@ -11,16 +11,17 @@ from __future__ import annotations
 import pytest
 from sqlmodel import Session, select
 
+from app.models.audit_log import AuditLog
 from app.models.centre import Centre
-from app.models.role_enum import Role
+from app.models.role_enum import Role, permission_id
 from app.models.user import Role as RoleModel
-from app.models.user import User, UserCentreRole
+from app.models.user import RolePermission, User, UserCentreRole
 
 API = "/api/v1/reports/dashboard"
 pytestmark = [pytest.mark.unit, pytest.mark.authorisation_unit]
 
 
-def _make_user(session: Session, username: str, role: Role = Role.CENTRE_ADMIN) -> User:
+def _make_user(session: Session, username: str, role: Role = Role.NATIONAL_ADMIN) -> User:
     centre = Centre(name=f"Centre {username}", code=username.upper()[:10], state="VIC")
     session.add(centre)
     session.commit()
@@ -29,7 +30,12 @@ def _make_user(session: Session, username: str, role: Role = Role.CENTRE_ADMIN) 
     session.commit()
     session.refresh(user)
     role_row = session.exec(select(RoleModel).where(RoleModel.name == role.value)).one()
-    session.add(UserCentreRole(user_id=user.id, role_id=role_row.id, centre_id=centre.id))
+    national = role_row.is_national
+    session.add(
+        UserCentreRole(
+            user_id=user.id, role_id=role_row.id, centre_id=None if national else centre.id
+        )
+    )
     session.commit()
     return user
 
@@ -258,3 +264,191 @@ def test_viewer_can_read_but_not_write_tabs(authz_client, session) -> None:
     assert authz_client.get(f"{API}/dashboards").status_code == 200
     resp = authz_client.post(f"{API}/dashboards/{dashboard['id']}/tabs", json={"name": "Nope"})
     assert resp.status_code == 403
+
+
+def _custom_role_user(session: Session, username: str, codes: tuple[str, ...], *, national=True):
+    user = User(username=username, email=f"{username}@sims.org.au")
+    session.add(user)
+    centre = Centre(name=f"Centre {username}", code=username.upper()[:10], state="VIC")
+    session.add(centre)
+    session.flush()
+    role = RoleModel(
+        name=f"CUSTOM_{username.upper()}",
+        label=username,
+        label_key=username,
+        is_system=False,
+        is_national=national,
+        owner_centre_id=None if national else centre.id,
+    )
+    session.add(role)
+    session.flush()
+    for code in codes:
+        session.add(RolePermission(role_id=role.id, permission_id=permission_id(code)))
+    session.add(
+        UserCentreRole(user_id=user.id, role_id=role.id, centre_id=None if national else centre.id)
+    )
+    session.commit()
+    return user
+
+
+def test_dashboard_delete_needs_its_own_permission(authz_client, session) -> None:
+    authz_client.set_user(_make_user(session, "del-admin"))
+    dashboard = _make_dashboard(authz_client)
+    editor = _custom_role_user(
+        session, "dash-editor", ("reports.dashboard.read", "reports.dashboard.write")
+    )
+    authz_client.set_user(editor)
+    assert (
+        authz_client.put(
+            f"{API}/dashboards/{dashboard['id']}", json={"name": "Renamed"}
+        ).status_code
+        == 200
+    )
+    assert authz_client.delete(f"{API}/dashboards/{dashboard['id']}").status_code == 403
+    remover = _custom_role_user(session, "dash-remover", ("reports.dashboard.delete",))
+    authz_client.set_user(remover)
+    assert authz_client.delete(f"{API}/dashboards/{dashboard['id']}").status_code == 204
+
+
+def test_custom_report_permissions_are_separate(authz_client, session) -> None:
+    authz_client.set_user(_make_user(session, "rep-admin"))
+    query = _make_query(authz_client)
+    qid = query["id"]
+    reader = _custom_role_user(session, "rep-reader", ("reports.custom_report.read",))
+    authz_client.set_user(reader)
+    assert authz_client.get(f"{API}/queries").status_code == 200
+    assert authz_client.post(f"{API}/queries/{qid}/run").status_code == 200
+    assert (
+        authz_client.post(f"{API}/queries", json={"name": "x", "sql": "SELECT 1"}).status_code
+        == 403
+    )
+    assert (
+        authz_client.post(f"{API}/queries/run", json={"name": "x", "sql": "SELECT 1"}).status_code
+        == 403
+    )
+    assert authz_client.put(f"{API}/queries/{qid}", json={"name": "y"}).status_code == 403
+    assert authz_client.delete(f"{API}/queries/{qid}").status_code == 403
+    writer = _custom_role_user(session, "rep-writer", ("reports.custom_report.write",))
+    authz_client.set_user(writer)
+    assert authz_client.put(f"{API}/queries/{qid}", json={"name": "y"}).status_code == 200
+    assert authz_client.delete(f"{API}/queries/{qid}").status_code == 403
+    remover = _custom_role_user(session, "rep-remover", ("reports.custom_report.delete",))
+    authz_client.set_user(remover)
+    assert authz_client.delete(f"{API}/queries/{qid}").status_code == 204
+
+
+def test_dashboard_viewer_runs_only_queries_on_a_dashboard(authz_client, session) -> None:
+    authz_client.set_user(_make_user(session, "run-admin"))
+    pinned = _make_query(authz_client, "Pinned")
+    loose = _make_query(authz_client, "Loose")
+    dashboard = _make_dashboard(authz_client)
+    _add_card(authz_client, dashboard["id"], pinned["id"])
+    viewer = _make_user(session, "run-viewer", role=Role.VIEWER)
+    authz_client.set_user(viewer)
+    assert authz_client.get(f"{API}/queries").status_code == 403
+    assert authz_client.post(f"{API}/queries/{pinned['id']}/run").status_code == 200
+    assert authz_client.post(f"{API}/queries/{loose['id']}/run").status_code == 403
+
+
+def test_centre_admin_cannot_write_or_delete_custom_reports(authz_client, session) -> None:
+    authz_client.set_user(_make_user(session, "ca-admin"))
+    query = _make_query(authz_client)
+    authz_client.set_user(_make_user(session, "ca-centre", role=Role.CENTRE_ADMIN))
+    assert authz_client.get(f"{API}/queries").status_code == 200
+    assert (
+        authz_client.post(f"{API}/queries", json={"name": "x", "sql": "SELECT 1"}).status_code
+        == 403
+    )
+    assert authz_client.delete(f"{API}/queries/{query['id']}").status_code == 403
+    assert _make_dashboard(authz_client, "Centre board")["id"]
+
+
+def test_national_only_custom_report_permissions_are_ignored_on_centre_roles(
+    authz_client, session
+) -> None:
+    authz_client.set_user(_make_user(session, "no-admin"))
+    centre_role = _custom_role_user(
+        session,
+        "no-centre",
+        ("reports.custom_report.read", "reports.custom_report.write"),
+        national=False,
+    )
+    authz_client.set_user(centre_role)
+    assert authz_client.get(f"{API}/queries").status_code == 200
+    assert (
+        authz_client.post(f"{API}/queries", json={"name": "x", "sql": "SELECT 1"}).status_code
+        == 403
+    )
+
+
+def _audit(session: Session, action: str) -> list[AuditLog]:
+    return list(session.exec(select(AuditLog).where(AuditLog.action == action)).all())
+
+
+def test_export_downloads_csv_and_is_audited(authz_client, session) -> None:
+    authz_client.set_user(_make_user(session, "exp-admin"))
+    resp = authz_client.post(
+        f"{API}/queries",
+        json={"name": "Totals: Q1", "sql": "SELECT 1 AS n, '=1+1' AS formula", "description": None},
+    )
+    qid = resp.json()["id"]
+    export = authz_client.get(f"{API}/queries/{qid}/export")
+    assert export.status_code == 200
+    assert export.headers["content-type"].startswith("text/csv")
+    assert 'filename="custom-report-totals-q1-' in export.headers["content-disposition"]
+    assert export.text.splitlines() == ["n,formula", "1,'=1+1"]
+    assert len(_audit(session, "reports.custom_report.export")) == 1
+
+
+def test_export_is_never_implied_by_read_or_write(authz_client, session) -> None:
+    authz_client.set_user(_make_user(session, "exp-owner"))
+    qid = _make_query(authz_client)["id"]
+    holder = _custom_role_user(
+        session,
+        "exp-rw",
+        ("reports.custom_report.read", "reports.custom_report.write", "reports.dashboard.read"),
+    )
+    authz_client.set_user(holder)
+    assert authz_client.get(f"{API}/queries/{qid}/export").status_code == 403
+    assert len(_audit(session, "reports.custom_report.export.denied")) == 1
+    exporter = _custom_role_user(session, "exp-only", ("reports.custom_report.export",))
+    authz_client.set_user(exporter)
+    assert authz_client.get(f"{API}/queries/{qid}/export").status_code == 200
+    assert authz_client.get(f"{API}/queries/missing/export").status_code == 404
+
+
+def test_failed_export_is_audited(authz_client, session) -> None:
+    authz_client.set_user(_make_user(session, "exp-fail"))
+    qid = authz_client.post(
+        f"{API}/queries",
+        json={"name": "Broken", "sql": "SELECT * FROM no_such_table", "description": None},
+    ).json()["id"]
+    assert authz_client.get(f"{API}/queries/{qid}/export").status_code == 400
+    assert len(_audit(session, "reports.custom_report.export.failed")) == 1
+
+
+def test_dashboard_viewers_do_not_receive_report_sql(authz_client, session) -> None:
+    authz_client.set_user(_make_user(session, "sql-admin"))
+    query = _make_query(authz_client)
+    dashboard = _make_dashboard(authz_client)
+    _add_card(authz_client, dashboard["id"], query["id"])
+    assert (
+        authz_client.get(f"{API}/dashboards/{dashboard['id']}").json()["tabs"][0]["cards"][0][
+            "saved_query"
+        ]["sql"]
+        == "SELECT 1 AS n"
+    )
+
+    viewer = _custom_role_user(session, "sql-viewer", ("reports.dashboard.read",))
+    authz_client.set_user(viewer)
+    body = authz_client.get(f"{API}/dashboards/{dashboard['id']}").json()
+    assert body["tabs"][0]["cards"][0]["saved_query"]["sql"] == ""
+    assert body["cards"][0]["saved_query"]["sql"] == ""
+    assert body["tabs"][0]["cards"][0]["saved_query"]["name"] == query["name"]
+
+    builder = _custom_role_user(
+        session, "sql-builder", ("reports.dashboard.read", "reports.dashboard.write")
+    )
+    authz_client.set_user(builder)
+    listed = authz_client.get(f"{API}/queries").json()
+    assert listed[0]["name"] == query["name"] and listed[0]["sql"] == ""

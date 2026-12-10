@@ -272,8 +272,18 @@ function BarChart({ columns, rows }: { columns: string[]; rows: unknown[][] }) {
 // ---------------------------------------------------------------------------
 
 const MONTHS = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
 ];
 
 function shortLabel(label: string): string {
@@ -316,8 +326,7 @@ function LineChart({
   );
   const yMax = niceCeil(Math.max(...allValues, 0));
 
-  const x = (i: number) =>
-    PAD_L + (i / Math.max(labels.length - 1, 1)) * plotW;
+  const x = (i: number) => PAD_L + (i / Math.max(labels.length - 1, 1)) * plotW;
   const y = (v: number) => PAD_T + PLOT_H - (v / yMax) * PLOT_H;
 
   const labelIdx =
@@ -328,9 +337,7 @@ function LineChart({
         );
 
   const caption =
-    series.length === 1
-      ? `${series[0].name} by ${columns[0]}`
-      : columns[0];
+    series.length === 1 ? `${series[0].name} by ${columns[0]}` : columns[0];
 
   return (
     <div>
@@ -466,7 +473,8 @@ function PieChart({ columns, rows }: { columns: string[]; rows: unknown[][] }) {
             );
             if (total === 0) return null;
             const C = 2 * Math.PI * r;
-            const ringPalette = PIE_RING_PALETTES[seriesIdx % PIE_RING_PALETTES.length];
+            const ringPalette =
+              PIE_RING_PALETTES[seriesIdx % PIE_RING_PALETTES.length];
             let offset = 0;
             return s.values.map((v, i) => {
               const val = Math.max(v ?? 0, 0);
@@ -528,64 +536,63 @@ function PieChart({ columns, rows }: { columns: string[]; rows: unknown[][] }) {
       </svg>
       <div className="rpt-pie-legend">
         {/* For multi-series: show series headers + per-label rows */}
-        {n > 1 ? (
-          visibleSeries.map((s, si) => {
-            const ringPalette = PIE_RING_PALETTES[si % PIE_RING_PALETTES.length];
-            const total = s.values.reduce<number>(
-              (a, v) => a + Math.max(v ?? 0, 0),
-              0,
-            );
-            return (
-              <div key={si} className="rpt-pie-series-group">
-                <div className="rpt-pie-series-name">{s.name}</div>
-                {labels.map((label, i) => {
-                  const val = Math.max(s.values[i] ?? 0, 0);
-                  const frac = total > 0 ? val / total : 0;
-                  const color = ringPalette[i % ringPalette.length];
-                  return (
-                    <div key={i} className="rpt-pie-row">
-                      <span
-                        className="rpt-pie-swatch"
-                        style={{ background: color }}
-                        aria-hidden="true"
-                      />
-                      <span className="rpt-ellipsis">{label}</span>
-                      <span className="rpt-pie-value">{fmt(val)}</span>
-                      <span className="rpt-pie-pct">
-                        {Math.round(frac * 100)}%
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })
-        ) : (
-          // Single series: original flat legend
-          labels.map((label, i) => {
-            const s0 = visibleSeries[0];
-            const val = Math.max(s0?.values[i] ?? 0, 0);
-            const total =
-              s0?.values.reduce<number>(
+        {n > 1
+          ? visibleSeries.map((s, si) => {
+              const ringPalette =
+                PIE_RING_PALETTES[si % PIE_RING_PALETTES.length];
+              const total = s.values.reduce<number>(
                 (a, v) => a + Math.max(v ?? 0, 0),
                 0,
-              ) ?? 0;
-            const frac = total > 0 ? val / total : 0;
-            const color = CHART_PALETTE[i % CHART_PALETTE.length];
-            return (
-              <div key={i} className="rpt-pie-row">
-                <span
-                  className="rpt-pie-swatch"
-                  style={{ background: color }}
-                  aria-hidden="true"
-                />
-                <span className="rpt-ellipsis">{label}</span>
-                <span className="rpt-pie-value">{fmt(val)}</span>
-                <span className="rpt-pie-pct">{Math.round(frac * 100)}%</span>
-              </div>
-            );
-          })
-        )}
+              );
+              return (
+                <div key={si} className="rpt-pie-series-group">
+                  <div className="rpt-pie-series-name">{s.name}</div>
+                  {labels.map((label, i) => {
+                    const val = Math.max(s.values[i] ?? 0, 0);
+                    const frac = total > 0 ? val / total : 0;
+                    const color = ringPalette[i % ringPalette.length];
+                    return (
+                      <div key={i} className="rpt-pie-row">
+                        <span
+                          className="rpt-pie-swatch"
+                          style={{ background: color }}
+                          aria-hidden="true"
+                        />
+                        <span className="rpt-ellipsis">{label}</span>
+                        <span className="rpt-pie-value">{fmt(val)}</span>
+                        <span className="rpt-pie-pct">
+                          {Math.round(frac * 100)}%
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })
+          : // Single series: original flat legend
+            labels.map((label, i) => {
+              const s0 = visibleSeries[0];
+              const val = Math.max(s0?.values[i] ?? 0, 0);
+              const total =
+                s0?.values.reduce<number>(
+                  (a, v) => a + Math.max(v ?? 0, 0),
+                  0,
+                ) ?? 0;
+              const frac = total > 0 ? val / total : 0;
+              const color = CHART_PALETTE[i % CHART_PALETTE.length];
+              return (
+                <div key={i} className="rpt-pie-row">
+                  <span
+                    className="rpt-pie-swatch"
+                    style={{ background: color }}
+                    aria-hidden="true"
+                  />
+                  <span className="rpt-ellipsis">{label}</span>
+                  <span className="rpt-pie-value">{fmt(val)}</span>
+                  <span className="rpt-pie-pct">{Math.round(frac * 100)}%</span>
+                </div>
+              );
+            })}
       </div>
     </div>
   );

@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardView } from "@/components/reports/dashboard-view";
 import type { DashboardWithCards } from "@/lib/reports-dashboard-api";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  mocks.granted = null;
+  mocks.download.mockReset();
+});
 
 const query = {
   id: "q1",
@@ -90,8 +94,17 @@ vi.mock("@/components/centre-context", () => ({
   useCentre: () => ({ centre: { name: "Melbourne" } }),
 }));
 
+const mocks = vi.hoisted(() => ({
+  granted: null as Set<string> | null,
+  download: vi.fn(),
+}));
+
 vi.mock("@/lib/hooks/use-current-user", () => ({
-  useCurrentUser: () => ({ can: () => true, isLoading: false }),
+  useCurrentUser: () => ({
+    can: (permission: string) =>
+      mocks.granted === null || mocks.granted.has(permission),
+    isLoading: false,
+  }),
 }));
 
 vi.mock("@/lib/feedback", () => ({
@@ -104,6 +117,7 @@ vi.mock("@/lib/reports-dashboard-api", async (importOriginal) => {
   const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
   return {
     ...actual,
+    downloadCustomReportCsv: mocks.download,
     useDashboard: () => ({ data: dashboard, isLoading: false }),
     useSavedQueries: () => ({ data: [query], isLoading: false }),
     useRunSavedQuery: () => ({
@@ -166,5 +180,38 @@ describe("DashboardView (1a)", () => {
     expect(
       screen.getByRole("button", { name: "Delete dashboard" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows Export and Edit query only with their own permissions", async () => {
+    mocks.granted = new Set(["reports.dashboard.read"]);
+    const { unmount } = render(<DashboardView dashboardId="d1" />);
+    await screen.findAllByText("Active sevadars by seva area");
+    expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Edit query" })).toBeNull();
+    unmount();
+
+    mocks.granted = new Set([
+      "reports.dashboard.read",
+      "reports.custom_report.write",
+    ]);
+    const second = render(<DashboardView dashboardId="d1" />);
+    await screen.findAllByText("Active sevadars by seva area");
+    expect(screen.queryByRole("button", { name: "Export" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Edit query" })).toHaveLength(2);
+    second.unmount();
+  });
+
+  it("exports the card's report as CSV for users with the export permission", async () => {
+    const user = userEvent.setup();
+    mocks.granted = new Set([
+      "reports.dashboard.read",
+      "reports.custom_report.export",
+    ]);
+    mocks.download.mockResolvedValue(undefined);
+    render(<DashboardView dashboardId="d1" />);
+    const buttons = await screen.findAllByRole("button", { name: "Export" });
+    expect(screen.queryByRole("link", { name: "Edit query" })).toBeNull();
+    await user.click(buttons[0]);
+    expect(mocks.download).toHaveBeenCalledWith("q1");
   });
 });

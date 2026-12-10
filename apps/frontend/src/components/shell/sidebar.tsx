@@ -215,6 +215,7 @@ export function Sidebar({
           icon: "reports",
           perm: [
             "reports.dashboard.read",
+            "reports.custom_report.read",
             "reports.allocation.read",
             "reports.compliance.read",
             "reports.induction.read",
