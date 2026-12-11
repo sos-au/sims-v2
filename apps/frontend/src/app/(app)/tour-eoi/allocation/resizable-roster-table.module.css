@@ -61,10 +61,6 @@ th[aria-sort] .sortIcon {
   .table {
     table-layout: fixed;
   }
-  /* The Age column shows the age; the name block shows it only when hidden. */
-  .table:not([data-hidden-columns~="age"]) [data-person-age] {
-    display: none;
-  }
   .table[data-sized="true"] {
     /* Keep the actual chosen widths, even when shrinking the final column. */
     width: var(--roster-width);
@@ -115,7 +111,7 @@ th[aria-sort] .sortIcon {
   .tools {
     display: none;
   }
-  /* Applicant cards keep the age in the name block. */
+  /* Applicant cards show the age in the name block only. */
   .table td[data-roster-column="age"] {
     display: none;
   }

@@ -1069,12 +1069,10 @@ export function ReviewRow({
               />
             </div>
             <small className={styles.personMeta}>
-              <span data-person-age="">
-                <span>
-                  {age === null ? "Age unknown" : `Age (approx.): ${age}`}
-                </span>
-                <span aria-hidden="true"> · </span>
+              <span>
+                {age === null ? "Age unknown" : `Age (approx.): ${age}`}
               </span>
+              <span aria-hidden="true"> · </span>
               <span>{sourceDisplayName(c)}</span>
               {c.identity_mode === "guest" && (
                 <>
