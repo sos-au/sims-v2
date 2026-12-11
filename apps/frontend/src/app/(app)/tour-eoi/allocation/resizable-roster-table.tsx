@@ -21,6 +21,7 @@ import workspace from "./workspace.module.css";
 import styles from "./resizable-roster-table.module.css";
 
 // Keep the indexes stable for previously saved widths, even when a column is hidden.
+// Widths saved before the Age column existed are upgraded in readWidths.
 const columns = [
   {
     id: "applicant",
@@ -34,6 +35,13 @@ const columns = [
     label: "Attendance",
     min: 112,
     weight: 10,
+    optional: true,
+  },
+  {
+    id: "age",
+    label: "Age",
+    min: 80,
+    weight: 6,
     optional: true,
   },
   {
@@ -69,11 +77,19 @@ const optionalColumns = columns.filter(({ optional }) => optional);
 const sortKeys: Record<string, RosterSortKey | undefined> = {
   applicant: "name",
   attendance: "attendance",
+  age: "age",
 };
 const directionWords = {
   name: { asc: "A to Z", desc: "Z to A" },
   attendance: { asc: "least first", desc: "most first" },
+  age: { asc: "youngest first", desc: "oldest first" },
 } as const;
+const headerTitles: Record<string, string> = {
+  [lastTourSevaLabel]:
+    "Areas served in the two calendar years before this event",
+  Age: "Approximate: the age reached this calendar year",
+};
+const AGE_INDEX = columns.findIndex(({ id }) => id === "age");
 const MAX = 800;
 const KEY = "sims.eoi.roster-column-widths.v1";
 const HIDDEN_KEY = "sims.eoi.roster-hidden-columns.v1";
@@ -106,7 +122,15 @@ function readHidden(raw: string | null): string[] {
 function readWidths(raw: string | null): number[] | null {
   if (!raw) return null;
   try {
-    const input: unknown = JSON.parse(raw);
+    let input: unknown = JSON.parse(raw);
+    // Saved before the Age column: keep those widths, add Age at its minimum.
+    if (Array.isArray(input) && input.length === columns.length - 1) {
+      input = [
+        ...input.slice(0, AGE_INDEX),
+        columns[AGE_INDEX].min,
+        ...input.slice(AGE_INDEX),
+      ];
+    }
     if (
       Array.isArray(input) &&
       input.length === columns.length &&
@@ -298,11 +322,7 @@ export function ResizableRosterTable({
                           : "descending"
                         : undefined
                     }
-                    title={
-                      label === lastTourSevaLabel
-                        ? "Areas served in the two calendar years before this event"
-                        : undefined
-                    }
+                    title={headerTitles[label]}
                   >
                     {sortKey ? (
                       <button

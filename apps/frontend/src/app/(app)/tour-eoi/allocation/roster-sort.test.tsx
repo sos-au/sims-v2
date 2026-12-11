@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import { MaterialProvider } from "@/components/providers/material-provider";
@@ -20,6 +26,7 @@ function person(
   name: string,
   attendance: number | null,
   sevadar = true,
+  age: number | null = null,
 ): Candidate {
   return {
     sevadar_id: sevadar ? `s-${name}` : null,
@@ -32,6 +39,7 @@ function person(
     availability: "yes",
     unavailable_dates: [],
     attendance_12m: attendance,
+    age,
     existing_seva: [],
     last_tour_seva: null,
     tour_seva_history: null,
@@ -74,6 +82,34 @@ describe("sortRoster", () => {
     ).toEqual(["bea", "Dee", "adam", "Cal", "Eve"]);
   });
 
+  it("sorts by age with unknown ages last, including a guest's", () => {
+    const aged = [
+      person("bea", 0, true, 40),
+      person("Cal", 0, true, null),
+      person("adam", 0, true, 71),
+      person("Dee", 0, true, 40),
+      // A guest has no readable SIMS profile, so its age is unknown.
+      person("Eve", 0, false, 90),
+      person("Fay", 0, true, 0),
+    ];
+    expect(names(sortRoster(aged, { key: "age", direction: "desc" }))).toEqual([
+      "adam",
+      "bea",
+      "Dee",
+      "Fay",
+      "Cal",
+      "Eve",
+    ]);
+    expect(names(sortRoster(aged, { key: "age", direction: "asc" }))).toEqual([
+      "Fay",
+      "bea",
+      "Dee",
+      "adam",
+      "Cal",
+      "Eve",
+    ]);
+  });
+
   it("cycles header clicks through both directions and back to default", () => {
     let sort = nextRosterSort(null, "name");
     expect(sort).toEqual({ key: "name", direction: "asc" });
@@ -86,6 +122,12 @@ describe("sortRoster", () => {
     sort = nextRosterSort(sort, "attendance");
     expect(sort).toEqual({ key: "attendance", direction: "asc" });
     expect(nextRosterSort(sort, "attendance")).toBeNull();
+    // Age starts with the oldest.
+    sort = nextRosterSort(sort, "age");
+    expect(sort).toEqual({ key: "age", direction: "desc" });
+    sort = nextRosterSort(sort, "age");
+    expect(sort).toEqual({ key: "age", direction: "asc" });
+    expect(nextRosterSort(sort, "age")).toBeNull();
   });
 });
 
@@ -158,6 +200,47 @@ describe("AllocationRoster sorting", () => {
       fireEvent.click(screen.getByRole("button", { name: /^Attendance/ }));
       expect(shownInOrder()).toEqual(["Bea", "Cal"]);
       expect(header(/^Attendance/)).not.toHaveAttribute("aria-sort");
+    },
+  );
+
+  it(
+    "shows age in its own column and sorts by it from the header or Sort menu",
+    workflowBudget,
+    () => {
+      setup([
+        person("Bea", 4, true, 30),
+        person("Cal", 1, false, 99),
+        person("Adam", 9, true, 62),
+      ]);
+      const ageCell = (name: string) =>
+        screen
+          .getByLabelText(`Select Test ${name}`, { selector: "input" })
+          .closest("tr")!
+          .querySelector('td[data-roster-column="age"]')!;
+      expect(ageCell("Bea")).toHaveTextContent("30");
+      // Unlinked applicants never expose an age, even if one is sent.
+      expect(ageCell("Cal")).toHaveTextContent("Unknown");
+      expect(screen.getByRole("columnheader", { name: "Age" })).toHaveAttribute(
+        "title",
+        "Approximate: the age reached this calendar year",
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /^Age/ }));
+      expect(shownInOrder()).toEqual(["Adam", "Bea"]);
+      expect(screen.getByRole("columnheader", { name: "Age" })).toHaveAttribute(
+        "aria-sort",
+        "descending",
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Age/ }));
+      expect(shownInOrder()).toEqual(["Bea", "Adam"]);
+
+      const sortMenu = screen.getByLabelText("Sort", { selector: "select" });
+      expect(sortMenu).toHaveValue("age:asc");
+      expect(
+        within(sortMenu).getByRole("option", { name: "Age (oldest first)" }),
+      ).toBeInTheDocument();
+      fireEvent.change(sortMenu, { target: { value: "age:desc" } });
+      expect(shownInOrder()).toEqual(["Adam", "Bea"]);
     },
   );
 
