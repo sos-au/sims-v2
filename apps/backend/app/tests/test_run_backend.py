@@ -170,7 +170,10 @@ def test_frozen_start_logs_invalid_setting(tmp_path: Path):
         check=False,
     )
 
-    assert result.returncode != 0
+    stderr = result.stderr.decode("utf-8")
+    assert result.returncode == 1
+    assert "Traceback" not in stderr
+    assert "input_value" not in stderr
     log = (tmp_path / "logs" / "sims-backend.log").read_text(encoding="utf-8")
     assert "SIMS cannot start because a setting is not valid" in log
     assert "LOG_LEVEL" in log
@@ -181,3 +184,42 @@ def test_frozen_start_logs_invalid_setting(tmp_path: Path):
         in log
     )
     assert "If you only comment out the line" in log
+
+
+def run_with_held_lock(tmp_path: Path, args: list[str]) -> tuple[subprocess.CompletedProcess, str]:
+    backend_dir = Path(run_backend.__file__).resolve().parent
+    with instance_lock(tmp_path):
+        result = subprocess.run(
+            args,
+            cwd=backend_dir,
+            env={**os.environ, "SIMS_DATA_DIR": str(tmp_path)},
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+    log = (tmp_path / "logs" / "sims-backend.log").read_text(encoding="utf-8")
+    return result, log
+
+
+def test_frozen_preparation_failure_reaches_the_bootloader(tmp_path: Path):
+    result, log = run_with_held_lock(
+        tmp_path, [sys.executable, "-c", "import sys; sys.frozen = True; import run_backend"]
+    )
+
+    stderr = result.stderr.decode("utf-8")
+    assert result.returncode == 1
+    assert "Frozen startup preparation failed" in log
+    assert "another SIMS instance" in log
+    # One copy comes from the log stream and one from the unhandled exception that
+    # the Windows bootloader shows in its dialog.
+    assert stderr.count("RuntimeError: another SIMS instance") == 2
+
+
+def test_startup_failure_reaches_the_bootloader(tmp_path: Path):
+    result, log = run_with_held_lock(tmp_path, [sys.executable, "run_backend.py"])
+
+    stderr = result.stderr.decode("utf-8")
+    assert result.returncode == 1
+    assert "SIMS startup failed" in log
+    assert "another SIMS instance" in log
+    assert stderr.count("RuntimeError: another SIMS instance") == 2

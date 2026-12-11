@@ -83,6 +83,8 @@ if getattr(sys, "frozen", False):
     except Exception:
         configure_logging(DATA_DIR)
         logger.exception("Frozen startup preparation failed")
+        # The Windows package shows this error in a dialog. A hand-run --backup or
+        # --restore has no other sign that it failed.
         raise
 
 from sqlalchemy.engine import make_url  # noqa: E402
@@ -108,7 +110,10 @@ except ValidationError as error:
         "\n%s",
         reasons,
     )
-    raise
+    # The Windows package shows an exception that reaches it in a dialog, which can
+    # hold input values and keeps the backend open until someone closes it. The log
+    # already holds the detail.
+    raise SystemExit(1) from None
 from app.core.database import SERVER_CONCURRENCY_LIMIT  # noqa: E402
 from app.main import app  # noqa: E402
 from desktop_backup import (  # noqa: E402
@@ -332,4 +337,6 @@ if __name__ == "__main__":
     except Exception:
         configure_logging(DATA_DIR)
         logger.exception("SIMS startup failed")
+        # The Windows package shows this error in a dialog. A hand-run --backup or
+        # --restore has no other sign that it failed.
         raise
