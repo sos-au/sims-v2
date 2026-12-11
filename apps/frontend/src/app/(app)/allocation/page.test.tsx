@@ -802,3 +802,124 @@ describe("Allocation demand seva area picker", () => {
     expect(screen.getByText("Property staffing")).toBeVisible();
   });
 });
+
+describe("Allocation report filters", () => {
+  /** Two categories of one event type, each with a same-named area. */
+  function reportCatalogue(): SevaAreaNode[] {
+    const kitchen = (category: string) =>
+      areaNode({
+        id: `kitchen-${category}`,
+        name: "Kitchen",
+        depth: 1,
+        parent_id: category,
+        children: ["Prep", "Wash"].map((name) =>
+          areaNode({
+            id: `${name.toLowerCase()}-${category}`,
+            name: `${name} (${category})`,
+            depth: 2,
+            parent_id: `kitchen-${category}`,
+          }),
+        ),
+      });
+    return [
+      areaNode({ id: "langar", name: "Langar", children: [kitchen("langar")] }),
+      areaNode({
+        id: "canteen",
+        name: "Canteen",
+        children: [
+          kitchen("canteen"),
+          areaNode({
+            id: "tea",
+            name: "Tea",
+            depth: 1,
+            parent_id: "canteen",
+          }),
+        ],
+      }),
+      // Another event type's category must never be offered.
+      areaNode({ id: "other", name: "Satsang Hall", event_type_id: "et-ss" }),
+    ];
+  }
+  const eventFilter = () => screen.getByRole("combobox", { name: "Event" });
+  const optionsOf = (select: HTMLSelectElement) =>
+    Array.from(select.options).map((o) => o.text);
+  const lastFilters = () =>
+    report.mock.lastCall?.[0] as Record<string, string | null>;
+
+  beforeEach(() => {
+    useSevaAreaFullTree.mockImplementation(
+      (_eventType?: string, centreId?: string | null) => ({
+        data: centreId ? reportCatalogue() : [],
+      }),
+    );
+  });
+
+  it("enables each filter only after its parent and offers only that parent's children", () => {
+    render(<AllocationReportPage />);
+    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+    expect(categorySelect()).toBeDisabled();
+    expect(areaSelect()).toBeDisabled();
+    expect(formSelect("Sub-area")).toBeDisabled();
+    expect(optionsOf(categorySelect())).toEqual(["Select an event first"]);
+
+    fireEvent.change(eventFilter(), { target: { value: "event-hba" } });
+    // The event's own centre, as on demand planning.
+    expect(useSevaAreaFullTree).toHaveBeenLastCalledWith(undefined, "hba");
+    expect(categorySelect()).toBeEnabled();
+    expect(optionsOf(categorySelect())).toEqual([
+      "All categories",
+      "Langar",
+      "Canteen",
+    ]);
+    expect(areaSelect()).toBeDisabled();
+
+    fireEvent.change(categorySelect(), { target: { value: "canteen" } });
+    expect(areaSelect()).toBeEnabled();
+    expect(optionsOf(areaSelect())).toEqual(["All areas", "Kitchen", "Tea"]);
+    expect(formSelect("Sub-area")).toBeDisabled();
+
+    fireEvent.change(areaSelect(), { target: { value: "kitchen-canteen" } });
+    expect(formSelect("Sub-area")).toBeEnabled();
+    expect(optionsOf(formSelect("Sub-area"))).toEqual([
+      "All sub-areas",
+      "Prep (canteen)",
+      "Wash (canteen)",
+    ]);
+    fireEvent.change(formSelect("Sub-area"), {
+      target: { value: "wash-canteen" },
+    });
+    expect(lastFilters()).toMatchObject({
+      eventId: "event-hba",
+      categoryId: "canteen",
+      areaId: "kitchen-canteen",
+      subAreaId: "wash-canteen",
+    });
+  });
+
+  it("clears and disables every child when a parent changes", () => {
+    render(<AllocationReportPage />);
+    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+    fireEvent.change(eventFilter(), { target: { value: "event-mel" } });
+    fireEvent.change(categorySelect(), { target: { value: "langar" } });
+    fireEvent.change(areaSelect(), { target: { value: "kitchen-langar" } });
+    fireEvent.change(formSelect("Sub-area"), {
+      target: { value: "prep-langar" },
+    });
+
+    fireEvent.change(categorySelect(), { target: { value: "" } });
+    expect(areaSelect()).toBeDisabled();
+    expect(formSelect("Sub-area")).toBeDisabled();
+    expect(lastFilters()).toMatchObject({
+      eventId: "event-mel",
+      categoryId: null,
+      areaId: null,
+      subAreaId: null,
+    });
+
+    fireEvent.change(categorySelect(), { target: { value: "langar" } });
+    fireEvent.change(eventFilter(), { target: { value: "" } });
+    expect(categorySelect()).toBeDisabled();
+    expect(categorySelect()).toHaveValue("");
+    expect(lastFilters()).toMatchObject({ eventId: null, categoryId: null });
+  });
+});
