@@ -510,7 +510,9 @@ compose_backend_image \
 
         self.assertEqual(
             result.stdout,
-            "image=simsctl-backend-recovery:8ad65cb68d7f10788d294f4dbc3093d333fbc42ae36fa04ddda5d36d7e732a3c args=up -d --force-recreate backend\n",
+            "image=simsctl-backend-recovery:"
+            "8ad65cb68d7f10788d294f4dbc3093d333fbc42ae36fa04ddda5d36d7e732a3c"
+            " args=up -d --force-recreate backend\n",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
