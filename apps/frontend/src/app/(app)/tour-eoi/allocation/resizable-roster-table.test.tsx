@@ -46,7 +46,7 @@ afterEach(() => {
 
 it("keeps selection fixed and gives each data column a labelled resize handle", () => {
   setup();
-  expect(screen.getAllByRole("separator")).toHaveLength(6);
+  expect(screen.getAllByRole("separator")).toHaveLength(7);
   expect(screen.queryByRole("separator", { name: /selection/i })).toBeNull();
   expect(handle("Applicant")).toHaveAttribute(
     "aria-controls",
@@ -69,8 +69,9 @@ it("resizes by keyboard, clamps both ends, remembers widths only and can reset",
   );
   const view = setup();
   fireEvent.keyDown(handle("Applicant"), { key: "ArrowRight", shiftKey: true });
+  // Widths saved before the Age column keep their values; Age gets its minimum.
   expect(JSON.parse(window.localStorage.getItem(key)!)).toEqual([
-    260, 120, 160, 136, 144, 260,
+    260, 120, 80, 160, 136, 144, 260,
   ]);
   fireEvent.keyDown(handle("Applicant"), { key: "ArrowLeft" });
   expect(handle("Applicant")).toHaveAttribute("aria-valuenow", "252");
@@ -96,7 +97,7 @@ it("saves only optional columns; keyboard sizing still targets the next visible 
   );
   const view = setup();
   openColumns();
-  expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(4);
+  expect(screen.getAllByRole("menuitemcheckbox")).toHaveLength(5);
   expect(
     screen.queryByRole("menuitemcheckbox", {
       name: /Applicant|Tour allocation/,
@@ -109,9 +110,10 @@ it("saves only optional columns; keyboard sizing still targets the next visible 
       checked: false,
     }),
   ).toBeInTheDocument();
+  toggleColumn("Age");
   closeColumns();
   const table = screen.getByRole("table");
-  expect(table).toHaveAttribute("data-hidden-columns", "attendance");
+  expect(table).toHaveAttribute("data-hidden-columns", "attendance age");
   expect(
     table.querySelector('col[data-roster-column="attendance"]'),
   ).toBeNull();
@@ -120,7 +122,7 @@ it("saves only optional columns; keyboard sizing still targets the next visible 
   ).toBeNull();
   fireEvent.keyDown(handle("Applicant"), { key: "ArrowRight", shiftKey: true });
   expect(JSON.parse(window.localStorage.getItem(key)!)).toEqual([
-    260, 160, 120, 136, 144, 260,
+    260, 160, 80, 120, 136, 144, 260,
   ]);
   view.unmount();
   setup();
@@ -136,7 +138,7 @@ it("saves only optional columns; keyboard sizing still targets the next visible 
   fireEvent.click(screen.getByRole("menuitem", { name: "Restore defaults" }));
   expect(window.localStorage.getItem(key)).toBeNull();
   expect(window.localStorage.getItem(hiddenKey)).toBeNull();
-  expect(screen.getAllByRole("separator")).toHaveLength(6);
+  expect(screen.getAllByRole("separator")).toHaveLength(7);
 });
 
 it("measures each visible header by identifier rather than its DOM index", () => {
@@ -215,7 +217,7 @@ it("previews a drag without writing, cancels on loss of capture, and saves on po
   expect(screen.getByRole("table")).not.toHaveAttribute("data-sized");
   move("pointerdown", 200);
   move("pointerup", 225);
-  expect(JSON.parse(window.localStorage.getItem(key)!)[2]).toBe(137);
+  expect(JSON.parse(window.localStorage.getItem(key)!)[3]).toBe(137);
 });
 
 it("falls back to automatic layout with invalid preferences and works when storage is blocked", () => {

@@ -152,7 +152,7 @@ function recordedDays(c: Candidate) {
   return c.sevadar_id ? (c.attendance_12m ?? null) : null;
 }
 
-export type RosterSortKey = "name" | "attendance";
+export type RosterSortKey = "name" | "attendance" | "age";
 export type RosterSortDirection = "asc" | "desc";
 export type RosterSort = {
   key: RosterSortKey;
@@ -184,6 +184,16 @@ export const ROSTER_SORT_OPTIONS: {
     label: "Attendance (least first)",
     sort: { key: "attendance", direction: "asc" },
   },
+  {
+    value: "age:desc",
+    label: "Age (oldest first)",
+    sort: { key: "age", direction: "desc" },
+  },
+  {
+    value: "age:asc",
+    label: "Age (youngest first)",
+    sort: { key: "age", direction: "asc" },
+  },
 ];
 export const rosterSortValue = (sort: RosterSort) =>
   sort ? `${sort.key}:${sort.direction}` : "";
@@ -193,8 +203,8 @@ export function nextRosterSort(
   current: RosterSort,
   key: RosterSortKey,
 ): RosterSort {
-  // Attendance starts with the most active people, as on the EOI page.
-  const first: RosterSortDirection = key === "attendance" ? "desc" : "asc";
+  // Numbers start highest first: most active, as on the EOI page, or oldest.
+  const first: RosterSortDirection = key === "name" ? "asc" : "desc";
   if (current?.key !== key) return { key, direction: first };
   if (current.direction === first)
     return { key, direction: first === "asc" ? "desc" : "asc" };
@@ -205,9 +215,11 @@ const nameCollator = new Intl.Collator(undefined, { sensitivity: "base" });
 const compareNames = (a: Candidate, b: Candidate) =>
   nameCollator.compare(a.display_name ?? "", b.display_name ?? "");
 
+const sortNumber = { attendance: recordedDays, age: applicantAge } as const;
+
 /**
  * Sort the whole filtered roster, before it is split into pages. Unknown
- * attendance stays last in both directions; ties fall back to name A to Z.
+ * attendance or age stays last in both directions; ties fall back to name.
  */
 export function sortRoster<T extends Candidate>(
   people: readonly T[],
@@ -217,8 +229,9 @@ export function sortRoster<T extends Candidate>(
   const sign = sort.direction === "asc" ? 1 : -1;
   return [...people].sort((a, b) => {
     if (sort.key === "name") return sign * compareNames(a, b);
-    const x = recordedDays(a),
-      y = recordedDays(b);
+    const value = sortNumber[sort.key];
+    const x = value(a),
+      y = value(b);
     if (x === null || y === null) {
       if (x !== y) return x === null ? 1 : -1;
     } else if (x !== y) return sign * (x - y);
@@ -1114,6 +1127,13 @@ export function ReviewRow({
           <span>
             <b className="tnum">{days}</b> {attendanceUnit("all", days)}
           </span>
+        )}
+      </td>
+      <td data-roster-column="age" className={styles.ageCell}>
+        {age === null ? (
+          <span className="faint">Unknown</span>
+        ) : (
+          <b className="tnum">{age}</b>
         )}
       </td>
       <td data-roster-column="availability" className={styles.availabilityCell}>

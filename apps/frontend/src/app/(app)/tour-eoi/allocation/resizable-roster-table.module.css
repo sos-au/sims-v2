@@ -50,6 +50,7 @@ th[aria-sort] .sortIcon {
     overflow-x: auto;
   }
   .table[data-hidden-columns~="attendance"] td[data-roster-column="attendance"],
+  .table[data-hidden-columns~="age"] td[data-roster-column="age"],
   .table[data-hidden-columns~="availability"]
     td[data-roster-column="availability"],
   .table[data-hidden-columns~="current"] td[data-roster-column="current"],
@@ -108,6 +109,10 @@ th[aria-sort] .sortIcon {
 }
 @container (max-width: 54rem) {
   .tools {
+    display: none;
+  }
+  /* Applicant cards show the age in the name block only. */
+  .table td[data-roster-column="age"] {
     display: none;
   }
   .sortControl {
