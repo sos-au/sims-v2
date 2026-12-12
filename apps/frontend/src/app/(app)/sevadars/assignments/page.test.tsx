@@ -154,6 +154,21 @@ function renderPage() {
 }
 
 describe("SevaAssignmentsPage", () => {
+  it("shows assignments as the current view and links back to the directory", () => {
+    renderPage();
+    const nav = within(
+      screen.getByRole("navigation", { name: "Sevadars views" }),
+    );
+    expect(nav.getByRole("link", { name: "Seva assignments" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(nav.getByRole("link", { name: "Sevadars" })).toHaveAttribute(
+      "href",
+      "/sevadars",
+    );
+  });
+
   it("renders the legacy changelist columns and rows", () => {
     renderPage();
 

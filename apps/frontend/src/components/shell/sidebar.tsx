@@ -93,7 +93,7 @@ export function Sidebar({
       items: [
         {
           href: "/sangat",
-          label: "Sangat and Households",
+          label: "Sangat",
           icon: "sangat",
           perm: "sangat.read",
         },
@@ -104,21 +104,9 @@ export function Sidebar({
           perm: "waitlist.read",
         },
         {
-          href: "/phone-tree",
-          label: "Phone Tree",
-          icon: "phone",
-          perm: "phone_tree.read",
-        },
-        {
           href: "/sevadars",
           label: "Sevadars",
           icon: "people",
-          perm: "sevadar.read",
-        },
-        {
-          href: "/visitors",
-          label: "Interstate Sevadars",
-          icon: "globe",
           perm: "sevadar.read",
         },
       ],
@@ -161,20 +149,8 @@ export function Sidebar({
       ],
     },
     {
-      section: "Seva",
+      section: "Tour",
       items: [
-        {
-          href: "/seva",
-          label: "Seva",
-          icon: "demand",
-          perm: "sevadar.read",
-        },
-        {
-          href: "/allocation",
-          label: "Allocation",
-          icon: "demand",
-          perm: "seva_demand.read",
-        },
         {
           href: "/tour-eoi",
           label: "Tour EOIs",
@@ -186,6 +162,18 @@ export function Sidebar({
           label: "Tour seva allocation",
           icon: "tour",
           hidden: !mayAllocateTour(user),
+        },
+        {
+          href: "/allocation",
+          label: "Allocation",
+          icon: "demand",
+          perm: "seva_demand.read",
+        },
+        {
+          href: "/phone-tree",
+          label: "Phone Tree",
+          icon: "phone",
+          perm: "phone_tree.read",
         },
       ],
     },
@@ -297,7 +285,12 @@ export function Sidebar({
         }}
       >
         {visibleNav.map((grp) => (
-          <div className="nav-section" key={grp.section}>
+          <div
+            className="nav-section"
+            key={grp.section}
+            role="group"
+            aria-label={grp.section}
+          >
             <div className="nav-label">{grp.section}</div>
             {grp.items.map((it, i) => {
               const active = isActive(it.href);

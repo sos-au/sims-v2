@@ -72,6 +72,59 @@ const harness = test.extend<{ runtimeErrors: string[] }>({
 });
 
 harness.describe("generic browser runtime harness", () => {
+  harness(
+    "Sevadars links its directory and assignments views and preserves old bookmarks",
+    async ({ page }) => {
+      const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+        data: { username, password },
+      });
+      expect(login.ok()).toBe(true);
+      const writes: string[] = [];
+      page.on("request", (request) => {
+        const { pathname } = new URL(request.url());
+        if (
+          pathname.startsWith("/api/v1/") &&
+          ["POST", "PUT", "PATCH", "DELETE"].includes(request.method())
+        ) {
+          writes.push(`${request.method()} ${pathname}`);
+        }
+      });
+      const views = page.getByRole("navigation", { name: "Sevadars views" });
+      const directory = views.getByRole("link", {
+        name: "Sevadars",
+        exact: true,
+      });
+      const assignments = views.getByRole("link", {
+        name: "Seva assignments",
+        exact: true,
+      });
+
+      await page.goto("/sevadars");
+      await expect(
+        page.getByRole("heading", { name: "Sevadars", exact: true }),
+      ).toBeVisible();
+      await expect(directory).toHaveAttribute("aria-current", "page");
+      await expect(assignments).not.toHaveAttribute("aria-current", "page");
+
+      await assignments.click();
+      await expect(page).toHaveURL(/\/sevadars\/assignments$/);
+      await expect(assignments).toHaveAttribute("aria-current", "page");
+      await expect(directory).not.toHaveAttribute("aria-current", "page");
+      await expect(
+        page.getByRole("button", { name: "Assign seva", exact: true }),
+      ).toBeVisible();
+
+      await directory.click();
+      await expect(page).toHaveURL(/\/sevadars$/);
+      await expect(directory).toHaveAttribute("aria-current", "page");
+
+      await page.goto("/seva");
+      await expect(page).toHaveURL(/\/sevadars\/assignments$/);
+      await expect(assignments).toHaveAttribute("aria-current", "page");
+      expect(writes).toEqual([]);
+    },
+  );
+
   harness("backend health responds", async ({ request }) => {
     const response = await request.get(`${apiUrl}/health`);
     expect(response.ok()).toBe(true);

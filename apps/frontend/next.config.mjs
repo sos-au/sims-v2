@@ -1,6 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
+  async redirects() {
+    return [
+      {
+        source: "/seva",
+        destination: "/sevadars/assignments",
+        permanent: true,
+      },
+    ];
+  },
   experimental: {
     agentUpgrade: "security",
   },
