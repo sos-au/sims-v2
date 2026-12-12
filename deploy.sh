@@ -55,7 +55,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG="${SIMS_CONFIG:-$ROOT/config/backend.env}"
-BRANCH="${SIMS_DEPLOY_BRANCH:-main}"
+BRANCH="${SIMS_DEPLOY_BRANCH:-develop}"
 GIT_REPO_URL="${SIMS_GIT_REPO_URL:-https://github.com/sos-au/sims-v2.git}"
 RUNTIME_USER="${SIMS_RUNTIME_USER:-apache}"
 # Files Apache serves / the unit process reads must be owned by this user.
