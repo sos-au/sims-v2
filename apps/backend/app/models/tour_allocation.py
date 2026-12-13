@@ -250,6 +250,7 @@ class TourAllocationTarget(BaseModel):
     sub_area_name: str | None = None
     required_count: int
     assigned_count: int
+    notes: str | None = None
 
 
 class TourSevaHistoryEntry(BaseModel):
