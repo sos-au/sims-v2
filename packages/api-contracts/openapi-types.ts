@@ -10892,6 +10892,8 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** Notes */
+            notes?: string | null;
             /** Required Count */
             required_count: number;
             /** Sub Area Name */

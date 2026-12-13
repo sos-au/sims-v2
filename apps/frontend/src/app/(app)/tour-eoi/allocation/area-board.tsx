@@ -183,6 +183,11 @@ export function AreaBoard({
                           </strong>{" "}
                           places allocated
                         </p>
+                        {t.notes && (
+                          <small className={styles.note}>
+                            <strong>Note:</strong> {t.notes}
+                          </small>
+                        )}
                         <div className={styles.cardFoot}>
                           <span>
                             {delta > 0

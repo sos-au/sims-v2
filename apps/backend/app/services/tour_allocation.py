@@ -610,6 +610,7 @@ def workspace(
                     sub_area_name=sub_area_name,
                     required_count=d.required_count,
                     assigned_count=counts[d.id],
+                    notes=(d.notes or "").strip() or None,
                 )
             )
     result.targets.sort(key=lambda t: (t.label.casefold(), t.id))

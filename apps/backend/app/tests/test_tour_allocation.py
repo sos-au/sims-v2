@@ -162,6 +162,18 @@ def test_workspace_preserves_leaf_names_with_slashes_including_retired_targets(
     assert (retired["sub_area_name"], retired["target_label"]) == (leaf_name, path)
 
 
+def test_workspace_targets_carry_the_demand_note(authz_client, session, data):
+    noted = session.get(SevaDemand, data.a)
+    noted.notes = "  Bring own gloves  "
+    session.add(noted)
+    session.commit()
+    response = authz_client.get(f"{BASE}/melbourne", params={"event_id": data.event})
+    assert response.status_code == 200
+    targets = {target["id"]: target for target in response.json()["targets"]}
+    assert targets[data.a]["notes"] == "Bring own gloves"
+    assert targets[data.b]["notes"] is None
+
+
 def _date_question(session, submission, day, *, remote_id=None, **overrides):
     question = TourEoiQuestion(
         **(

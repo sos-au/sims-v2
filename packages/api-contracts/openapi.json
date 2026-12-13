@@ -20660,6 +20660,17 @@
             "title": "Label",
             "type": "string"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "required_count": {
             "title": "Required Count",
             "type": "integer"

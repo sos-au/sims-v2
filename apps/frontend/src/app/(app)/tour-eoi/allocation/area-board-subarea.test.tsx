@@ -16,6 +16,7 @@ const targets: Props["targets"] = [
     label: "Tour / Hall / Desk",
     required_count: 3,
     assigned_count: 1,
+    notes: "Bring a lanyard",
   },
   {
     id: "bus",
@@ -120,4 +121,16 @@ it("follows a selected sub-area when its lane changes and clears a removed targe
     screen.getByText("No planned areas for this event yet."),
   ).toBeVisible();
   expect(screen.queryByRole("combobox", { name: "Sub-area" })).toBeNull();
+});
+
+it("shows the planned-places note on its area card only when there is one", () => {
+  setup();
+  const card = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-coverage-target="${id}"]`)!;
+  const note = within(card("hall-desk")).getByText(/Bring a lanyard/);
+  expect(note).toHaveTextContent("Note: Bring a lanyard");
+  expect(within(note).getByText("Note:").tagName).toBe("STRONG");
+  expect(screen.getAllByText(/Bring a lanyard/)).toHaveLength(1);
+  expect(card("bus")).not.toHaveTextContent("lanyard");
+  expect(card("kitchen-desk")).not.toHaveTextContent("lanyard");
 });
