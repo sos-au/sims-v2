@@ -340,10 +340,7 @@ function QrDetailsRegion({
       className="qr-check-in-scroll"
       role="region"
       aria-label="Sevadar details"
-      style={{
-        ...style,
-        overflow: "hidden",
-      }}
+      style={style}
     >
       {children}
     </div>
