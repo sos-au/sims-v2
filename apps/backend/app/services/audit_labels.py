@@ -214,6 +214,7 @@ ACTION_LABELS: dict[str, str] = {
     "tour_eoi.sync_manual": "Tour EOIs refreshed",
     "tour_eoi.settings_update": "Tour EOI feed settings updated",
     "tour_eoi.guest_review": "Guest EOI profile link reviewed",
+    "tour_prashad.change": "Sevadar Prashad updated",
     "tour_allocation.contacts_import": "Tour applicant contacts imported",
     "tour_allocation.contact_confirm": "Tour applicant linked to SIMS profile",
     "tour_allocation.apply": "Tour assignments applied to event",
