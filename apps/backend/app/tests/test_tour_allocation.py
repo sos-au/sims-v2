@@ -1243,7 +1243,9 @@ def test_allocation_history_requires_profile_read_at_home(authz_client, session,
 
     visible = applicant()
     assert visible["last_tour_areas"] == ["Kitchen"]
-    assert visible["tour_seva_history"] == [{"area": "Kitchen", "year": previous.year}]
+    assert visible["tour_seva_history"] == [
+        {"area": "Kitchen", "year": previous.year, "sub_areas": []}
+    ]
     assert visible["attendance_12m"] == 1
     assert visible["age"] == 42 and "birth_year" not in visible
     session.delete(
@@ -1348,10 +1350,29 @@ def test_tour_history_uses_two_calendar_years_before_selected_event(
     session.flush()
     kitchen = session.get(SevaDemand, data.a).seva_area_id
     parking = session.get(SevaDemand, data.b).seva_area_id
+    leaves = [
+        SevaArea(
+            name=name,
+            code=code,
+            depth=2,
+            parent_id=kitchen,
+            parent_centre_id=data.mel,
+            event_type_id=selected.event_type_id,
+        )
+        for name, code in [("Prep", "PREP"), ("Wash up", "WASH"), ("  wash  UP ", "WASH_OLD")]
+    ]
+    session.add_all(leaves)
+    session.flush()
+    prep, wash, duplicate = [leaf.id for leaf in leaves]
     for when, name, areas, event_type in [
         (date(2024, 12, 31), "Older tour", [parking], selected.event_type_id),
         (date(2025, 1, 1), "Start of window", [kitchen], selected.event_type_id),
-        (None, "Master Tour 2026", [kitchen, kitchen, category.id], selected.event_type_id),
+        (
+            None,
+            "Master Tour 2026",
+            [wash, prep, prep, duplicate, category.id],
+            selected.event_type_id,
+        ),
         (date(2026, 12, 31), "Another tour", [parking], selected.event_type_id),
         (date(2027, 1, 1), "Same-year earlier tour", [parking], selected.event_type_id),
         (date(2025, 2, 1), "Not a Master Tour", [parking], sunday.id),
@@ -1374,6 +1395,10 @@ def test_tour_history_uses_two_calendar_years_before_selected_event(
         people = {row["submission_id"]: row for row in board["candidates"]}
         history = people[data.adl]["tour_seva_history"]
         assert [(entry["year"], entry["area"]) for entry in history] == expected
+        for entry in history:
+            assert entry["sub_areas"] == (
+                ["Prep", "Wash up"] if entry["year"] == 2026 and entry["area"] == "Kitchen" else []
+            )
         assert people[data.mel_eoi]["tour_seva_history"] == []
         if event.id == selected.id:
             [draft] = board["assignments"]

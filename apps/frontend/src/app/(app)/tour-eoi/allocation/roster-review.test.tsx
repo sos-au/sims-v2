@@ -1614,7 +1614,56 @@ it("deallocates only the confirmed area of the selected people, using their save
   });
   expect(request.body.assignments).toHaveLength(2);
 }, 20_000);
-it("filters last-tour history by area only and distinguishes missing, empty and unlinked history", () => {
+it("filters Last Tour sub-areas under the selected area and clears stale choices", () => {
+  setup((data) => {
+    data.candidates[0] = {
+      ...sample,
+      tour_seva_history: [
+        { area: "Ushering", year: 2026, sub_areas: ["Inside", "Outside"] },
+        { area: "Ushering", year: 2025, sub_areas: ["Inside"] },
+      ],
+    };
+    data.candidates[1].tour_seva_history = [
+      { area: "Ushering", year: 2025, sub_areas: ["Private"] },
+    ];
+    data.candidates.push({
+      ...sample,
+      display_name: "Test Other",
+      submission_id: "other-eoi",
+      sevadar_id: "other-sim",
+      tour_seva_history: [
+        { area: "Ushering", year: 2026, sub_areas: ["Outside"] },
+        { area: "Security", year: 2025, sub_areas: ["Inside", "Gate"] },
+      ],
+    });
+  });
+  const subArea = "Last Tour sub-area";
+  openMoreFilters();
+  expect(screen.getByRole("combobox", { name: subArea })).toBeDisabled();
+  changeFilter(tourHistoryLabel, "area:Ushering");
+  const menu = screen.getByRole("combobox", { name: subArea });
+  expect(
+    within(menu)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["All sub-areas", "Inside", "Outside"]);
+  changeFilter(subArea, "Inside");
+  expect(shownApplicants()).toEqual(["Volunteer"]);
+  expect(screen.getByText("Ushering / Inside, Outside (2026)")).toBeVisible();
+  expect(screen.getByText("Ushering / Inside (2025)")).toBeVisible();
+  changeFilter(tourHistoryLabel, "area:Security");
+  expect(menu).toHaveValue("");
+  expect(shownApplicants()).toEqual(["Other"]);
+  changeFilter(subArea, "Gate");
+  fireEvent.click(screen.getByRole("button", { name: /Fewer filters/ }));
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Remove filter: Last Tour Seva: Security / Gate",
+    }),
+  );
+  expect(shownApplicants()).toEqual(["Guest", "Other", "Volunteer"]);
+}, 20_000);
+it("filters last-tour history by area and distinguishes missing, empty and unlinked history", () => {
   setup((data) => {
     for (const { name, history } of [
       { name: "Same", history: [{ area: "Hall", year: 2025 }] },

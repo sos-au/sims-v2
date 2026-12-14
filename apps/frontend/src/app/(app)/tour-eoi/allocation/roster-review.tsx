@@ -37,9 +37,11 @@ import {
   currentSevaDisplay,
   currentSevaGroups,
   matchesCurrentSeva,
+  matchesSevaType,
   missingAreaLabel,
 } from "./roster-current-seva";
 import { rosterAvailabilityLabel } from "./roster-availability";
+import { nextSort, orderRows, type TableSort } from "./allocation-sort";
 
 type Candidate = TourAllocationWorkspace["candidates"][number];
 type Placement = TourAllocationWorkspace["assignments"][number];
@@ -56,8 +58,10 @@ export const initialFilters = {
   attendanceCount: "",
   attendanceUpper: "",
   current: "",
+  sevaType: "",
   currentSubArea: "",
   previous: "",
+  previousSubArea: "",
   placement: "",
   targetId: "",
 };
@@ -74,15 +78,16 @@ export function attendanceWindowLabel(window: AllocationAttendanceWindow) {
 }
 function lastTourAreas(
   c: Candidate,
-): { value: string; label: string; year?: number }[] {
+): { value: string; label: string; year?: number; subAreas?: string[] }[] {
   if (!c.sevadar_id) return [{ value: "unmatched", label: "Unavailable" }];
   const history = c.tour_seva_history;
   if (!history) return [{ value: "unavailable", label: "Unavailable" }];
   if (!history.length) return [{ value: "none", label: "None recorded" }];
-  return history.map(({ area, year }) => ({
+  return history.map(({ area, year, sub_areas }) => ({
     value: area ? "area:" + area : "missing-area",
     label: area || missingAreaLabel,
     year,
+    subAreas: sub_areas,
   }));
 }
 type Source = Pick<Candidate, "source_centre_name" | "source_location_slug">;
@@ -135,11 +140,19 @@ export function reviewOptions(data: TourAllocationWorkspace) {
   const unique = (values: string[]) =>
     [...new Set(values)].sort((a, b) => a.localeCompare(b));
   const previous = data.candidates.flatMap(lastTourAreas);
+  const previousSubAreas = new Map<string, Set<string>>();
+  for (const { value, subAreas } of previous) {
+    if (!subAreas?.length) continue;
+    const leaves = previousSubAreas.get(value) ?? new Set<string>();
+    for (const leaf of subAreas) leaves.add(leaf);
+    previousSubAreas.set(value, leaves);
+  }
   return {
     areas: allocationSubAreaOptions(data.targets, data.assignments),
     centres: centreOptions(data),
     availabilityDates: data.availability_dates ?? [],
     current: currentSevaGroups(data.candidates),
+    previousSubAreas,
     previous: unique(
       previous.flatMap(({ value, label }) =>
         value.startsWith("area:") ? [label] : [],
@@ -152,90 +165,90 @@ function recordedDays(c: Candidate) {
   return c.sevadar_id ? (c.attendance_12m ?? null) : null;
 }
 
-export type RosterSortKey = "name" | "attendance" | "age";
-export type RosterSortDirection = "asc" | "desc";
-export type RosterSort = {
-  key: RosterSortKey;
-  direction: RosterSortDirection;
-} | null;
-export const ROSTER_SORT_OPTIONS: {
-  value: string;
-  label: string;
-  sort: RosterSort;
-}[] = [
-  { value: "", label: "Default order", sort: null },
-  {
-    value: "name:asc",
-    label: "Name (A to Z)",
-    sort: { key: "name", direction: "asc" },
-  },
-  {
-    value: "name:desc",
-    label: "Name (Z to A)",
-    sort: { key: "name", direction: "desc" },
-  },
-  {
-    value: "attendance:desc",
-    label: "Attendance (most first)",
-    sort: { key: "attendance", direction: "desc" },
-  },
-  {
-    value: "attendance:asc",
-    label: "Attendance (least first)",
-    sort: { key: "attendance", direction: "asc" },
-  },
-  {
-    value: "age:desc",
-    label: "Age (oldest first)",
-    sort: { key: "age", direction: "desc" },
-  },
-  {
-    value: "age:asc",
-    label: "Age (youngest first)",
-    sort: { key: "age", direction: "asc" },
-  },
-];
+export const rosterSortLabels = {
+  name: "Name",
+  attendance: "Attendance",
+  age: "Age",
+  availability: "Availability",
+  current: "Current seva",
+  last: lastTourSevaLabel,
+  allocation: "Tour allocation",
+};
+export type RosterSortKey = keyof typeof rosterSortLabels;
+export type RosterSort = TableSort<RosterSortKey>;
+
+const alphabetical = { asc: "A to Z", desc: "Z to A" };
+export const directionWords = {
+  name: alphabetical,
+  attendance: { asc: "least first", desc: "most first" },
+  age: { asc: "youngest first", desc: "oldest first" },
+  availability: { asc: "all dates first", desc: "unavailable first" },
+  current: alphabetical,
+  last: alphabetical,
+  allocation: alphabetical,
+};
+
 export const rosterSortValue = (sort: RosterSort) =>
   sort ? `${sort.key}:${sort.direction}` : "";
 
-/** Header clicks cycle: ascending, descending, then back to the default order. */
-export function nextRosterSort(
-  current: RosterSort,
-  key: RosterSortKey,
-): RosterSort {
-  // Numbers start highest first: most active, as on the EOI page, or oldest.
-  const first: RosterSortDirection = key === "name" ? "asc" : "desc";
-  if (current?.key !== key) return { key, direction: first };
-  if (current.direction === first)
-    return { key, direction: first === "asc" ? "desc" : "asc" };
-  return null;
+function firstDirection(key: RosterSortKey) {
+  return key === "attendance" || key === "age" ? "desc" : "asc";
 }
 
-const nameCollator = new Intl.Collator(undefined, { sensitivity: "base" });
-const compareNames = (a: Candidate, b: Candidate) =>
-  nameCollator.compare(a.display_name ?? "", b.display_name ?? "");
+export const ROSTER_SORT_OPTIONS = [
+  { value: "", label: "Default order", sort: null },
+  ...(Object.keys(rosterSortLabels) as RosterSortKey[]).flatMap((key) => {
+    const first = firstDirection(key);
+    const directions = [first, first === "asc" ? "desc" : "asc"] as const;
+    return directions.map((direction) => ({
+      value: rosterSortValue({ key, direction }),
+      label: `${rosterSortLabels[key]} (${directionWords[key][direction]})`,
+      sort: { key, direction },
+    }));
+  }),
+];
 
-const sortNumber = { attendance: recordedDays, age: applicantAge } as const;
+export function nextRosterSort(current: RosterSort, key: RosterSortKey) {
+  return nextSort(current, key, firstDirection(key));
+}
 
-/**
- * Sort the whole filtered roster, before it is split into pages. Unknown
- * attendance or age stays last in both directions; ties fall back to name.
- */
+// For multi-area applicants use the first visible entry, not the full area path.
 export function sortRoster<T extends Candidate>(
   people: readonly T[],
   sort: RosterSort,
+  placements?: ReadonlyMap<string, Placement[]>,
 ): T[] {
   if (!sort) return [...people];
-  const sign = sort.direction === "asc" ? 1 : -1;
-  return [...people].sort((a, b) => {
-    if (sort.key === "name") return sign * compareNames(a, b);
-    const value = sortNumber[sort.key];
-    const x = value(a),
-      y = value(b);
-    if (x === null || y === null) {
-      if (x !== y) return x === null ? 1 : -1;
-    } else if (x !== y) return sign * (x - y);
-    return compareNames(a, b);
+  return orderRows(people, sort.direction, (c) => {
+    switch (sort.key) {
+      case "name":
+        return c.display_name;
+      case "age":
+        return applicantAge(c);
+      case "attendance":
+        return recordedDays(c);
+      case "availability":
+        return c.availability === "yes"
+          ? 0
+          : c.availability === "partial"
+            ? 1
+            : c.availability === "no"
+              ? 2
+              : null;
+      case "current": {
+        const first = currentSeva(c)?.[0];
+        return first && currentSevaDisplay(first);
+      }
+      case "last":
+        return c.sevadar_id ? c.tour_seva_history?.[0]?.area : null;
+      case "allocation": {
+        const first = placements?.get(c.submission_id)?.[0];
+        return (
+          first &&
+          allocationSubAreaName(first.target_label, first.sub_area_name)
+        );
+      }
+    }
   });
 }
 function applicantAge(c: Candidate) {
@@ -314,11 +327,13 @@ export function matchesApplicant(
     matchesGender(f.gender, c) &&
     matchesAge(applicantAge(c)) &&
     matchesAttendance(c, f) &&
+    matchesSevaType(f.sevaType, c) &&
     matchesCurrentSeva(c, f.current, f.currentSubArea) &&
     (!f.previous ||
       lastTourAreas(c).some(
-        ({ value }) =>
-          value === f.previous ||
+        ({ value, subAreas }) =>
+          (value === f.previous &&
+            (!f.previousSubArea || subAreas?.includes(f.previousSubArea))) ||
           (value === "unmatched" && f.previous === "unavailable"),
       )) &&
     (!f.placement ||
@@ -384,6 +399,7 @@ export function ReviewFilters({
   const reversed = !!(dates?.from && dates.to && dates.from > dates.to);
   const filterId = useId();
   const detailFilters = filterSummaries(filters);
+  const previousSubAreas = options.previousSubAreas.get(filters.previous);
   if (!allocationsView && filters.targetId) {
     const label =
       options.areas.find(([id]) => id === filters.targetId)?.[1] ??
@@ -430,7 +446,10 @@ export function ReviewFilters({
     filters.centre ||
     filters.targetId ||
     (!archived &&
-      (filters.gender || filters.availability || filters.availableOn)) ||
+      (filters.gender ||
+        filters.sevaType ||
+        filters.availability ||
+        filters.availableOn)) ||
     (!allocationsView &&
       (filters.current ||
         filters.currentSubArea ||
@@ -453,6 +472,19 @@ export function ReviewFilters({
           {label}
         </option>
       ))}
+    </FilterSelect>
+  );
+  const sevaTypeFilter = (
+    <FilterSelect
+      label="Current seva type"
+      title="Pool means no current seva recorded. People serving in both Property and Sunday match either category."
+      value={filters.sevaType}
+      onChange={(e) => update("sevaType", e.target.value)}
+    >
+      <option value="">All types</option>
+      <option value="Property">Property sevadar</option>
+      <option value="Sunday">Sunday sevadar</option>
+      <option value="Pool">Pool</option>
     </FilterSelect>
   );
   const genderFilter = (
@@ -522,6 +554,7 @@ export function ReviewFilters({
         ))}
       </FilterSelect>
       {allocationsView && !archived && genderFilter}
+      {allocationsView && !archived && sevaTypeFilter}
       {allocationsView ? (
         allocatedSubAreaFilter
       ) : (
@@ -800,6 +833,7 @@ export function ReviewFilters({
               )}
             </div>
             {genderFilter}
+            {sevaTypeFilter}
             {allocatedSubAreaFilter}
             <FilterSelect
               label={lastTourSevaLabel}
@@ -810,6 +844,27 @@ export function ReviewFilters({
                 areas={options.previous}
                 missingArea={options.missingPreviousArea}
               />
+            </FilterSelect>
+            <FilterSelect
+              label="Last Tour sub-area"
+              disabled={!previousSubAreas}
+              value={filters.previousSubArea}
+              onChange={(e) => update("previousSubArea", e.target.value)}
+            >
+              <option value="">
+                {previousSubAreas
+                  ? "All sub-areas"
+                  : !filters.previous && options.previousSubAreas.size
+                    ? "Choose area first"
+                    : "None recorded"}
+              </option>
+              {[...(previousSubAreas ?? [])]
+                .sort((a, b) => a.localeCompare(b))
+                .map((leaf) => (
+                  <option key={leaf} value={leaf}>
+                    {leaf}
+                  </option>
+                ))}
             </FilterSelect>
           </div>
           {showDetails && dates && onAttendanceWindow && (
@@ -893,6 +948,11 @@ export function ReviewFilters({
 }
 function filterSummaries(f: Filters) {
   const items: { key: keyof Filters; label: string }[] = [];
+  if (f.sevaType)
+    items.push({
+      key: "sevaType",
+      label: f.sevaType === "Pool" ? "Pool" : f.sevaType + " sevadar",
+    });
   if (f.gender) {
     const label =
       GENDER_OPTS.find(({ value }) => value === f.gender)?.label ?? "Unknown";
@@ -943,7 +1003,7 @@ function filterSummaries(f: Filters) {
               : f.previous.replace(/^area:/, "");
     items.push({
       key: "previous",
-      label: `${lastTourSevaLabel}: ${value}`,
+      label: `${lastTourSevaLabel}: ${[value, f.previousSubArea].filter(Boolean).join(" / ")}`,
     });
   }
   return items;
@@ -1017,9 +1077,15 @@ export function ReviewRow({
         : ["None recorded"];
   const lastLabels = [
     ...new Set(
-      lastTourAreas(c).map(({ label, year }) =>
-        year === undefined ? label : `${label} (${year})`,
-      ),
+      lastTourAreas(c).map(({ label, year, subAreas }) => {
+        const details = subAreas?.filter(
+          (leaf) => leaf.toLowerCase() !== label.toLowerCase(),
+        );
+        const area = details?.length
+          ? `${label} / ${details.join(", ")}`
+          : label;
+        return year === undefined ? area : `${area} (${year})`;
+      }),
     ),
   ];
   return (

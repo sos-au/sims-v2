@@ -40,6 +40,12 @@ import {
 } from "./roster-selection";
 import { ResizableRosterTable } from "./resizable-roster-table";
 import {
+  nextSort,
+  orderRows,
+  SortHeader,
+  type TableSort,
+} from "./allocation-sort";
+import {
   RosterPlacementControls,
   type RowTrigger,
 } from "./roster-placement-controls";
@@ -81,9 +87,30 @@ import {
   type RosterSort,
 } from "./roster-review";
 import { FilterSelect } from "./filter-select";
+import { matchesSevaType } from "./roster-current-seva";
 import styles from "./workspace.module.css";
 
 type Placement = TourAllocationWorkspace["assignments"][number];
+const savedColumns = [
+  "Applicant",
+  "Source centre",
+  "Seva area",
+  "Reviewed availability",
+  "Notes",
+] as const;
+type SavedSort = TableSort<(typeof savedColumns)[number]>;
+
+function savedArea(
+  a: Placement,
+  targets: ReadonlyMap<string, TourAllocationWorkspace["targets"][number]>,
+) {
+  const target = targets.get(a.target_id);
+  return allocationSubAreaName(
+    target?.label ?? a.target_label,
+    target?.sub_area_name ?? a.sub_area_name,
+  );
+}
+
 export function AllocationRoster({
   attendanceWindow,
   changeAttendanceWindow,
@@ -147,6 +174,7 @@ export function AllocationRoster({
   const [peoplePage, setPeoplePage] = useState(0);
   const [rosterSort, setRosterSort] = useState<RosterSort>(null);
   const [assignmentPage, setAssignmentPage] = useState(0);
+  const [savedSort, setSavedSort] = useState<SavedSort>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<Placement | null>(null);
   const editTrigger = useRef<HTMLButtonElement>(null);
@@ -256,7 +284,10 @@ export function AllocationRoster({
       if (!filters.placement || filters.placement === state) people.push(c);
     }
     // Sort every match before paging, so later pages continue the order.
-    return { people: sortRoster(people, rosterSort), placementCounts };
+    return {
+      people: sortRoster(people, rosterSort, bySubmission),
+      placementCounts,
+    };
   }, [data.candidates, filters, bySubmission, alreadyInArea, rosterSort]);
   function changeRosterSort(next: RosterSort) {
     setRosterSort(next);
@@ -280,24 +311,62 @@ export function AllocationRoster({
   );
   // Placement history also includes people whose EOI is no longer eligible.
   // Keep them reviewable with name/centre filters even when not in candidates.
-  const term = allocationFilters.term.trim().toLowerCase();
-  const assigned = data.assignments.filter((a) => {
-    const candidate = candidateById.get(a.submission_id);
-    const currentApplicant = currentPlacementApplicant(a, candidateById);
-    return (
-      (!allocationFilters.targetId ||
-        allocationFilters.targetId === a.target_id) &&
-      (!allocationFilters.centre ||
-        sourceKey(a) === allocationFilters.centre) &&
-      (archived ||
-        (matchesGender(allocationFilters.gender, currentApplicant) &&
-          matchesAvailability(allocationFilters, currentApplicant))) &&
-      (!term ||
-        [a.display_name, a.sevadar_id, candidate?.external_reference_id].some(
-          (v) => v?.toLowerCase().includes(term),
-        ))
-    );
-  });
+  const targetById = useMemo(
+    () => new Map(data.targets.map((t) => [t.id, t])),
+    [data.targets],
+  );
+  const assigned = useMemo(() => {
+    const term = allocationFilters.term.trim().toLowerCase();
+    const matches = data.assignments.filter((a) => {
+      const candidate = candidateById.get(a.submission_id);
+      const currentApplicant = currentPlacementApplicant(a, candidateById);
+      return (
+        (!allocationFilters.targetId ||
+          allocationFilters.targetId === a.target_id) &&
+        (!allocationFilters.centre ||
+          sourceKey(a) === allocationFilters.centre) &&
+        (archived ||
+          (matchesGender(allocationFilters.gender, currentApplicant) &&
+            matchesSevaType(allocationFilters.sevaType, currentApplicant) &&
+            matchesAvailability(allocationFilters, currentApplicant))) &&
+        (!term ||
+          [a.display_name, a.sevadar_id, candidate?.external_reference_id].some(
+            (v) => v?.toLowerCase().includes(term),
+          ))
+      );
+    });
+    if (
+      !savedSort ||
+      (savedSort.key === "Reviewed availability" && !canReviewAvailability)
+    )
+      return matches;
+    return orderRows(matches, savedSort.direction, (a) => {
+      switch (savedSort.key) {
+        case "Applicant":
+          return a.display_name;
+        case "Source centre":
+          return sourceDisplayName(a);
+        case "Seva area":
+          return savedArea(a, targetById);
+        case "Notes":
+          return a.notes?.trim() || null;
+        case "Reviewed availability":
+          if (a.reviewed_tour_available != null)
+            return a.reviewed_tour_available ? 0 : 2;
+          return a.reviewed_availability != null || a.reviewed_comment
+            ? 1
+            : null;
+      }
+    });
+  }, [
+    allocationFilters,
+    data.assignments,
+    candidateById,
+    archived,
+    savedSort,
+    canReviewAvailability,
+    targetById,
+  ]);
   const page = (n: number, count: number) =>
     Math.min(n, Math.max(0, Math.ceil(count / EOI_PEOPLE_PAGE_SIZE) - 1));
   const p = page(peoplePage, people.length),
@@ -338,7 +407,6 @@ export function AllocationRoster({
   )
     setRowDraft(null);
   const picked = directId ? [directId] : bulkOpen ? selected : [];
-  const targetById = new Map(data.targets.map((t) => [t.id, t]));
   function startFindingPeople(targetId: string) {
     const target = targetById.get(targetId);
     if (!canAssign || !target || target.assigned_count >= target.required_count)
@@ -643,6 +711,8 @@ export function AllocationRoster({
                 setFilters((f) => {
                   if (k === "current")
                     return { ...f, current: v, currentSubArea: "" };
+                  if (k === "previous")
+                    return { ...f, previous: v, previousSubArea: "" };
                   if (k === "ageBand")
                     return { ...f, ageBand: v, ageMin: "", ageMax: "" };
                   if (k !== "attendance") return { ...f, [k]: v };
@@ -1030,11 +1100,25 @@ export function AllocationRoster({
                 >
                   <thead>
                     <tr>
-                      <th>Applicant</th>
-                      <th>Source centre</th>
-                      <th>Seva area</th>
-                      {canReviewAvailability && <th>Reviewed availability</th>}
-                      <th>Notes</th>
+                      {savedColumns.map((label) =>
+                        label === "Reviewed availability" &&
+                        !canReviewAvailability ? null : (
+                          <SortHeader
+                            key={label}
+                            label={label}
+                            direction={
+                              savedSort?.key === label
+                                ? savedSort.direction
+                                : undefined
+                            }
+                            onSort={() => {
+                              setSavedSort(nextSort(savedSort, label));
+                              setAssignmentPage(0);
+                              setEditing(null);
+                            }}
+                          />
+                        ),
+                      )}
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -1071,12 +1155,7 @@ export function AllocationRoster({
                                   a.target_label
                                 }
                               >
-                                {allocationSubAreaName(
-                                  targetById.get(a.target_id)?.label ??
-                                    a.target_label,
-                                  targetById.get(a.target_id)?.sub_area_name ??
-                                    a.sub_area_name,
-                                )}
+                                {savedArea(a, targetById)}
                               </span>
                               <div>
                                 <small>

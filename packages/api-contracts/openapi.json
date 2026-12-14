@@ -23175,6 +23175,14 @@
             ],
             "title": "Area"
           },
+          "sub_areas": {
+            "description": "Distinct recorded sub-areas under this area in this year.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sub Areas",
+            "type": "array"
+          },
           "year": {
             "title": "Year",
             "type": "integer"

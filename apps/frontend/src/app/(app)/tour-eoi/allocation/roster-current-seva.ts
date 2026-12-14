@@ -8,18 +8,30 @@ export function currentSeva(c: Candidate) {
   return c.sevadar_id ? (c.existing_seva ?? null) : null;
 }
 
-function labelWithCategory(name: string, seva: Seva) {
+function sevaType(seva: Seva) {
   const category = seva.category?.trim();
   switch (category?.toLowerCase()) {
     case "satsang":
     case "sunday":
     case "sunday satsang":
-      return name + " (Sunday)";
+      return "Sunday";
     case "property":
-      return name + " (Property)";
+      return "Property";
     default:
-      return category ? name + " (" + category + ")" : name;
+      return category;
   }
+}
+
+export function matchesSevaType(type: string, candidate?: Candidate) {
+  if (!type) return true;
+  if (!candidate) return false;
+  if (type === "Pool") return matchesCurrentSeva(candidate, "none", "");
+  return currentSeva(candidate)?.some((s) => sevaType(s) === type) ?? false;
+}
+
+function labelWithCategory(name: string, seva: Seva) {
+  const category = sevaType(seva);
+  return category ? name + " (" + category + ")" : name;
 }
 
 function parentLabel(s: Seva) {

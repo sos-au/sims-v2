@@ -11746,6 +11746,11 @@ export interface components {
         TourSevaHistoryEntry: {
             /** Area */
             area: string | null;
+            /**
+             * Sub Areas
+             * @description Distinct recorded sub-areas under this area in this year.
+             */
+            sub_areas?: string[];
             /** Year */
             year: number;
         };
