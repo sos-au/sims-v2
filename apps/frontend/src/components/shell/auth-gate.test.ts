@@ -30,6 +30,7 @@ describe("landingPath", () => {
     for (const path of [
       "/tour-eoi",
       "/tour-eoi/allocation",
+      "/tour-prashad",
       "/tour-eoi/allocation/sydney/event-123",
     ])
       expect(isTourWorkspacePath(path)).toBe(true);
