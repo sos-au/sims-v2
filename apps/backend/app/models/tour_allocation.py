@@ -256,6 +256,10 @@ class TourAllocationTarget(BaseModel):
 class TourSevaHistoryEntry(BaseModel):
     year: int
     area: str | None
+    sub_areas: list[str] = PydanticField(
+        default_factory=list,
+        description="Distinct recorded sub-areas under this area in this year.",
+    )
 
 
 AllocationAttendance = Annotated[

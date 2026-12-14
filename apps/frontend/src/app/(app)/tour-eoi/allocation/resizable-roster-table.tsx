@@ -12,11 +12,13 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  directionWords,
   lastTourSevaLabel,
   type RosterSort,
   type RosterSortKey,
 } from "./roster-review";
 import { RosterColumns } from "./roster-columns";
+import { SortHeader } from "./allocation-sort";
 import workspace from "./workspace.module.css";
 import styles from "./resizable-roster-table.module.css";
 
@@ -74,16 +76,15 @@ const columns = [
   },
 ];
 const optionalColumns = columns.filter(({ optional }) => optional);
-const sortKeys: Record<string, RosterSortKey | undefined> = {
+const sortKeys: Record<string, RosterSortKey> = {
   applicant: "name",
   attendance: "attendance",
   age: "age",
+  availability: "availability",
+  current: "current",
+  last: "last",
+  allocation: "allocation",
 };
-const directionWords = {
-  name: { asc: "A to Z", desc: "Z to A" },
-  attendance: { asc: "least first", desc: "most first" },
-  age: { asc: "youngest first", desc: "oldest first" },
-} as const;
 const headerTitles: Record<string, string> = {
   [lastTourSevaLabel]:
     "Areas served in the two calendar years before this event",
@@ -310,43 +311,19 @@ export function ResizableRosterTable({
                 const sortKey = onSort ? sortKeys[id] : undefined;
                 const sorted = sortKey && sort?.key === sortKey ? sort : null;
                 return (
-                  <th
+                  <SortHeader
                     key={id}
-                    data-roster-column={id}
-                    scope="col"
-                    aria-label={text}
-                    aria-sort={
-                      sorted
-                        ? sorted.direction === "asc"
-                          ? "ascending"
-                          : "descending"
+                    column={id}
+                    label={text}
+                    title={headerTitles[label]}
+                    direction={sorted?.direction}
+                    hint={
+                      sortKey && sorted
+                        ? directionWords[sortKey][sorted.direction]
                         : undefined
                     }
-                    title={headerTitles[label]}
+                    onSort={sortKey ? () => onSort?.(sortKey) : undefined}
                   >
-                    {sortKey ? (
-                      <button
-                        type="button"
-                        className={styles.sortButton}
-                        onClick={() => onSort?.(sortKey)}
-                        title={
-                          sorted
-                            ? `Sorted ${directionWords[sortKey][sorted.direction]}. Click to change.`
-                            : `Sort by ${label.toLowerCase()}`
-                        }
-                      >
-                        {text}
-                        <span aria-hidden="true" className={styles.sortIcon}>
-                          {sorted
-                            ? sorted.direction === "asc"
-                              ? "\u25B2"
-                              : "\u25BC"
-                            : "\u21C5"}
-                        </span>
-                      </button>
-                    ) : (
-                      text
-                    )}
                     <span
                       role="separator"
                       tabIndex={0}
@@ -425,7 +402,7 @@ export function ResizableRosterTable({
                         commit(resized(start, i, width));
                       }}
                     />
-                  </th>
+                  </SortHeader>
                 );
               })}
             </tr>

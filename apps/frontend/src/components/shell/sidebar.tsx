@@ -187,6 +187,12 @@ export function Sidebar({
           icon: "tour",
           hidden: !mayAllocateTour(user),
         },
+        {
+          href: "/tour-prashad",
+          label: "Sevadar Prashad",
+          icon: "qr",
+          hidden: !mayAllocateTour(user),
+        },
       ],
     },
     {

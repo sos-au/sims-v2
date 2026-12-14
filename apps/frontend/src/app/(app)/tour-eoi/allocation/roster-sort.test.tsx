@@ -131,7 +131,10 @@ describe("sortRoster", () => {
   });
 });
 
-function setup(candidates: Candidate[]) {
+function setup(
+  candidates: Candidate[],
+  assignments: TourAllocationWorkspace["assignments"] = [],
+) {
   const data: TourAllocationWorkspace = {
     can_publish_event_seva: false,
     event_id: "event",
@@ -143,7 +146,7 @@ function setup(candidates: Candidate[]) {
     targets: [
       { id: "t-1", label: "Hall", required_count: 3, assigned_count: 0 },
     ],
-    assignments: [],
+    assignments,
   };
   render(
     <AllocationRoster
@@ -172,6 +175,157 @@ const workflowBudget = { timeout: 20_000 };
 
 // Each page holds two applicants (see the mock above).
 describe("AllocationRoster sorting", () => {
+  const both = {
+    ...person("Bea", 4),
+    availability: "partial",
+    existing_seva: [
+      {
+        category: "Property",
+        area: "Gardens",
+        sub_area: "Trees",
+        role: "SEVADAR",
+      },
+      { category: "Satsang", area: "Hall", role: "SEVADAR" },
+    ],
+    tour_seva_history: [{ area: "Hall", year: 2026 }],
+  };
+  const sunday = {
+    ...person("Cal", 1),
+    availability: "no",
+    existing_seva: [
+      { category: "Sunday Satsang", area: "Kitchen", role: "SEVADAR" },
+    ],
+    tour_seva_history: [{ area: "Bus", year: 2026 }],
+  };
+  const property = {
+    ...person("Adam", 9),
+    existing_seva: [
+      { category: "Property", area: "Facilities", role: "SEVADAR" },
+    ],
+  };
+  const candidates = [both, sunday, property];
+  const placements = candidates.map((c, i) => ({
+    id: "a-" + i,
+    submission_id: c.submission_id,
+    sevadar_id: c.sevadar_id,
+    display_name: c.display_name,
+    source_centre_name: ["Sydney", "Melbourne", "Adelaide"][i],
+    target_id: "t-" + i,
+    target_label: ["Tour / B / Parking", "Hall", "Tour / Z / Bus"][i],
+    role: "SEVADAR" as const,
+    notes: ["", "abc", "xyz"][i],
+    version: 1,
+    eligible: true,
+  }));
+
+  it(
+    "orders the roster by the displayed sub-area, tour history, availability and allocation",
+    workflowBudget,
+    () => {
+      setup(candidates, placements);
+      const sort = (name: string) =>
+        fireEvent.click(screen.getByRole("button", { name }));
+      sort("Current seva");
+      expect(shownInOrder()).toEqual(["Adam", "Cal"]);
+      sort("Last Tour Seva");
+      expect(shownInOrder()).toEqual(["Cal", "Bea"]);
+      sort("Availability");
+      expect(shownInOrder()).toEqual(["Adam", "Bea"]);
+      sort("Availability");
+      expect(shownInOrder()).toEqual(["Cal", "Bea"]);
+      sort("Tour allocation");
+      expect(shownInOrder()).toEqual(["Adam", "Cal"]);
+      expect(screen.getByLabelText("Sort", { selector: "select" })).toHaveValue(
+        "allocation:asc",
+      );
+    },
+  );
+
+  it(
+    "matches Pool only for no recorded current seva, even with a tour allocation",
+    workflowBudget,
+    () => {
+      setup(
+        [
+          { ...both, existing_seva: [] },
+          { ...sunday, existing_seva: null },
+          property,
+          person("Guest", null, false),
+        ],
+        placements,
+      );
+      const choosePool = () => {
+        const menu = screen.getByRole("combobox", {
+          name: "Current seva type",
+        });
+        const option = within(menu).getByRole<HTMLOptionElement>("option", {
+          name: "Pool",
+        });
+        fireEvent.change(menu, { target: { value: option.value } });
+      };
+      fireEvent.click(screen.getByRole("button", { name: /More filters/ }));
+      choosePool();
+      expect(shownInOrder()).toEqual(["Bea"]);
+      fireEvent.click(screen.getByRole("button", { name: /Fewer filters/ }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Remove filter: Pool" }),
+      );
+      expect(shownInOrder()).toEqual(["Bea", "Cal"]);
+      fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+      choosePool();
+      const saved = within(
+        screen.getByRole("table", { name: "Saved allocations" }),
+      );
+      expect(
+        saved.getAllByText(/^Test /).map((node) => node.textContent),
+      ).toEqual(["Test Bea"]);
+    },
+  );
+
+  it(
+    "matches both categories for a dual sevadar and combines with saved allocation sorting",
+    workflowBudget,
+    () => {
+      setup([...candidates, person("Guest", null, false)], placements);
+      const choose = (value: string) =>
+        fireEvent.change(
+          screen.getByLabelText("Current seva type", { selector: "select" }),
+          { target: { value } },
+        );
+      fireEvent.click(screen.getByRole("button", { name: /More filters/ }));
+      choose("Sunday");
+      expect(shownInOrder()).toEqual(["Bea", "Cal"]);
+      expect(screen.queryByRole("button", { name: /Next/ })).toBeNull();
+      choose("Property");
+      expect(shownInOrder()).toEqual(["Bea", "Adam"]);
+      fireEvent.click(screen.getByRole("tab", { name: /^Allocations/ }));
+      const saved = within(
+        screen.getByRole("table", { name: "Saved allocations" }),
+      );
+      const shown = () =>
+        saved.getAllByText(/^Test /).map((node) => node.textContent);
+      const sort = (name: string) =>
+        fireEvent.click(saved.getByRole("button", { name }));
+      sort("Seva area");
+      expect(shown()).toEqual(["Test Adam", "Test Cal"]);
+      sort("Seva area");
+      expect(shown()).toEqual(["Test Bea", "Test Cal"]);
+      choose("Sunday");
+      sort("Source centre");
+      expect(shown()).toEqual(["Test Cal", "Test Bea"]);
+      choose("Property");
+      expect(shown()).toEqual(["Test Adam", "Test Bea"]);
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+      sort("Notes");
+      expect(shown()).toEqual(["Test Cal", "Test Adam"]);
+      sort("Applicant");
+      expect(shown()).toEqual(["Test Adam", "Test Bea"]);
+      expect(
+        saved.getByRole("columnheader", { name: "Applicant" }),
+      ).toHaveAttribute("aria-sort", "ascending");
+    },
+  );
+
   it(
     "sorts from the column headers and reports the order to assistive technology",
     workflowBudget,

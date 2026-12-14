@@ -4382,6 +4382,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tour-prashad/{host}/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Prashad */
+        get: operations["list_prashad_api_v1_tour_prashad__host___event_id__get"];
+        put?: never;
+        /** Create Prashad */
+        post: operations["create_prashad_api_v1_tour_prashad__host___event_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Available Areas */
+        get: operations["available_areas_api_v1_tour_prashad__host___event_id__areas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Prashad Roster */
+        get: operations["prashad_roster_api_v1_tour_prashad__host___event_id___session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Prashad */
+        post: operations["change_prashad_api_v1_tour_prashad__host___event_id___session_id__action_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/exclusions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Exclusions */
+        put: operations["update_exclusions_api_v1_tour_prashad__host___event_id___session_id__exclusions_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/passes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Print Prashad Passes */
+        post: operations["print_prashad_passes_api_v1_tour_prashad__host___event_id___session_id__passes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register Prashad */
+        post: operations["register_prashad_api_v1_tour_prashad__host___event_id___session_id__register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Prashad Report */
+        post: operations["save_prashad_report_api_v1_tour_prashad__host___event_id___session_id__reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Prashad Report */
+        delete: operations["delete_prashad_report_api_v1_tour_prashad__host___event_id___session_id__reports__report_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scan Prashad Pass */
+        post: operations["scan_prashad_pass_api_v1_tour_prashad__host___event_id___session_id__scan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/sevadars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Prashad Sevadars */
+        get: operations["search_prashad_sevadars_api_v1_tour_prashad__host___event_id___session_id__sevadars_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour/cycles": {
         parameters: {
             query?: never;
@@ -4953,6 +5141,13 @@ export interface components {
             /** Seva Area Id */
             seva_area_id?: string | null;
         };
+        /** AreaExclusions */
+        AreaExclusions: {
+            /** Excluded Area Ids */
+            excluded_area_ids: string[];
+            /** Version */
+            version: number;
+        };
         /**
          * AttendanceCaptureMethod
          * @enum {string}
@@ -5499,6 +5694,44 @@ export interface components {
         AttendanceVoidRequest: {
             /** Reason */
             reason: string;
+        };
+        /** Attendee */
+        Attendee: {
+            /**
+             * Age
+             * @description Age reached in the Prashad event year, when readable.
+             */
+            age?: number | null;
+            /** Areas */
+            areas: string[];
+            /** Checked In At */
+            checked_in_at?: string | null;
+            /** Gender */
+            gender?: ("M" | "F") | null;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Received At */
+            received_at?: string | null;
+            /** Registration Id */
+            registration_id?: string | null;
+            /** Relationship */
+            relationship?: string | null;
+            /**
+             * Review
+             * @default false
+             */
+            review: boolean;
+            /** Source Centre */
+            source_centre?: string | null;
+            /** Sponsor */
+            sponsor?: string | null;
+            /**
+             * Version
+             * @default 0
+             */
+            version: number;
         };
         /** AuditFilterOption */
         AuditFilterOption: {
@@ -7255,6 +7488,16 @@ export interface components {
             /** Suburb */
             suburb: string;
         };
+        /** FamilyGuest */
+        FamilyGuest: {
+            /** Name */
+            name: string;
+            /**
+             * Relationship
+             * @enum {string}
+             */
+            relationship: "Spouse" | "Child" | "Child’s spouse" | "Other";
+        };
         /** FamilyItem */
         FamilyItem: {
             /** Centre Id */
@@ -8240,6 +8483,11 @@ export interface components {
             /** Sevadar Ids */
             sevadar_ids: string[];
         };
+        /** PassRequest */
+        PassRequest: {
+            /** Registration Ids */
+            registration_ids: string[];
+        };
         /** PasswordChangeRequest */
         PasswordChangeRequest: {
             /** Current Password */
@@ -8655,6 +8903,100 @@ export interface components {
          * @enum {string}
          */
         PlacementStatus: "ACTIVE" | "ENDED";
+        /** PrashadArea */
+        PrashadArea: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
+        /** PrashadPass */
+        PrashadPass: {
+            /** Code */
+            code: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "Sevadar" | "Family";
+            /** Name */
+            name: string;
+        };
+        /** PrashadReportCreate */
+        PrashadReportCreate: {
+            /** Name */
+            name: string;
+            settings: components["schemas"]["PrashadReportSettings"];
+        };
+        /** PrashadReportRead */
+        PrashadReportRead: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            settings: components["schemas"]["PrashadReportSettings"];
+            /** Version */
+            version: number;
+        };
+        /** PrashadReportSettings */
+        PrashadReportSettings: {
+            /**
+             * Age
+             * @enum {string}
+             */
+            age: "" | "Under 18" | "18–24" | "25–29" | "30–39" | "40–49" | "50–59" | "60+" | "Unknown";
+            /** Area */
+            area: string;
+            /** Centre */
+            centre: string;
+            /**
+             * Gender
+             * @enum {string}
+             */
+            gender: "" | "Female" | "Male" | "Unknown";
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "age" | "area" | "gender" | "kind" | "centre" | "relationship" | "status";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "" | "Sevadar" | "Family member";
+            /**
+             * Population
+             * @enum {string}
+             */
+            population: "Registered" | "Full roster" | "Not registered" | "Yet to arrive" | "All checked in" | "Awaiting Prashad" | "Received" | "Needs review";
+            /** Split */
+            split: ("age" | "area" | "gender" | "kind" | "centre" | "relationship" | "status") | "";
+        };
+        /** PrashadRoster */
+        PrashadRoster: {
+            /** People */
+            people: components["schemas"]["Attendee"][];
+            /** Reports */
+            reports: components["schemas"]["PrashadReportRead"][];
+            session: components["schemas"]["SessionInfo"];
+        };
+        /** PrashadSevadar */
+        PrashadSevadar: {
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Centre */
+            centre: string;
+            /** Name */
+            name: string;
+            /** Number */
+            number: number | null;
+            /** Registered */
+            registered: boolean;
+            /** Sevadar Id */
+            sevadar_id: string;
+        };
         /**
          * PrintFormat
          * @enum {string}
@@ -8798,6 +9140,27 @@ export interface components {
          * @enum {string}
          */
         RecommendedAction: "KEEP" | "ROTATE" | "DISCONTINUE";
+        /** RegistrationAction */
+        RegistrationAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "check_in" | "distribute" | "undo_check_in" | "undo_distribution" | "reissue" | "cancel" | "unlink";
+            /** Registration Id */
+            registration_id: string;
+            /** Version */
+            version: number;
+        };
+        /** RegistrationRequest */
+        RegistrationRequest: {
+            /** Guests */
+            guests?: components["schemas"]["FamilyGuest"][];
+            /** Sevadars */
+            sevadars?: components["schemas"]["SevadarFamilyLink"][];
+            /** Sponsor */
+            sponsor: string;
+        };
         /**
          * ReprintReason
          * @enum {string}
@@ -9558,12 +9921,55 @@ export interface components {
             /** Sql */
             sql?: string | null;
         };
+        /** ScanRequest */
+        ScanRequest: {
+            /** Code */
+            code: string;
+        };
         /** SchemaTableRead */
         SchemaTableRead: {
             /** Columns */
             columns: string[];
             /** Name */
             name: string;
+        };
+        /** SessionCreate */
+        SessionCreate: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Excluded Area Ids */
+            excluded_area_ids?: string[];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "sevadars_only" | "sevadars_and_family";
+            /** Name */
+            name: string;
+        };
+        /** SessionInfo */
+        SessionInfo: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Excluded Area Ids */
+            excluded_area_ids?: string[];
+            /** Id */
+            id: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "sevadars_only" | "sevadars_and_family";
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
         };
         /** SevaAreaCreate */
         SevaAreaCreate: {
@@ -10202,6 +10608,16 @@ export interface components {
             name?: string | null;
             /** Requires Expiry */
             requires_expiry?: boolean | null;
+        };
+        /** SevadarFamilyLink */
+        SevadarFamilyLink: {
+            /**
+             * Relationship
+             * @enum {string}
+             */
+            relationship: "Spouse" | "Child" | "Child’s spouse" | "Other";
+            /** Sevadar Id */
+            sevadar_id: string;
         };
         /** SevadarListItem */
         SevadarListItem: {
@@ -11746,6 +12162,11 @@ export interface components {
         TourSevaHistoryEntry: {
             /** Area */
             area: string | null;
+            /**
+             * Sub Areas
+             * @description Distinct recorded sub-areas under this area in this year.
+             */
+            sub_areas?: string[];
             /** Year */
             year: number;
         };
@@ -21930,6 +22351,426 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TourEoiRunRead"];
+                };
+            };
+        };
+    };
+    list_prashad_api_v1_tour_prashad__host___event_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_prashad_api_v1_tour_prashad__host___event_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    available_areas_api_v1_tour_prashad__host___event_id__areas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrashadArea"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prashad_roster_api_v1_tour_prashad__host___event_id___session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrashadRoster"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_prashad_api_v1_tour_prashad__host___event_id___session_id__action_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_exclusions_api_v1_tour_prashad__host___event_id___session_id__exclusions_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AreaExclusions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    print_prashad_passes_api_v1_tour_prashad__host___event_id___session_id__passes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PassRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrashadPass"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_prashad_api_v1_tour_prashad__host___event_id___session_id__register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_prashad_report_api_v1_tour_prashad__host___event_id___session_id__reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrashadReportRead"] | components["schemas"]["PrashadReportCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrashadReportRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_prashad_report_api_v1_tour_prashad__host___event_id___session_id__reports__report_id__delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scan_prashad_pass_api_v1_tour_prashad__host___event_id___session_id__scan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_prashad_sevadars_api_v1_tour_prashad__host___event_id___session_id__sevadars_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrashadSevadar"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

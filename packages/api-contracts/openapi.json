@@ -519,6 +519,30 @@
         "title": "AreaCount",
         "type": "object"
       },
+      "AreaExclusions": {
+        "additionalProperties": false,
+        "properties": {
+          "excluded_area_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Excluded Area Ids",
+            "type": "array"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "excluded_area_ids",
+          "version"
+        ],
+        "title": "AreaExclusions",
+        "type": "object"
+      },
       "AttendanceCaptureMethod": {
         "enum": [
           "CARD_SCAN",
@@ -2336,6 +2360,137 @@
           "reason"
         ],
         "title": "AttendanceVoidRequest",
+        "type": "object"
+      },
+      "Attendee": {
+        "properties": {
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Age reached in the Prashad event year, when readable.",
+            "title": "Age"
+          },
+          "areas": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Areas",
+            "type": "array"
+          },
+          "checked_in_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked In At"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "enum": [
+                  "M",
+                  "F"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "received_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
+          },
+          "registration_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration Id"
+          },
+          "relationship": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relationship"
+          },
+          "review": {
+            "default": false,
+            "title": "Review",
+            "type": "boolean"
+          },
+          "source_centre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Centre"
+          },
+          "sponsor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sponsor"
+          },
+          "version": {
+            "default": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "areas"
+        ],
+        "title": "Attendee",
         "type": "object"
       },
       "AuditFilterOption": {
@@ -8086,6 +8241,33 @@
         "title": "FamilyCreateInline",
         "type": "object"
       },
+      "FamilyGuest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "relationship": {
+            "enum": [
+              "Spouse",
+              "Child",
+              "Child\u2019s spouse",
+              "Other"
+            ],
+            "title": "Relationship",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "relationship"
+        ],
+        "title": "FamilyGuest",
+        "type": "object"
+      },
       "FamilyItem": {
         "properties": {
           "centre_id": {
@@ -11099,6 +11281,24 @@
         "title": "PaperPrintRequest",
         "type": "object"
       },
+      "PassRequest": {
+        "properties": {
+          "registration_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Registration Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "registration_ids"
+        ],
+        "title": "PassRequest",
+        "type": "object"
+      },
       "PasswordChangeRequest": {
         "properties": {
           "current_password": {
@@ -12445,6 +12645,302 @@
         "title": "PlacementStatus",
         "type": "string"
       },
+      "PrashadArea": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PrashadArea",
+        "type": "object"
+      },
+      "PrashadPass": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "Sevadar",
+              "Family"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "code",
+          "kind"
+        ],
+        "title": "PrashadPass",
+        "type": "object"
+      },
+      "PrashadReportCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PrashadReportSettings"
+          }
+        },
+        "required": [
+          "name",
+          "settings"
+        ],
+        "title": "PrashadReportCreate",
+        "type": "object"
+      },
+      "PrashadReportRead": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PrashadReportSettings"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "settings",
+          "id",
+          "version"
+        ],
+        "title": "PrashadReportRead",
+        "type": "object"
+      },
+      "PrashadReportSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "age": {
+            "enum": [
+              "",
+              "Under 18",
+              "18\u201324",
+              "25\u201329",
+              "30\u201339",
+              "40\u201349",
+              "50\u201359",
+              "60+",
+              "Unknown"
+            ],
+            "title": "Age",
+            "type": "string"
+          },
+          "area": {
+            "maxLength": 500,
+            "title": "Area",
+            "type": "string"
+          },
+          "centre": {
+            "maxLength": 100,
+            "title": "Centre",
+            "type": "string"
+          },
+          "gender": {
+            "enum": [
+              "",
+              "Female",
+              "Male",
+              "Unknown"
+            ],
+            "title": "Gender",
+            "type": "string"
+          },
+          "group": {
+            "enum": [
+              "age",
+              "area",
+              "gender",
+              "kind",
+              "centre",
+              "relationship",
+              "status"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "",
+              "Sevadar",
+              "Family member"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "population": {
+            "enum": [
+              "Registered",
+              "Full roster",
+              "Not registered",
+              "Yet to arrive",
+              "All checked in",
+              "Awaiting Prashad",
+              "Received",
+              "Needs review"
+            ],
+            "title": "Population",
+            "type": "string"
+          },
+          "split": {
+            "anyOf": [
+              {
+                "enum": [
+                  "age",
+                  "area",
+                  "gender",
+                  "kind",
+                  "centre",
+                  "relationship",
+                  "status"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "title": "Split"
+          }
+        },
+        "required": [
+          "group",
+          "split",
+          "population",
+          "area",
+          "age",
+          "gender",
+          "kind",
+          "centre"
+        ],
+        "title": "PrashadReportSettings",
+        "type": "object"
+      },
+      "PrashadRoster": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/Attendee"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/PrashadReportRead"
+            },
+            "title": "Reports",
+            "type": "array"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionInfo"
+          }
+        },
+        "required": [
+          "session",
+          "people",
+          "reports"
+        ],
+        "title": "PrashadRoster",
+        "type": "object"
+      },
+      "PrashadSevadar": {
+        "properties": {
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "centre": {
+            "title": "Centre",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "registered": {
+            "title": "Registered",
+            "type": "boolean"
+          },
+          "sevadar_id": {
+            "title": "Sevadar Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sevadar_id",
+          "name",
+          "centre",
+          "number",
+          "registered",
+          "blocked_reason"
+        ],
+        "title": "PrashadSevadar",
+        "type": "object"
+      },
       "PrintFormat": {
         "enum": [
           "PDF",
@@ -12872,6 +13368,72 @@
         ],
         "title": "RecommendedAction",
         "type": "string"
+      },
+      "RegistrationAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "check_in",
+              "distribute",
+              "undo_check_in",
+              "undo_distribution",
+              "reissue",
+              "cancel",
+              "unlink"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "registration_id": {
+            "title": "Registration Id",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "registration_id",
+          "version",
+          "action"
+        ],
+        "title": "RegistrationAction",
+        "type": "object"
+      },
+      "RegistrationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "guests": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyGuest"
+            },
+            "maxItems": 30,
+            "title": "Guests",
+            "type": "array"
+          },
+          "sevadars": {
+            "items": {
+              "$ref": "#/components/schemas/SevadarFamilyLink"
+            },
+            "maxItems": 30,
+            "title": "Sevadars",
+            "type": "array"
+          },
+          "sponsor": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Sponsor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sponsor"
+        ],
+        "title": "RegistrationRequest",
+        "type": "object"
       },
       "ReprintReason": {
         "enum": [
@@ -15634,6 +16196,21 @@
         "title": "SavedQueryUpdate",
         "type": "object"
       },
+      "ScanRequest": {
+        "properties": {
+          "code": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ScanRequest",
+        "type": "object"
+      },
       "SchemaTableRead": {
         "properties": {
           "columns": {
@@ -15653,6 +16230,94 @@
           "columns"
         ],
         "title": "SchemaTableRead",
+        "type": "object"
+      },
+      "SessionCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "excluded_area_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Excluded Area Ids",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "sevadars_only",
+              "sevadars_and_family"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "day",
+          "mode"
+        ],
+        "title": "SessionCreate",
+        "type": "object"
+      },
+      "SessionInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "excluded_area_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Excluded Area Ids",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "sevadars_only",
+              "sevadars_and_family"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "day",
+          "mode",
+          "id",
+          "version"
+        ],
+        "title": "SessionInfo",
         "type": "object"
       },
       "SevaAreaCreate": {
@@ -18062,6 +18727,33 @@
           }
         },
         "title": "SevadarDocumentTypeUpdate",
+        "type": "object"
+      },
+      "SevadarFamilyLink": {
+        "additionalProperties": false,
+        "properties": {
+          "relationship": {
+            "enum": [
+              "Spouse",
+              "Child",
+              "Child\u2019s spouse",
+              "Other"
+            ],
+            "title": "Relationship",
+            "type": "string"
+          },
+          "sevadar_id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Sevadar Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sevadar_id",
+          "relationship"
+        ],
+        "title": "SevadarFamilyLink",
         "type": "object"
       },
       "SevadarListItem": {
@@ -23174,6 +23866,14 @@
               }
             ],
             "title": "Area"
+          },
+          "sub_areas": {
+            "description": "Distinct recorded sub-areas under this area in this year.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sub Areas",
+            "type": "array"
           },
           "year": {
             "title": "Year",
@@ -42501,6 +43201,860 @@
         "summary": "Sync Tour Eoi",
         "tags": [
           "tour-eoi"
+        ]
+      }
+    },
+    "/api/v1/tour-prashad/{host}/{event_id}": {
+      "get": {
+        "operationId": "list_prashad_api_v1_tour_prashad__host___event_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SessionInfo"
+                  },
+                  "title": "Response List Prashad Api V1 Tour Prashad  Host   Event Id  Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Prashad",
+        "tags": [
+          "tour-prashad"
+        ]
+      },
+      "post": {
+        "operationId": "create_prashad_api_v1_tour_prashad__host___event_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Prashad",
+        "tags": [
+          "tour-prashad"
+        ]
+      }
+    },
+    "/api/v1/tour-prashad/{host}/{event_id}/areas": {
+      "get": {
+        "operationId": "available_areas_api_v1_tour_prashad__host___event_id__areas_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PrashadArea"
+                  },
+                  "title": "Response Available Areas Api V1 Tour Prashad  Host   Event Id  Areas Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Available Areas",
+        "tags": [
+          "tour-prashad"
+        ]
+      }
+    },
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}": {
+      "get": {
+        "operationId": "prashad_roster_api_v1_tour_prashad__host___event_id___session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrashadRoster"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prashad Roster",
+        "tags": [
+          "tour-prashad"
+        ]
+      }
+    },
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/action": {
+      "post": {
+        "operationId": "change_prashad_api_v1_tour_prashad__host___event_id___session_id__action_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Prashad",
+        "tags": [
+          "tour-prashad"
+        ]
+      }
+    },
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/exclusions": {
+      "put": {
+        "operationId": "update_exclusions_api_v1_tour_prashad__host___event_id___session_id__exclusions_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AreaExclusions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Exclusions",
+        "tags": [
+          "tour-prashad"
+        ]
+      }
+    },
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/passes": {
+      "post": {
+        "operationId": "print_prashad_passes_api_v1_tour_prashad__host___event_id___session_id__passes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PassRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PrashadPass"
+                  },
+                  "title": "Response Print Prashad Passes Api V1 Tour Prashad  Host   Event Id   Session Id  Passes Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Print Prashad Passes",
+        "tags": [
+          "tour-prashad"
+        ]
+      }
+    },
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/register": {
+      "post": {
+        "operationId": "register_prashad_api_v1_tour_prashad__host___event_id___session_id__register_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register Prashad",
+        "tags": [
+          "tour-prashad"
+        ]
+      }
+    },
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/reports": {
+      "post": {
+        "operationId": "save_prashad_report_api_v1_tour_prashad__host___event_id___session_id__reports_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PrashadReportRead"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PrashadReportCreate"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrashadReportRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Prashad Report",
+        "tags": [
+          "tour-prashad"
+        ]
+      }
+    },
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/reports/{report_id}": {
+      "delete": {
+        "operationId": "delete_prashad_report_api_v1_tour_prashad__host___event_id___session_id__reports__report_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Prashad Report",
+        "tags": [
+          "tour-prashad"
+        ]
+      }
+    },
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/scan": {
+      "post": {
+        "operationId": "scan_prashad_pass_api_v1_tour_prashad__host___event_id___session_id__scan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Scan Prashad Pass Api V1 Tour Prashad  Host   Event Id   Session Id  Scan Post",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scan Prashad Pass",
+        "tags": [
+          "tour-prashad"
+        ]
+      }
+    },
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/sevadars": {
+      "get": {
+        "operationId": "search_prashad_sevadars_api_v1_tour_prashad__host___event_id___session_id__sevadars_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "host",
+            "required": true,
+            "schema": {
+              "enum": [
+                "melbourne",
+                "sydney",
+                "perth"
+              ],
+              "title": "Host",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PrashadSevadar"
+                  },
+                  "title": "Response Search Prashad Sevadars Api V1 Tour Prashad  Host   Event Id   Session Id  Sevadars Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Prashad Sevadars",
+        "tags": [
+          "tour-prashad"
         ]
       }
     },

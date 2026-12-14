@@ -475,6 +475,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Import contact details for submitted EOIs in one source location",
         ),
         _action(
+            "tour_prashad.change",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Manage tour Prashad registration, passes, admission and distribution",
+        ),
+        _action(
             "tour_allocation.apply",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Apply approved tour allocations to dated event seva",
