@@ -729,9 +729,8 @@ def mutation(
         raise
 
 
-def _capacity(
-    db: Session, event: Event, target_id: str, *, needed: int, exclude: str | None = None
-) -> str:
+def _target_area(db: Session, event: Event, target_id: str) -> str:
+    """Demand is a planning target, not a limit on EOI placements."""
     target = db.exec(
         select(SevaDemand)
         .where(
@@ -745,13 +744,6 @@ def _capacity(
         raise HTTPException(404, "Capacity target not found for this event.")
     leaf = seva_demand._require_assignable_leaf(db, target.seva_area_id)
     seva_demand._assert_event_area_compatible(event, leaf, db)
-    stmt = select(TourAllocation.id).where(TourAllocation.target_id == target.id)
-    if exclude:
-        stmt = stmt.where(TourAllocation.id != exclude)
-    # A locking read sees the preceding writer's commit under MySQL REPEATABLE READ.
-    filled = len(db.exec(stmt.with_for_update()).all())
-    if filled + needed > target.required_count:
-        raise HTTPException(409, "Not enough capacity remaining in this area.")
     return target.seva_area_id
 
 
@@ -777,7 +769,7 @@ def add(
     _validate_role(destination, role)
     if len(set(ids)) != len(ids):
         raise HTTPException(422, "Select each EOI only once.")
-    area_id = _capacity(db, event, target_id, needed=len(ids))
+    area_id = _target_area(db, event, target_id)
     pool = {
         p.submission_id: p
         for p in candidates(
@@ -903,7 +895,7 @@ def revise(
     ):
         raise HTTPException(409, "This assignment's original EOI is no longer eligible.")
     person = people[0]
-    area_id = _capacity(db, event, target_id, needed=1, exclude=plan.id)
+    area_id = _target_area(db, event, target_id)
     _check_slot(
         _event_drafts(db, event.id),
         plan.submission_id,

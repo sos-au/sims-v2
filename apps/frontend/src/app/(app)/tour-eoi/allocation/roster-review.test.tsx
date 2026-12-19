@@ -514,17 +514,17 @@ it("counts open places per area without subtracting surplus placements in anothe
     expect(
       within(section).getByRole("button", { name: "View team for " + area }),
     ).toBeVisible();
-    const assignPeople = within(section).queryByRole("button", {
+    const assignPeople = within(section).getByRole("button", {
       name: "Assign people to " + area,
     });
-    if (lane === "Needs people") expect(assignPeople).toBeVisible();
-    else expect(assignPeople).not.toBeInTheDocument();
+    expect(assignPeople).toBeEnabled();
   }
   expect(mutate).not.toHaveBeenCalled();
 });
 it("adds to the chosen area without resetting the roster selection or offering an existing team member's newer EOI", async () => {
   setup((data) => {
     data.candidates[0] = { ...data.candidates[0], submission_id: "newer-eoi" };
+    data.targets[0].required_count = data.targets[0].assigned_count;
   });
   const user = userEvent.setup();
   await user.click(
@@ -539,6 +539,7 @@ it("adds to the chosen area without resetting the roster selection or offering a
   );
   expect(picker.queryByRole("checkbox", { name: /Test Volunteer/ })).toBeNull();
   await user.click(picker.getByRole("checkbox", { name: /Test Guest/ }));
+  expect(screen.getByRole("alert")).toHaveTextContent("Over demand by 1");
   expect(mutate).not.toHaveBeenCalled();
   await user.click(picker.getByRole("button", { name: "Assign 1 person" }));
   expect(mutate).toHaveBeenCalledExactlyOnceWith({
@@ -1988,7 +1989,7 @@ it("opens an inline area picker for a third distinct area, without duplicating a
     }),
   );
 }, 20_000);
-it("shows why an area cannot take the whole selected group and offers only areas with room for everyone", async () => {
+it("allows over-demand areas for a group but still blocks duplicate placements", async () => {
   setup((data) => {
     data.targets.push(
       { id: "t-3", label: "Reception", required_count: 3, assigned_count: 2 },
@@ -2010,10 +2011,10 @@ it("shows why an area cannot take the whole selected group and offers only areas
   ).toHaveAttribute("aria-disabled", "true");
   expect(
     options.getByRole("option", { name: /^Reception.*needs 2 places/i }),
-  ).toHaveAttribute("aria-disabled", "true");
+  ).not.toHaveAttribute("aria-disabled", "true");
   expect(
     options.getByRole("option", { name: /^Cloakroom.*full/i }),
-  ).toHaveAttribute("aria-disabled", "true");
+  ).not.toHaveAttribute("aria-disabled", "true");
   expect(
     options.getByRole("option", { name: /^Bus.*2 places left/i }),
   ).not.toHaveAttribute("aria-disabled", "true");

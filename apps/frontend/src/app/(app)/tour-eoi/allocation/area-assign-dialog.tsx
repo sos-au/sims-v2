@@ -2,6 +2,8 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { allocationDemand } from "./allocation-demand";
 import {
   Dialog,
   DialogContent,
@@ -145,15 +147,11 @@ export function AreaAssignDialog({
   );
   const free = Math.max(0, target.required_count - target.assigned_count);
   const count = selected.length;
-  const remaining = free - count;
+  const { remaining, warning } = allocationDemand(target, count);
   const busy = pending || saving;
   const canAssign =
-    !busy &&
-    count > 0 &&
-    remaining >= 0 &&
-    !changed.size &&
-    count <= SELECTION_LIMIT;
-  const canAdd = !busy && count < Math.min(SELECTION_LIMIT, free);
+    !busy && count > 0 && !changed.size && count <= SELECTION_LIMIT;
+  const canAdd = !busy && count < SELECTION_LIMIT;
   const area = allocationSubAreaName(target.label, target.sub_area_name);
   function remove(id: string) {
     setSelected((old) => old.filter((c) => c.submission_id !== id));
@@ -205,12 +203,8 @@ export function AreaAssignDialog({
         <div className={styles.body}>
           <div className={styles.capacity} aria-live="polite">
             <strong>{places(free)} open</strong>
-            {count > 0 && (
-              <span>
-                {remaining < 0
-                  ? `Over capacity by ${-remaining}. Remove ${people(-remaining)} to continue.`
-                  : `${places(remaining)} left after allocation`}
-              </span>
+            {count > 0 && !warning && (
+              <span>{places(remaining)} left after allocation</span>
             )}
           </div>
           <label className={styles.field}>
@@ -378,6 +372,9 @@ export function AreaAssignDialog({
           </div>
           {error && <p role="alert">{error}</p>}
         </div>
+        {warning && !changed.size && (
+          <InlineFeedback variant="warning" description={warning} />
+        )}
         <DialogFooter className={styles.footer}>
           {onUseRoster && !count && (
             <Button

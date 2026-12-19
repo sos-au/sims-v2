@@ -112,17 +112,20 @@ it("keeps selections across searches and confirms the exact people, host role an
   );
 });
 
-it("blocks stale selections and capacity changes without silently removing a person", () => {
+it("warns on excess demand but still blocks stale selections", () => {
   const { update, onSave } = setup();
   fireEvent.click(checkbox(/Sam Example.*Melbourne/));
   fireEvent.click(checkbox(/Sam Example.*Adelaide/));
-  expect(checkbox(/Casey Example.*Darwin/)).toBeDisabled();
+  expect(checkbox(/Casey Example.*Darwin/)).toBeEnabled();
+  expect(screen.queryByRole("alert")).toBeNull();
+  update({ target: { ...target, assigned_count: 4 } });
+  expect(screen.getByRole("alert")).toHaveTextContent("Over demand by 1");
+  expect(confirm(2)).toBeEnabled();
   update({
     candidates: [first, other],
     target: { ...target, assigned_count: 4 },
   });
   expect(screen.getByRole("alert")).toHaveTextContent("no longer eligible");
-  expect(screen.getByText(/Over capacity by 1/)).toBeInTheDocument();
   expect(confirm(2)).toBeDisabled();
   fireEvent.click(
     screen.getByRole("button", { name: /Remove Sam Example · Adelaide/ }),
@@ -173,10 +176,28 @@ it("handles an empty area, a full area, switching to filters and cancellation wi
   fireEvent.click(screen.getByRole("button", { name: "Use roster filters" }));
   expect(props.onUseRoster).toHaveBeenCalledOnce();
   update({ target: { ...target, assigned_count: 5 }, candidates: [first] });
-  expect(checkbox(/Sam/)).toBeDisabled();
+  expect(checkbox(/Sam/)).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(props.onClose).toHaveBeenCalledOnce();
   expect(onSave).not.toHaveBeenCalled();
+});
+
+it("includes existing excess in the warning and saves only on confirmation", async () => {
+  const { onSave } = setup({ target: { ...target, assigned_count: 6 } });
+  fireEvent.click(checkbox(/Sam Example.*Melbourne/));
+  fireEvent.click(checkbox(/Casey Example/));
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Over demand by 3: 8 allocated after saving, 5 requested.",
+  );
+  expect(onSave).not.toHaveBeenCalled();
+  fireEvent.click(confirm(2));
+  await waitFor(() =>
+    expect(onSave).toHaveBeenCalledExactlyOnceWith(
+      ["eoi-101", "eoi-103"],
+      "SEVADAR",
+      "",
+    ),
+  );
 });
 
 it("uses availability and centre for context; only adds IDs for applicants who would otherwise look identical", () => {
