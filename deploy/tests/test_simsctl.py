@@ -410,7 +410,6 @@ recover_interrupted
 source "$SIMSCTL_TEST_SCRIPT"
 SIMS_DATA_DIR="$SIMS_STAGING_ROOT/data"
 SIMS_BACKUP_DIR="$SIMS_STAGING_ROOT/backups"
-SIMS_SECRET_KEY=$(printf 's%.0s' {1..32})
 SIMS_BACKEND_IMAGE='sims-backend:production'
 SIMS_MAX_BACKUP_BYTES=10000
 SIMS_MIN_FREE_BYTES=100
@@ -429,6 +428,7 @@ check_backup_staging_space
             )
 
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stderr, "")
 
     def test_recovery_falls_back_to_configured_image_name(self) -> None:
         environment = os.environ | {"SIMSCTL_TEST_SCRIPT": str(HOST_SETUP_SCRIPT)}
@@ -510,7 +510,9 @@ compose_backend_image \
 
         self.assertEqual(
             result.stdout,
-            "image=simsctl-backend-recovery:8ad65cb68d7f10788d294f4dbc3093d333fbc42ae36fa04ddda5d36d7e732a3c args=up -d --force-recreate backend\n",
+            "image=simsctl-backend-recovery:"
+            "8ad65cb68d7f10788d294f4dbc3093d333fbc42ae36fa04ddda5d36d7e732a3c"
+            " args=up -d --force-recreate backend\n",
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -803,6 +805,21 @@ simsctl_main "$@"
 
 class SimsctlTourEoiHostTests(unittest.TestCase):
     def test_example_environment_keys_are_accepted(self) -> None:
+        result = self._load_example_config()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "|false|180|melbourne|MEL|UTC|INFO|")
+
+    def test_log_level_typo_stops_before_update(self) -> None:
+        result = self._load_example_config("SIMS_LOG_LEVEL=verbose")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid SIMS_LOG_LEVEL: use DEBUG, INFO, WARNING or ERROR", result.stderr)
+
+    @staticmethod
+    def _load_example_config(
+        log_level_line: str = "SIMS_LOG_LEVEL=INFO",
+    ) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             example = (PUBLIC_SCRIPT.parent / ".env.example").read_text(
@@ -810,7 +827,9 @@ class SimsctlTourEoiHostTests(unittest.TestCase):
             )
             env_file = root / ".env"
             env_file.write_text(
-                example.replace("SIMS_SECRET_KEY=replace-me", "SIMS_SECRET_KEY=" + "a" * 64),
+                example.replace(
+                    "SIMS_SECRET_KEY=replace-me", "SIMS_SECRET_KEY=" + "a" * 64
+                ).replace("SIMS_LOG_LEVEL=INFO", log_level_line),
                 encoding="utf-8",
             )
             env_file.chmod(0o600)
@@ -821,7 +840,7 @@ class SimsctlTourEoiHostTests(unittest.TestCase):
                 "SIMSCTL_DEPLOY_DIR": str(root),
                 "SIMSCTL_OS_RELEASE_PATH": str(os_release),
             }
-            result = subprocess.run(
+            return subprocess.run(
                 [
                     "bash",
                     "-c",
@@ -830,7 +849,7 @@ source "$SIMSCTL_TEST_SCRIPT"
 load_config
 printf '%s|' "$SIMS_TOUR_EOI_API_URL" "$SIMS_TOUR_EOI_SYNC_ENABLED" \
     "$SIMS_TOUR_EOI_INTERVAL_MINUTES" "$SIMS_TOUR_EOI_LOCATION" \
-    "$SIMS_TOUR_EOI_CENTRE_CODE"
+    "$SIMS_TOUR_EOI_CENTRE_CODE" "$SIMS_TZ" "$SIMS_LOG_LEVEL"
 """,
                 ],
                 env=environment,
@@ -838,9 +857,6 @@ printf '%s|' "$SIMS_TOUR_EOI_API_URL" "$SIMS_TOUR_EOI_SYNC_ENABLED" \
                 text=True,
                 check=False,
             )
-
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "|false|180|melbourne|MEL|")
 
     @staticmethod
     def _firewall_calls(tour_eoi_url: str, egress_policy: str = "") -> list[str]:

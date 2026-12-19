@@ -95,6 +95,7 @@ setting to use it.
 | `PUBLIC_APP_ORIGIN` | Address printed in ID-card QR codes. | `http://localhost:3000` |
 | `ALLOWED_ORIGINS` | Address users open SIMS at, when it serves other computers. Saves from any other address are refused. | `http://localhost:3000` |
 | `TRUSTED_PROXY_IPS` | Set to `127.0.0.1` when a reverse proxy on this computer serves other computers. | Not set |
+| `LOG_LEVEL` | Detail written to `logs\sims-backend.log`: `DEBUG`, `INFO`, `WARNING` or `ERROR`. Use `DEBUG` only while you investigate a problem. Any other value, or a blank one, stops SIMS from starting, and the log says why. | `INFO` |
 
 A single PC needs none of them, apart from `PUBLIC_APP_ORIGIN` for cards that other
 devices scan:

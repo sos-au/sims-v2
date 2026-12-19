@@ -13,14 +13,15 @@ import urllib.request
 import webbrowser
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from subprocess import Popen
 from typing import BinaryIO
 
 import uvicorn
+from pydantic import ValidationError
 
 from app.core.file_lock import lock_nowait, unlock
+from app.core.log_setup import configure_logging as configure_root_logging
 from app.core.paths import DATA_DIR
 
 logger = logging.getLogger(__name__)
@@ -29,30 +30,16 @@ MAX_FRONTEND_LOG_BYTES = 10 * 1024 * 1024
 FRONTEND_LOG_RETENTION_BYTES = MAX_FRONTEND_LOG_BYTES // 2
 
 
-def configure_logging(data_dir: Path) -> Path:
+def configure_logging(data_dir: Path, level: str = "INFO") -> Path:
     """Write runtime logs to stable data storage and stream them when available."""
     global _LOG_PATH
     log_dir = data_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / "sims-backend.log"
     if _LOG_PATH == log_path:
+        logging.getLogger().setLevel(level)
         return log_path
-    handlers: list[logging.Handler] = [
-        RotatingFileHandler(
-            log_path,
-            maxBytes=10 * 1024 * 1024,
-            backupCount=5,
-            encoding="utf-8",
-        )
-    ]
-    if sys.stderr is not None:
-        handlers.append(logging.StreamHandler())
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        handlers=handlers,
-        force=True,
-    )
+    configure_root_logging(level, log_path)
     _LOG_PATH = log_path
     return log_path
 
@@ -96,11 +83,38 @@ if getattr(sys, "frozen", False):
     except Exception:
         configure_logging(DATA_DIR)
         logger.exception("Frozen startup preparation failed")
+        # The Windows package shows this error in a dialog. A hand-run --backup or
+        # --restore has no other sign that it failed.
         raise
 
 from sqlalchemy.engine import make_url  # noqa: E402
 
-from app.core.config import LOCAL_DIR, settings  # noqa: E402
+try:
+    from app.core.config import LOCAL_DIR, settings  # noqa: E402
+except ValidationError as error:
+    # The package has no console, so the log file is the only place to say why.
+    # The error text is not logged as is: it repeats the input values, which
+    # can hold secrets.
+    reasons = "\n".join(
+        f"{'.'.join(str(part) for part in item['loc']) or 'settings'}: {item['msg']}"
+        for item in error.errors(include_input=False, include_url=False)
+    )
+    logger.error(
+        "SIMS cannot start because a setting is not valid. "
+        "Set a valid value in backend\\sims-config.env in the SIMS package folder, "
+        "or in .env in the data folder if you set it there, "
+        "then start SIMS again. "
+        "If you only comment out the line, SIMS can keep the old copy in the data folder. "
+        "If a Windows environment variable has the same name as the setting, "
+        "change or remove it: it overrides both files."
+        "\n%s",
+        reasons,
+    )
+    # The Windows package shows an exception that reaches it in a dialog, which can
+    # hold input values and keeps the backend open until someone closes it. The log
+    # already holds the detail.
+    raise SystemExit(1) from None
+from app.core.database import SERVER_CONCURRENCY_LIMIT  # noqa: E402
 from app.main import app  # noqa: E402
 from desktop_backup import (  # noqa: E402
     checkpoint_database,
@@ -280,7 +294,7 @@ def maintenance_command() -> bool:
 
 
 def start_runtime() -> None:
-    configure_logging(DATA_DIR)
+    configure_logging(DATA_DIR, settings.LOG_LEVEL)
     if maintenance_command():
         raise SystemExit(0)
     if settings.APP_ENV == "development":
@@ -298,6 +312,8 @@ def start_runtime() -> None:
             host=settings.BIND_HOST,
             port=settings.BIND_PORT,
             log_config=None,
+            access_log=False,
+            limit_concurrency=SERVER_CONCURRENCY_LIMIT,
         )
     finally:
         stop_frontend(frontend_process)
@@ -321,4 +337,6 @@ if __name__ == "__main__":
     except Exception:
         configure_logging(DATA_DIR)
         logger.exception("SIMS startup failed")
+        # The Windows package shows this error in a dialog. A hand-run --backup or
+        # --restore has no other sign that it failed.
         raise

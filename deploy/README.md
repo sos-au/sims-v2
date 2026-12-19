@@ -346,10 +346,10 @@ SIMS_BACKUP_PASSPHRASE_FILE=/etc/sims/backup-passphrase
 ```
 
 `simsctl backup` quiesces the backend writer, checkpoints SQLite, reads the
-database revision from `alembic_version`, copies database/media/evidence and the
-application secret into restricted temporary state, writes checksums and
-encrypts the payload in an AES-encrypted ZIP. The archive is verified before it
-is retained. Temporary plaintext is removed. The archive remains sensitive.
+database revision from `alembic_version`, copies database, media and evidence
+into restricted temporary state, writes checksums and encrypts the payload in an
+AES-encrypted ZIP. The archive is verified before it is retained. Temporary
+plaintext is removed. The archive remains sensitive.
 
 Run an approved backup and verify a named archive:
 
@@ -387,12 +387,11 @@ SHA-256, recipient, receipt, retention and next restore date. Never copy
 `database.sqlite`, media, extracted payloads or the passphrase together.
 
 `simsctl restore ARCHIVE` verifies the encrypted archive, configured backend
-image and database integrity before it atomically restores database, media,
-retained evidence and application secret. If the backend was running, restore
-stops it and health-checks the restored backend before returning to the prior
-state. If it was stopped, restore leaves it stopped. Preserve the archive and
-operation journal if recovery reports an error; do not delete rollback files by
-hand.
+image and database integrity before it atomically restores database, media and
+retained evidence. If the backend was running, restore stops it and
+health-checks the restored backend before returning to the prior state. If it
+was stopped, restore leaves it stopped. Preserve the archive and operation
+journal if recovery reports an error; do not delete rollback files by hand.
 ## 10. Tour EOI sync
 
 The Tour EOIs page mirrors every configured location's submissions, answers and
@@ -773,9 +772,9 @@ restore health failure.
 5. Classify the exposed credential and contain it through its owning system:
    - QR/card credential: revoke or invalidate the affected credential and stop
      issuing it; reprint or map the card only after owner approval.
-   - Session or application secret: revoke active sessions, rotate the secret
-     under the approved secret procedure and plan reauthentication; old
-     secret-derived signatures and credentials no longer validate.
+   - Session: revoke active sessions and plan reauthentication.
+   - Application secret (`SIMS_SECRET_KEY`): rotate it as described in
+     "Lost-secret recovery" below. It protects only the saved Tour EOI feed key.
    - Cloudflare API token: revoke it through the DNS owner, issue a least-
      privilege replacement, update `.env` with mode `0600` and run the host-only
      ingress checks.
@@ -786,6 +785,39 @@ restore health failure.
    rotation without recording the token value.
 7. Restore only from a verified archive after owner approval. Re-run health,
    certificate, redirect, mDNS and LAN client tests before reopening service.
+
+### Reading backend logs
+
+Each backend log line starts with the time, the level and the source:
+
+```text
+2026-12-03T09:40:12.345+11:00 INFO sims.request: GET /api/v1/users/me 200 12ms
+```
+
+- Times use the zone that `SIMS_TZ` sets in `deploy/.env`, for example
+  `Australia/Melbourne`, and always show the offset. Without `SIMS_TZ`, times are
+  UTC.
+- Each request writes one line: method, path, status and time taken. Query
+  strings, headers and bodies are never written. A server error, a failed request
+  or a request that takes 2 seconds or more is a `WARNING` line. `/health` writes a
+  line only when it is slow or fails.
+- At 200 open connections the backend answers 503 at once. That request gets no
+  request log line. The only trace is a `WARNING` line from `uvicorn.error` with
+  the text `Exceeded concurrency limit.`.
+- `simsctl logs backend` shows the last 200 lines with secrets redacted. Use it for
+  any output you share.
+- For a time window, give `docker logs` times with their offset, for example
+  `docker logs --since 2026-12-03T09:00:00+11:00 --until 2026-12-03T10:00:00+11:00 sims-production-backend-1`.
+  Docker reads a time without an offset in the zone of the computer that runs the
+  command. The container name is `<SIMS_COMPOSE_PROJECT>-backend-1`. This output is
+  not redacted; review it before you share it.
+- When the backend stops responding, run
+  `docker kill -s USR1 sims-production-backend-1` before any restart. The backend
+  keeps running and writes the stack of every thread to its log; read it with
+  `docker logs --since 2m sims-production-backend-1`.
+- `SIMS_LOG_LEVEL=DEBUG` adds detail. Use it only while you investigate, then set
+  it back to `INFO`. After you change `SIMS_TZ` or `SIMS_LOG_LEVEL`, run
+  `simsctl update`.
 
 ### Lost-secret recovery
 
@@ -822,19 +854,18 @@ fi
 mv -- "$temporary" "$target"
 trap - EXIT HUP INT TERM
 ```
-- If `SIMS_SECRET_KEY` is exposed or lost, stop service and obtain Security and
-  centre-owner approval. Prefer restoring the application secret from a verified
-  archive after restoring its matching image/configuration. Without such an
-  archive, generate a new production secret, update `.env` with mode `0600`, and
-  plan reauthentication and QR/card credential consequences: signatures and
-  secret-derived credentials made with the old value will no longer validate.
-  Create and verify a new encrypted backup.
-- `.env` is not fully reconstructed by a backup: the archive restores the
-  application secret value, not host paths, DNS, image names or Cloudflare
-  credentials. Reconstruct those values from `deploy/.env.example`, the approved
+- `SIMS_SECRET_KEY` protects only the saved Tour EOI feed key. Backups do not
+  contain it. If it is exposed or lost, stop service and obtain Security and
+  centre-owner approval. Generate a new value with `openssl rand -hex 32`,
+  update `.env` with mode `0600`, and run `simsctl update`. Then a national
+  admin enters the feed key again in **Settings → Tour EOI feed**. If a copy of
+  the database or a backup may also be exposed, ask the tour EOI operator to
+  revoke the feed key and issue a new one, and enter the new key instead.
+- A backup does not contain `.env`. Reconstruct host paths, DNS, image names
+  and Cloudflare credentials from `deploy/.env.example`, the approved
   deployment register and the named network/DNS owner. Never reuse
   `replace-me` values. Rotate any Cloudflare token that may have been exposed,
-  and record which old archives are unusable after a passphrase or secret change.
+  and record which old archives are unusable after a passphrase change.
 
 ## 13. Operator acceptance record
 

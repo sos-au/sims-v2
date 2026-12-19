@@ -250,7 +250,6 @@ def source_migration_head(repo_root: Path) -> str:
         "APP_ENV": "development",
         "DB_URL": "sqlite:////tmp/sims-desktop-head-check.db",
         "PUBLIC_APP_ORIGIN": "http://localhost:3000",
-        "SECRET_KEY": "desktop-migration-head-check-" + "x" * 32,
         "STORAGE_BACKEND": "local",
         "STORAGE_LOCAL_ROOT": "/tmp/sims-desktop-head-check-media",
     }
@@ -298,7 +297,6 @@ def validate_packaged_migrations(
             {
                 "APP_ENV": "development",
                 "DB_URL": f"sqlite:///{data_dir / 'sims.db'}",
-                "SECRET_KEY": "desktop-migration-validation-" + "x" * 32,
                 "SIMS_DATA_DIR": str(data_dir),
                 "SIMS_FRONTEND_MANAGED": "1",
                 "BIND_HOST": "127.0.0.1",
@@ -569,6 +567,11 @@ STATE_CONFIG_TEMPLATE = """\
 # the web interface or a reverse proxy on this computer. Without it, a few
 # wrong passwords from one user can block sign-in for every user.
 # TRUSTED_PROXY_IPS=127.0.0.1
+#
+# Detail written to logs\\sims-backend.log: DEBUG, INFO, WARNING or ERROR.
+# Without it, INFO. Use DEBUG only while you investigate a problem. Any other
+# value, or a blank one, stops SIMS from starting, and the log says why.
+# LOG_LEVEL=DEBUG
 """
 
 

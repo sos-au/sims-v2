@@ -467,7 +467,12 @@ class DesktopReleaseTests(unittest.TestCase):
             template = (package / "backend/sims-config.env").read_text(encoding="ascii")
             lines = [line for line in template.splitlines() if line.strip()]
             self.assertTrue(all(line.startswith("#") for line in lines))
-            for key in ("PUBLIC_APP_ORIGIN=", "ALLOWED_ORIGINS=", "TRUSTED_PROXY_IPS="):
+            for key in (
+                "PUBLIC_APP_ORIGIN=",
+                "ALLOWED_ORIGINS=",
+                "TRUSTED_PROXY_IPS=",
+                "LOG_LEVEL=",
+            ):
                 self.assertIn(f"# {key}", template)
 
     def test_package_layout_rejects_unexpected_top_level_files(self):
