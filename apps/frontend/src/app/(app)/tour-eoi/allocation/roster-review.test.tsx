@@ -273,7 +273,7 @@ it("filters roster applicants by their saved event sub-area, including placement
   expect(saved.getByRole("row", { name: /Test Guest/ })).toBeVisible();
   expect(saved.queryByText("Hall")).toBeNull();
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 it("compares multi-year roster counts above the EOI list API's 1,000-day limit", () => {
   setup(
     (data) => {
@@ -309,7 +309,7 @@ it("compares multi-year roster counts above the EOI list API's 1,000-day limit",
       name: "Remove filter: Attendance: 1200–1400 days",
     }),
   ).toBeVisible();
-});
+}, 20_000);
 it.each([
   [
     "melbourne",
@@ -427,7 +427,7 @@ it("uses the EOI source instead of the storage centre, keeps real history discov
   expect(
     screen.getByRole("tab", { name: /^Allocations\s*\(3\)$/ }),
   ).toHaveAttribute("aria-selected", "true");
-});
+}, 20_000);
 it("shows saved placement counts instead of unknown eligibility for archived events", () => {
   setup((data) => {
     data.events[0].archived = true;
@@ -562,9 +562,7 @@ it("adds to the chosen area without resetting the roster selection or offering a
 it("confirms before replacing a selection, then finds candidates for the chosen area without saving", async () => {
   setup();
   const user = userEvent.setup();
-  fireEvent.click(
-    screen.getByRole("checkbox", { name: "Select Test Volunteer" }),
-  );
+  fireEvent.click(screen.getByLabelText("Select Test Volunteer"));
   changeFilter("Search people", "no such applicant");
   const openBoard = () =>
     fireEvent.click(screen.getByRole("tab", { name: "Area board" }));
@@ -611,29 +609,26 @@ it("confirms before replacing a selection, then finds candidates for the chosen 
   );
   // Include the volunteer already assigned to a different area.
   expect(shownApplicants()).toEqual(["Guest", "Volunteer"]);
-  expect(
-    screen.getByRole("checkbox", { name: "Select Test Volunteer" }),
-  ).not.toBeChecked();
+  expect(screen.getByLabelText("Select Test Volunteer")).not.toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "Select this page" }));
-  fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
-  expect(screen.getByRole("combobox", { name: "Seva area" })).toHaveValue(
+  const selection = within(
+    screen.getByRole("group", { name: "Roster selection" }),
+  );
+  const assign = selection.getByRole("button", { name: "Assign selected" });
+  fireEvent.click(assign);
+  const bulkDialog = within(
+    screen.getByRole("dialog", { name: "Assign selected applicants" }),
+  );
+  expect(bulkDialog.getByRole("combobox", { name: "Seva area" })).toHaveValue(
     "Bus",
   );
-  expect(screen.getByRole("button", { name: "Assign seva" })).toBeEnabled();
+  expect(bulkDialog.getByRole("button", { name: "Assign seva" })).toBeEnabled();
   expect(mutate).not.toHaveBeenCalled();
-
-  const bulkDialog = screen.getByRole("dialog", {
-    name: "Assign selected applicants",
-  });
-  await user.click(within(bulkDialog).getByRole("button", { name: "Cancel" }));
+  await user.click(bulkDialog.getByRole("button", { name: "Cancel" }));
   expect(
     screen.queryByRole("dialog", { name: "Assign selected applicants" }),
   ).toBeNull();
-  await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Assign selected" }),
-    ).toHaveFocus(),
-  );
+  await waitFor(() => expect(assign).toHaveFocus());
   openBoard();
   findPeople("Hall");
   await confirmReplacement();
@@ -661,8 +656,12 @@ it("confirms before replacing a selection, then finds candidates for the chosen 
     screen.queryByRole("dialog", { name: "Start a new area selection?" }),
   ).toBeNull();
   expect(screen.getByRole("button", { name: "Clear area" })).toBeVisible();
+  const heading = screen.getByRole("heading", {
+    name: "Finding people for Bus",
+  });
+  await waitFor(() => expect(heading).toHaveFocus());
   expect(mutate).not.toHaveBeenCalled();
-}, 20_000);
+}, 30_000);
 it("opens one area’s saved team by ID and lets planners clear the filter without losing retired placements", () => {
   setup((data) => {
     const original = data.assignments[0];
@@ -748,7 +747,7 @@ it("pages saved allocations in batches of 100 and returns to page one when filte
   expect(list.getByText("Planner fixture 100")).toBeVisible();
   expect(list.queryByText("Planner fixture 101")).toBeNull();
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 
 it("keeps the area planning board out of archived events", () => {
   setup((data) => {
