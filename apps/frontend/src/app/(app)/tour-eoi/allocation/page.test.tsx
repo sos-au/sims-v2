@@ -16,6 +16,9 @@ const boardView = (host: "melbourne" | "sydney" | "perth" = "melbourne") => (
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import type { AllocationAttendanceWindow } from "@/lib/tour-allocation-api";
 
+// Full roster workflows can exceed the default 5s under parallel V8 coverage.
+const workflowBudget = { timeout: 20_000 };
+
 async function chooseParking() {
   const user = userEvent.setup();
   const picker = screen.getByRole("combobox", { name: "Seva area" });
@@ -195,7 +198,7 @@ describe("Tour EOI allocation", () => {
     expect(period).toHaveValue("12m");
     expect(screen.getByLabelText("Select Person a")).toBeVisible();
     expect(screen.queryByLabelText("Attendance from")).toBeNull();
-  });
+  }, 20_000);
   it("can change the attendance period without applying a count comparison", () => {
     render(boardView());
     fireEvent.click(screen.getByRole("button", { name: "More filters" }));
@@ -451,25 +454,32 @@ describe("Tour EOI allocation", () => {
       screen.queryByRole("group", { name: "Roster selection" }),
     ).toBeNull();
     expect(mock.change).not.toHaveBeenCalled();
-  });
+  }, 20_000);
   it("sends selected identities to the bulk operation only after choosing a target with enough places", async () => {
     render(boardView());
     fireEvent.click(screen.getByLabelText("Select Person a"));
     fireEvent.click(screen.getByLabelText("Select Person b"));
     fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
-    expect(screen.getByRole("button", { name: "Assign seva" })).toBeDisabled();
+    const editor = within(
+      await screen.findByRole("dialog", { name: "Assign selected applicants" }),
+    );
+    const save = editor.getByRole("button", { name: "Assign seva" });
+    expect(save).toBeDisabled();
     const user = userEvent.setup();
-    const area = screen.getByRole("combobox", { name: "Seva area" });
+    const area = editor.getByRole("combobox", { name: "Seva area" });
     await user.click(area);
+    const choices = within(
+      await screen.findByRole("listbox", { name: "Seva areas" }),
+    );
     expect(
-      await screen.findByRole("option", { name: /^Hall.*full/i }),
+      choices.getByRole("option", { name: /^Hall.*full/i }),
     ).toHaveAttribute("aria-disabled", "true");
-    const parking = screen.getByRole("option", {
+    const parking = choices.getByRole("option", {
       name: /^Parking.*4 places left/i,
     });
     await user.click(parking);
     expect(area).toHaveAttribute("aria-expanded", "false");
-    const role = screen.getByRole("combobox", { name: "Seva role" });
+    const role = editor.getByRole("combobox", { name: "Seva role" });
     expect(role).toHaveValue("SEVADAR");
     expect(
       within(role)
@@ -484,7 +494,7 @@ describe("Tour EOI allocation", () => {
     ]);
     await user.selectOptions(role, "SECONDARY");
     expect(mock.change).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Assign seva" }));
+    fireEvent.click(save);
     await waitFor(() =>
       expect(mock.change).toHaveBeenCalledWith({
         action: "bulk",
@@ -496,9 +506,10 @@ describe("Tour EOI allocation", () => {
         },
       }),
     );
-  });
+  }, 20_000);
   it.each(["single", "bulk"] as const)(
     "offers all seva roles in Sydney for a %s allocation including regional guests",
+    workflowBudget,
     async (mode) => {
       const data = board("sydney");
       data.configured_sources = ["sydney", "sydney-regional"];
@@ -579,6 +590,7 @@ describe("Tour EOI allocation", () => {
     ["melbourne", "SECONDARY", "Secondary Sevadar"],
   ] as const)(
     "can view and change a host-specific role on a saved %s allocation",
+    workflowBudget,
     async (host, savedRole, label) => {
       const data = board(host);
       data.assignments = [
@@ -660,7 +672,7 @@ describe("Tour EOI allocation", () => {
     expect(screen.getByLabelText("Select Applicant 4")).not.toBeChecked();
     expect(screen.getByLabelText("Select Applicant 2")).not.toBeChecked();
     expect(mock.change).not.toHaveBeenCalled();
-  });
+  }, 20_000);
   it("preserves the selection across filters and warns when assigning hidden people", () => {
     mock.board.mockReturnValue({ data: boardWithApplicants(101) });
     render(boardView());

@@ -112,6 +112,15 @@ afterEach(cleanup);
 // These workflows render, filter and re-render the full roster several times.
 // Their jsdom interactions can exceed Vitest's default under parallel coverage.
 const workflowBudget = { timeout: 20_000 };
+// The area menu mounts in a portal, outside the editor and its roster row.
+async function sevaAreaOptions() {
+  const menu = await screen.findByRole(
+    "listbox",
+    { name: "Seva areas" },
+    { timeout: 5_000 },
+  );
+  return within(menu);
+}
 const attendanceLabel = "Attendance (last 12 months)";
 const tourHistoryLabel = "Last Tour Seva";
 function openMoreFilters() {
@@ -264,7 +273,7 @@ it("filters roster applicants by their saved event sub-area, including placement
   expect(saved.getByRole("row", { name: /Test Guest/ })).toBeVisible();
   expect(saved.queryByText("Hall")).toBeNull();
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 it("compares multi-year roster counts above the EOI list API's 1,000-day limit", () => {
   setup(
     (data) => {
@@ -300,7 +309,7 @@ it("compares multi-year roster counts above the EOI list API's 1,000-day limit",
       name: "Remove filter: Attendance: 1200–1400 days",
     }),
   ).toBeVisible();
-});
+}, 20_000);
 it.each([
   [
     "melbourne",
@@ -418,7 +427,7 @@ it("uses the EOI source instead of the storage centre, keeps real history discov
   expect(
     screen.getByRole("tab", { name: /^Allocations\s*\(3\)$/ }),
   ).toHaveAttribute("aria-selected", "true");
-});
+}, 20_000);
 it("shows saved placement counts instead of unknown eligibility for archived events", () => {
   setup((data) => {
     data.events[0].archived = true;
@@ -553,9 +562,7 @@ it("adds to the chosen area without resetting the roster selection or offering a
 it("confirms before replacing a selection, then finds candidates for the chosen area without saving", async () => {
   setup();
   const user = userEvent.setup();
-  fireEvent.click(
-    screen.getByRole("checkbox", { name: "Select Test Volunteer" }),
-  );
+  fireEvent.click(screen.getByLabelText("Select Test Volunteer"));
   changeFilter("Search people", "no such applicant");
   const openBoard = () =>
     fireEvent.click(screen.getByRole("tab", { name: "Area board" }));
@@ -602,29 +609,26 @@ it("confirms before replacing a selection, then finds candidates for the chosen 
   );
   // Include the volunteer already assigned to a different area.
   expect(shownApplicants()).toEqual(["Guest", "Volunteer"]);
-  expect(
-    screen.getByRole("checkbox", { name: "Select Test Volunteer" }),
-  ).not.toBeChecked();
+  expect(screen.getByLabelText("Select Test Volunteer")).not.toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: "Select this page" }));
-  fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
-  expect(screen.getByRole("combobox", { name: "Seva area" })).toHaveValue(
+  const selection = within(
+    screen.getByRole("group", { name: "Roster selection" }),
+  );
+  const assign = selection.getByRole("button", { name: "Assign selected" });
+  fireEvent.click(assign);
+  const bulkDialog = within(
+    screen.getByRole("dialog", { name: "Assign selected applicants" }),
+  );
+  expect(bulkDialog.getByRole("combobox", { name: "Seva area" })).toHaveValue(
     "Bus",
   );
-  expect(screen.getByRole("button", { name: "Assign seva" })).toBeEnabled();
+  expect(bulkDialog.getByRole("button", { name: "Assign seva" })).toBeEnabled();
   expect(mutate).not.toHaveBeenCalled();
-
-  const bulkDialog = screen.getByRole("dialog", {
-    name: "Assign selected applicants",
-  });
-  await user.click(within(bulkDialog).getByRole("button", { name: "Cancel" }));
+  await user.click(bulkDialog.getByRole("button", { name: "Cancel" }));
   expect(
     screen.queryByRole("dialog", { name: "Assign selected applicants" }),
   ).toBeNull();
-  await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Assign selected" }),
-    ).toHaveFocus(),
-  );
+  await waitFor(() => expect(assign).toHaveFocus());
   openBoard();
   findPeople("Hall");
   await confirmReplacement();
@@ -652,8 +656,12 @@ it("confirms before replacing a selection, then finds candidates for the chosen 
     screen.queryByRole("dialog", { name: "Start a new area selection?" }),
   ).toBeNull();
   expect(screen.getByRole("button", { name: "Clear area" })).toBeVisible();
+  const heading = screen.getByRole("heading", {
+    name: "Finding people for Bus",
+  });
+  await waitFor(() => expect(heading).toHaveFocus());
   expect(mutate).not.toHaveBeenCalled();
-}, 20_000);
+}, 30_000);
 it("opens one area’s saved team by ID and lets planners clear the filter without losing retired placements", () => {
   setup((data) => {
     const original = data.assignments[0];
@@ -739,7 +747,7 @@ it("pages saved allocations in batches of 100 and returns to page one when filte
   expect(list.getByText("Planner fixture 100")).toBeVisible();
   expect(list.queryByText("Planner fixture 101")).toBeNull();
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 
 it("keeps the area planning board out of archived events", () => {
   setup((data) => {
@@ -1991,26 +1999,30 @@ it("shows why an area cannot take the whole selected group and offers only areas
   fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
   expect(screen.queryByLabelText("Placement type")).toBeNull();
   const user = userEvent.setup();
-  const picker = screen.getByRole("combobox", { name: "Seva area" });
+  const editor = within(
+    await screen.findByRole("dialog", { name: "Assign selected applicants" }),
+  );
+  const picker = editor.getByRole("combobox", { name: "Seva area" });
   await user.click(picker);
+  const options = await sevaAreaOptions();
   expect(
-    await screen.findByRole("option", { name: /^Hall.*already assigned/i }),
+    options.getByRole("option", { name: /^Hall.*already assigned/i }),
   ).toHaveAttribute("aria-disabled", "true");
   expect(
-    screen.getByRole("option", { name: /^Reception.*needs 2 places/i }),
+    options.getByRole("option", { name: /^Reception.*needs 2 places/i }),
   ).toHaveAttribute("aria-disabled", "true");
   expect(
-    screen.getByRole("option", { name: /^Cloakroom.*full/i }),
+    options.getByRole("option", { name: /^Cloakroom.*full/i }),
   ).toHaveAttribute("aria-disabled", "true");
   expect(
-    screen.getByRole("option", { name: /^Bus.*2 places left/i }),
+    options.getByRole("option", { name: /^Bus.*2 places left/i }),
   ).not.toHaveAttribute("aria-disabled", "true");
   await user.keyboard("{Escape}");
   expect(picker).toHaveAttribute("aria-expanded", "false");
   expect(picker).toHaveValue("");
-  expect(screen.getByRole("button", { name: "Assign seva" })).toBeDisabled();
+  expect(editor.getByRole("button", { name: "Assign seva" })).toBeDisabled();
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 
 it("offers a single roster table without a layout switcher and retains hidden selections after a centre change", () => {
   setup();
@@ -2041,7 +2053,7 @@ it("offers a single roster table without a layout switcher and retains hidden se
   ).toHaveAccessibleDescription(/1 outside the current filters/);
   expect(screen.getByLabelText("Source centre")).toHaveValue("adelaide");
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 
 it("opens a nonmodal editor without replacing the row trigger, and returns to it on cancel", async () => {
   setup();
@@ -2050,7 +2062,9 @@ it("opens a nonmodal editor without replacing the row trigger, and returns to it
     name: "Assign seva to Test Volunteer",
   });
   fireEvent.click(trigger);
-  const dialog = await screen.findByRole("dialog", { name: /Test Volunteer/ });
+  const dialog = await screen.findByRole("dialog", {
+    name: /Test Volunteer/,
+  });
   expect(dialog).not.toHaveAttribute("aria-modal", "true");
   expect(row).toContainElement(trigger);
   expect(trigger).toBeVisible();
@@ -2060,9 +2074,7 @@ it("opens a nonmodal editor without replacing the row trigger, and returns to it
   expect(row).not.toContainElement(editor);
   const user = userEvent.setup();
   const area = within(editor).getByRole("combobox", { name: "Seva area" });
-  const options = within(
-    await screen.findByRole("listbox", { name: "Seva areas" }),
-  );
+  const options = await sevaAreaOptions();
   await user.click(
     options.getByRole("option", { name: /^Bus.*2 places left/i }),
   );
@@ -2086,6 +2098,7 @@ it("opens a nonmodal editor without replacing the row trigger, and returns to it
   await waitFor(() => expect(trigger).toHaveFocus());
   fireEvent.click(trigger);
   expect(screen.getByRole("combobox", { name: "Seva area" })).toHaveValue("");
+  await sevaAreaOptions();
   expect(
     screen.queryByRole("textbox", { name: "Allocation notes (optional)" }),
   ).toBeNull();
@@ -2098,7 +2111,7 @@ it("opens a nonmodal editor without replacing the row trigger, and returns to it
   expect(screen.queryByRole("dialog", { name: /Test Volunteer/ })).toBeNull();
   await waitFor(() => expect(trigger).toHaveFocus());
   expect(mutate).not.toHaveBeenCalled();
-});
+}, 20_000);
 
 it("opens one searchable picker for many areas and commits the intended path only after a separate save", async () => {
   const user = userEvent.setup();
@@ -2118,20 +2131,26 @@ it("opens one searchable picker for many areas and commits the intended path onl
     );
   });
   fireEvent.click(
-    screen.getByRole("button", { name: "Assign seva to Test Guest" }),
+    within(applicantRow("Test Guest")).getByRole("button", {
+      name: "Assign seva to Test Guest",
+    }),
   );
-  const search = screen.getByRole<HTMLInputElement>("combobox", {
+  const editor = within(
+    screen.getByRole("form", { name: "Assign seva to Test Guest" }),
+  );
+  const search = editor.getByRole<HTMLInputElement>("combobox", {
     name: "Seva area",
   });
   expect(search).toHaveAttribute("aria-expanded", "true");
-  const list = within(await screen.findByRole("listbox"));
+  const list = await sevaAreaOptions();
   expect(list.getByRole("option", { name: /^Bus/i })).toBeVisible();
-  await user.type(search, "no such area");
+  await user.click(search);
+  await user.paste("no such area");
   await waitFor(() => expect(list.queryAllByRole("option")).toHaveLength(0));
   expect(await screen.findByText("No matching areas.")).toBeVisible();
   expect(mutate).not.toHaveBeenCalled();
   await user.clear(search);
-  await user.type(search, "WELCOME");
+  await user.paste("WELCOME");
   expect(
     await list.findByRole("option", {
       name: /North.*Welcome desk|Welcome desk.*North/i,
@@ -2144,12 +2163,12 @@ it("opens one searchable picker for many areas and commits the intended path onl
   ).toBeVisible();
   expect(list.getAllByRole("option")).toHaveLength(2);
   await user.clear(search);
-  await user.type(search, "desk south");
+  await user.paste("desk south");
   await waitFor(() => expect(list.getAllByRole("option")).toHaveLength(1));
   await user.keyboard("{ArrowDown}{Enter}");
   expect(search).toHaveAttribute("aria-expanded", "false");
   expect(search).toHaveValue("Welcome desk");
-  const save = screen.getByRole("button", { name: "Assign seva" });
+  const save = editor.getByRole("button", { name: "Assign seva" });
   expect(save).toBeEnabled();
   expect(mutate).not.toHaveBeenCalled();
   // Browsing for a replacement doesn't change the draft until an option is chosen.
@@ -2166,7 +2185,7 @@ it("opens one searchable picker for many areas and commits the intended path onl
   expect(save).toBeEnabled();
   expect(mutate).not.toHaveBeenCalled();
   await user.selectOptions(
-    screen.getByRole("combobox", { name: "Seva role" }),
+    editor.getByRole("combobox", { name: "Seva role" }),
     "SECOND_INCHARGE",
   );
   await user.click(save);
@@ -2182,7 +2201,7 @@ it("opens one searchable picker for many areas and commits the intended path onl
     }),
   );
   expect(mutate).toHaveBeenCalledTimes(1);
-});
+}, 20_000);
 
 it("can start with a role in an unassigned row without allocating until an area is saved", async () => {
   const user = userEvent.setup();
@@ -2202,9 +2221,9 @@ it("can start with a role in an unassigned row without allocating until an area 
   const save = draft.getByRole("button", { name: "Assign seva" });
   expect(save).toBeDisabled();
   expect(mutate).not.toHaveBeenCalled();
-  const picker = draft.getByRole("combobox", { name: "Seva area" });
-  if (picker.getAttribute("aria-expanded") !== "true") await user.click(picker);
-  await user.click(await screen.findByRole("option", { name: /^Hall/ }));
+  await user.click(draft.getByRole("button", { name: "Show seva areas" }));
+  const options = await sevaAreaOptions();
+  await user.click(options.getByRole("option", { name: /^Hall/ }));
   expect(mutate).not.toHaveBeenCalled();
   await user.click(save);
   expect(mutate).toHaveBeenCalledExactlyOnceWith({
@@ -2216,7 +2235,7 @@ it("can start with a role in an unassigned row without allocating until an area 
       notes: "",
     },
   });
-});
+}, 20_000);
 
 it("edits the placement chosen from the applicant’s row and submits only its revision and notes", async () => {
   const user = userEvent.setup();
@@ -2271,9 +2290,7 @@ it("edits the placement chosen from the applicant’s row and submits only its r
   expect(bus.getByText("Head Incharge")).toBeVisible();
   await user.click(editBus);
   await user.click(edit().getByRole("button", { name: "Show seva areas" }));
-  const choices = within(
-    await screen.findByRole("listbox", { name: "Seva areas" }),
-  );
+  const choices = await sevaAreaOptions();
   expect(
     choices.getByRole("option", { name: /^Hall.*already assigned/i }),
   ).toHaveAttribute("aria-disabled", "true");
@@ -2298,7 +2315,7 @@ it("edits the placement chosen from the applicant’s row and submits only its r
     applicant.getByRole("group", { name: "Saved allocation: Hall" }),
   );
   expect(hall.getByText("Sevadar")).toBeVisible();
-});
+}, 20_000);
 
 it("shows only the sub-area in both allocation tables without merging placements or splitting a literal slash", () => {
   const leaf = "Housekeeping - Toilets / Caretaker";
