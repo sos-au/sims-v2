@@ -197,18 +197,16 @@ export function AreaBoard({
                                 : "Target met"}
                           </span>
                           <div className={styles.cardActions}>
-                            {delta > 0 && (
-                              <SimsActionButton
-                                type="button"
-                                className="btn btn-primary btn-sm"
-                                aria-label={`Assign people to ${path}`}
-                                aria-haspopup="dialog"
-                                disabled={pending}
-                                onClick={() => setEditingId(t.id)}
-                              >
-                                Assign people
-                              </SimsActionButton>
-                            )}
+                            <SimsActionButton
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              aria-label={`Assign people to ${path}`}
+                              aria-haspopup="dialog"
+                              disabled={pending}
+                              onClick={() => setEditingId(t.id)}
+                            >
+                              Assign people
+                            </SimsActionButton>
                             {t.assigned_count > 0 && (
                               <SimsActionButton
                                 type="button"

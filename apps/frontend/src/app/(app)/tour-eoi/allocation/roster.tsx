@@ -409,8 +409,7 @@ export function AllocationRoster({
   const picked = directId ? [directId] : bulkOpen ? selected : [];
   function startFindingPeople(targetId: string) {
     const target = targetById.get(targetId);
-    if (!canAssign || !target || target.assigned_count >= target.required_count)
-      return;
+    if (!canAssign || !target) return;
     setFindingAreaId(targetId);
     setFilters(initialFilters);
     setPeoplePage(0);
@@ -431,11 +430,7 @@ export function AllocationRoster({
       selectionDisabled ||
       !target ||
       !ids.length ||
-      ids.length >
-        Math.min(
-          SELECTION_LIMIT,
-          target.required_count - target.assigned_count,
-        ) ||
+      ids.length > SELECTION_LIMIT ||
       new Set(ids).size !== ids.length ||
       ids.some(
         (id) =>
@@ -444,7 +439,7 @@ export function AllocationRoster({
       )
     )
       throw new Error(
-        "The applicants or places available have changed. Review your selection.",
+        "The applicants or area have changed. Review your selection.",
       );
     const body = { target_id: targetId, role, notes };
     await change.mutateAsync(
@@ -680,7 +675,7 @@ export function AllocationRoster({
                 <p className={styles.subtle}>
                   {placesLeft > 0
                     ? `${placesLeft} ${placesLeft === 1 ? "place" : "places"} left.`
-                    : "This area is full."}{" "}
+                    : "Demand met. New allocations will exceed demand."}{" "}
                   People already allocated here are hidden.
                 </p>
               </div>

@@ -80,8 +80,18 @@ test("assigns two applicants from an area and keeps the planner on its updated c
   const card = page.getByRole("region", { name: "At target" });
   const team = card.getByRole("button", { name: "View team for Welcome Desk" });
   await expect(team).toBeVisible();
-  await expect(team).toBeFocused();
-  await expect(open).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.click();
+  await search.fill("Applicant 42");
+  await dialog.getByRole("checkbox", { name: /Applicant 42\b/ }).check();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Over demand by 1: 3 allocated after saving, 2 requested.",
+  );
+  await expect(
+    dialog.getByRole("button", { name: "Assign 1 person" }),
+  ).toBeEnabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(writes).toHaveLength(1);
   await team.click();
   await expect(
     page

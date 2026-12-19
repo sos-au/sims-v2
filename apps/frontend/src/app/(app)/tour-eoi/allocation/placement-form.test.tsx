@@ -185,7 +185,7 @@ it("shows the before and after team for a usable area and recomputes when the ar
   ).toBeNull();
 });
 
-it("does not forecast a blocked area, duplicate, or disabled save", () => {
+it("forecasts over demand but not duplicates or disabled saves", () => {
   const teamPreview = previewFixtures();
   const props = {
     host: "melbourne" as const,
@@ -212,7 +212,10 @@ it("does not forecast a blocked area, duplicate, or disabled save", () => {
       targets={[{ ...targets[1], assigned_count: 10 }]}
     />,
   );
-  blocked();
+  expect(screen.getByRole("alert")).toHaveTextContent("Over demand by 2");
+  expect(
+    screen.getByRole("region", { name: "Projected area team" }),
+  ).toBeVisible();
   form.rerender(
     <PlacementForm {...props} placements={teamPreview.assignments} />,
   );
@@ -256,16 +259,22 @@ it("previews the whole group in the picker and keeps the selected area's forecas
   ).not.toHaveAttribute("aria-disabled", "true");
   expect(
     screen.getByRole("option", { name: /Store.*4 places left.*over by 3/i }),
-  ).toHaveAttribute("aria-disabled", "true");
+  ).not.toHaveAttribute("aria-disabled", "true");
   await user.click(available);
   expect(input).toHaveAccessibleDescription(
     "32 places left · 25 places left after allocation",
   );
   expect(screen.getByRole("button", { name: "Assign seva" })).toBeEnabled();
   rerender(<PlacementForm {...props} count={33} />);
-  expect(input).toHaveAccessibleDescription(/32 places left.*over by 1/i);
-  expect(screen.getByRole("button", { name: "Assign seva" })).toBeDisabled();
+  expect(input).toHaveAccessibleDescription(
+    /Over demand by 1: 41 allocated after saving, 40 requested/,
+  );
   expect(props.onSave).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Assign anyway" }));
+  expect(props.onSave).toHaveBeenCalledExactlyOnceWith("bus", "", "SEVADAR");
+  rerender(<PlacementForm {...props} count={32} />);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Assign seva" })).toBeEnabled();
 });
 
 it("doesn't count the same person's place twice when editing a full area", async () => {

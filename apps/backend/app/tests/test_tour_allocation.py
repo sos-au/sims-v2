@@ -1570,7 +1570,6 @@ def test_plan_assign_move_delete_and_stale_source(authz_client, session, data):
     assert client.post(data.url, json=_input(data.adl, data.a)).status_code == 204
     assert client.post(data.url, json=_input(data.adl, data.a)).status_code == 409
     assert client.post(data.url, json=_input(data.adl, data.b)).status_code == 204
-    assert client.post(data.url, json=_input(data.mel_eoi, data.b)).status_code == 409
     board = client.get(view).json()
     first, second = board["assignments"]
     assert first["source_centre_name"] == "Adelaide"
@@ -1663,7 +1662,29 @@ def test_replaced_capacity_cannot_create_a_second_placement_in_the_same_area(
     assert next(t["assigned_count"] for t in board["targets"] if t["id"] == new.id) == 1
 
 
-def test_two_writers_cannot_take_the_last_place(session, data, tmp_path):
+@pytest.mark.parametrize("operation", ["single", "bulk", "move"])
+def test_planning_over_demand_keeps_target_and_rejects_duplicates(authz_client, data, operation):
+    client = authz_client
+    view = f"{BASE}/melbourne"
+    if operation == "bulk":
+        body = dict(submission_ids=[data.adl, data.mel_eoi], target_id=data.b)
+        assert client.post(f"{data.url}/bulk", json=body).status_code == 204
+    else:
+        assert client.post(data.url, json=_input(data.adl, data.b)).status_code == 204
+        target = data.a if operation == "move" else data.b
+        assert client.post(data.url, json=_input(data.mel_eoi, target)).status_code == 204
+        if operation == "move":
+            rows = client.get(view).json()["assignments"]
+            row = next(p for p in rows if p["submission_id"] == data.mel_eoi)
+            change = dict(target_id=data.b, notes="", version=row["version"])
+            assert client.put(f"{data.url}/{row['id']}", json=change).status_code == 204
+
+    assert client.post(data.url, json=_input(data.adl, data.b)).status_code == 409
+    area = next(t for t in client.get(view).json()["targets"] if t["id"] == data.b)
+    assert (area["assigned_count"], area["required_count"]) == (2, 1)
+
+
+def test_two_writers_cannot_duplicate_the_same_person(session, data, tmp_path):
     # Two independent connections to a disposable copy of the seeded DB. Do
     # not use the single-connection in-memory API fixture for a concurrency test.
     path = tmp_path / "race.sqlite3"
@@ -1691,7 +1712,7 @@ def test_two_writers_cannot_take_the_last_place(session, data, tmp_path):
 
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
-            assert sorted(pool.map(allocate, (data.adl, data.mel_eoi))) == [204, 409]
+            assert sorted(pool.map(allocate, (data.adl, data.adl))) == [204, 409]
         with Session(engine) as db:
             assert len(db.exec(select(TourAllocation)).all()) == 1
     finally:

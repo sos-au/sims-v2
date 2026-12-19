@@ -455,7 +455,7 @@ describe("Tour EOI allocation", () => {
     ).toBeNull();
     expect(mock.change).not.toHaveBeenCalled();
   }, 20_000);
-  it("sends selected identities to the bulk operation only after choosing a target with enough places", async () => {
+  it("offers full areas and sends the selected identities only on bulk save", async () => {
     render(boardView());
     fireEvent.click(screen.getByLabelText("Select Person a"));
     fireEvent.click(screen.getByLabelText("Select Person b"));
@@ -473,7 +473,7 @@ describe("Tour EOI allocation", () => {
     );
     expect(
       choices.getByRole("option", { name: /^Hall.*full/i }),
-    ).toHaveAttribute("aria-disabled", "true");
+    ).not.toHaveAttribute("aria-disabled", "true");
     const parking = choices.getByRole("option", {
       name: /^Parking.*4 places left/i,
     });

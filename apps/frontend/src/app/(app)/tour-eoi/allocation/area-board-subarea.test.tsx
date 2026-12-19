@@ -91,7 +91,7 @@ it("shows only the chosen target across lanes, even when other targets share its
 
   select("kitchen-desk");
   expectCounts(0, 1, 0, 0);
-  expect(screen.queryByRole("button", { name: /Assign people/ })).toBeNull();
+  expect(screen.getByRole("button", { name: /Assign people/ })).toBeEnabled();
   fireEvent.click(
     screen.getByRole("button", { name: "View team for Tour / Kitchen / Desk" }),
   );

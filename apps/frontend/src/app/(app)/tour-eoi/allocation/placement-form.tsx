@@ -4,6 +4,8 @@ import { ActionButton as SimsActionButton } from "@/components/ui/material-contr
 import { useEffect, useId, useMemo, useRef, useState, type Ref } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Icon } from "@/components/icon";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { allocationDemand } from "./allocation-demand";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import {
   tourRolesForHost,
@@ -29,16 +31,19 @@ function areaChoice(
 ) {
   const free = t.required_count - t.assigned_count;
   const keeping = currentId === t.id;
-  // When editing in place, the current assignment already occupies one place.
-  const remaining = free - (count - (keeping ? 1 : 0));
+  const { remaining, warning } = allocationDemand(t, keeping ? 0 : count);
   const alreadyAssigned = occupied.has(t.id);
-  const usable = !alreadyAssigned && remaining >= 0;
-  const now = free > 0 ? `${places(free)} left` : "Full";
+  const now =
+    free > 0
+      ? `${places(free)} left`
+      : free < 0
+        ? `${-free} over demand`
+        : "Full";
   const status = alreadyAssigned
     ? count === 1
       ? "Already assigned"
       : "Already assigned to someone selected"
-    : keeping && usable
+    : keeping
       ? `Current allocation · ${now} (unchanged)`
       : remaining < 0
         ? `${now} · needs ${places(count)} · over by ${-remaining}`
@@ -55,7 +60,8 @@ function areaChoice(
         : path.path.endsWith(" / " + shortName)
           ? path.path.slice(0, -(shortName.length + 3))
           : path.parent,
-    usable,
+    usable: !alreadyAssigned,
+    warning: alreadyAssigned ? null : warning,
     status,
   };
 }
@@ -145,6 +151,7 @@ export function PlacementForm({
       .sort(
         (a, b) =>
           Number(b.usable) - Number(a.usable) ||
+          Number(!!a.warning) - Number(!!b.warning) ||
           a.name.localeCompare(b.name) ||
           a.path.localeCompare(b.path),
       );
@@ -299,15 +306,23 @@ export function PlacementForm({
             </Combobox.Positioner>
           </Combobox.Portal>
         </Combobox.Root>
-        {selected && !pickerOpen && (
-          <small
-            id={uid + "-capacity"}
-            role="status"
-            className={styles.selectedStatus}
-          >
-            {selected.status}
-          </small>
-        )}
+        {selected &&
+          !pickerOpen &&
+          (selected.warning ? (
+            <InlineFeedback
+              id={uid + "-capacity"}
+              variant="warning"
+              description={selected.warning}
+            />
+          ) : (
+            <small
+              id={uid + "-capacity"}
+              role="status"
+              className={styles.selectedStatus}
+            >
+              {selected.status}
+            </small>
+          ))}
         {projection && (
           <section
             className={styles.projection}
@@ -404,7 +419,13 @@ export function PlacementForm({
           className="btn btn-primary btn-sm"
           disabled={!canSave}
         >
-          {pending ? "Saving…" : current ? "Save changes" : "Assign seva"}
+          {pending
+            ? "Saving…"
+            : selected?.warning
+              ? "Assign anyway"
+              : current
+                ? "Save changes"
+                : "Assign seva"}
         </SimsActionButton>
       </div>
     </form>
