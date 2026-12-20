@@ -107,7 +107,7 @@ jobs:
           elif [ "$EVENT_NAME" = "pull_request" ] \
             && git cat-file -e "${BASE_SHA}^{commit}" \
             && git cat-file -e "${HEAD_SHA}^{commit}"; then
-            git diff --name-only "${BASE_SHA}...${HEAD_SHA}" > "$changed"
+            git diff --name-only --no-renames "${BASE_SHA}...${HEAD_SHA}" > "$changed"
             run_all=false
             cat "$changed"
           fi
