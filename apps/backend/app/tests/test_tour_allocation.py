@@ -2079,7 +2079,11 @@ def test_evidence_and_capacity_withdrawal(authz_client, session, data):
     target.deleted_at = utc_now()
     session.add(target)
     session.commit()
-    assert client.post(data.url, json=_input(data.mel_eoi, data.a)).status_code == 404
+    missing = client.post(data.url, json=_input(data.mel_eoi, data.a))
+    assert missing.status_code == 404
+    assert missing.json()["detail"] == (
+        "This area has no demand for this event. Reload the page and choose another area."
+    )
     updated = client.get(f"{BASE}/melbourne").json()
     assert not any(t["id"] == data.a for t in updated["targets"])
     [plan] = updated["assignments"]

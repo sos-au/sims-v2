@@ -741,7 +741,9 @@ def _target_area(db: Session, event: Event, target_id: str) -> str:
         .with_for_update()
     ).first()
     if target is None:
-        raise HTTPException(404, "Capacity target not found for this event.")
+        raise HTTPException(
+            404, "This area has no demand for this event. Reload the page and choose another area."
+        )
     leaf = seva_demand._require_assignable_leaf(db, target.seva_area_id)
     seva_demand._assert_event_area_compatible(event, leaf, db)
     return target.seva_area_id
