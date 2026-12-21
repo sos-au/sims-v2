@@ -117,7 +117,7 @@ step_ok() {
 }
 load_config() {
     record load_config
-    SIMS_HOST_OS_NAME='Rocky Linux'
+    SIMS_HOST_OS_NAME=Debian
     SIMS_CANONICAL_HOST='example.test'
     SIMS_SECRET_KEY='test-secret-not-for-output'
     step_ok load_config
@@ -202,7 +202,7 @@ update_stack
                 "Stage 6 of 6: Checking application health.",
                 "Summary",
                 "Update complete.",
-                "Host: Rocky Linux",
+                "Host: Debian",
                 "Images built.",
                 "Encrypted backup created.",
                 "Database migration applied.",
