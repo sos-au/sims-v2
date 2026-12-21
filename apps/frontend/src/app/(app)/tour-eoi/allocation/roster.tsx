@@ -86,6 +86,7 @@ import {
   type Filters,
   type RosterSort,
 } from "./roster-review";
+import { demandStatus } from "./allocation-demand";
 import { FilterSelect } from "./filter-select";
 import { matchesSevaType } from "./roster-current-seva";
 import styles from "./workspace.module.css";
@@ -673,9 +674,8 @@ export function AllocationRoster({
                   )}
                 </h2>
                 <p className={styles.subtle}>
-                  {placesLeft > 0
-                    ? `${placesLeft} ${placesLeft === 1 ? "place" : "places"} left.`
-                    : "Demand met. New allocations will exceed demand."}{" "}
+                  {demandStatus(placesLeft)}.
+                  {placesLeft === 0 && " New allocations will exceed demand."}{" "}
                   People already allocated here are hidden.
                 </p>
               </div>

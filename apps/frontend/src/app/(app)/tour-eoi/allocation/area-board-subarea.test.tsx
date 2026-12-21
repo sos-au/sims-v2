@@ -61,8 +61,8 @@ const select = (value: string) =>
 function expectCounts(short: number, full: number, over: number, open: number) {
   for (const [lane, count] of [
     ["Needs people", short],
-    ["At target", full],
-    ["Over target", over],
+    ["Demand met", full],
+    ["Over demand", over],
   ] as const) {
     const section = within(screen.getByRole("region", { name: lane }));
     expect(section.getByRole("heading", { level: 3 })).toHaveTextContent(

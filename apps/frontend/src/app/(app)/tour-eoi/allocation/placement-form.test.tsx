@@ -267,31 +267,32 @@ it("previews the whole group in the picker and keeps the selected area's forecas
   expect(screen.getByRole("button", { name: "Assign seva" })).toBeEnabled();
   rerender(<PlacementForm {...props} count={33} />);
   expect(input).toHaveAccessibleDescription(
-    /Over demand by 1: 41 allocated after saving, 40 requested/,
+    /Over demand by 1: 41 allocated after saving, 40 requested\. To stay within demand, remove 1 person\./,
   );
   expect(props.onSave).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: "Assign anyway" }));
+  await user.click(screen.getByRole("button", { name: "Assign seva" }));
   expect(props.onSave).toHaveBeenCalledExactlyOnceWith("bus", "", "SEVADAR");
   rerender(<PlacementForm {...props} count={32} />);
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByRole("button", { name: "Assign seva" })).toBeEnabled();
 });
 
+const current = {
+  id: "p",
+  submission_id: "e",
+  sevadar_id: "s",
+  display_name: "Test Person",
+  source_centre_name: "Melbourne",
+  target_id: "store",
+  target_label: "Store",
+  notes: "",
+  version: 1,
+  eligible: true,
+  role: "SEVADAR" as const,
+};
+
 it("doesn't count the same person's place twice when editing a full area", async () => {
   const user = userEvent.setup();
-  const current = {
-    id: "p",
-    submission_id: "e",
-    sevadar_id: "s",
-    display_name: "Test Person",
-    source_centre_name: "Melbourne",
-    target_id: "store",
-    target_label: "Store",
-    notes: "",
-    version: 1,
-    eligible: true,
-    role: "SEVADAR" as const,
-  };
   render(
     <PlacementForm
       host="melbourne"
@@ -306,7 +307,7 @@ it("doesn't count the same person's place twice when editing a full area", async
   );
   const input = screen.getByRole("combobox", { name: "Seva area" });
   expect(input).toHaveAccessibleDescription(
-    "Current allocation · Full (unchanged)",
+    "Current allocation · Demand met (unchanged)",
   );
   expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   await user.click(screen.getByRole("button", { name: "Show seva areas" }));
@@ -318,4 +319,56 @@ it("doesn't count the same person's place twice when editing a full area", async
   expect(input).toHaveAccessibleDescription(
     "32 places left · 31 places left after allocation",
   );
+});
+
+it("keeps Save changes when an edit moves a person into an area over demand", async () => {
+  const user = userEvent.setup();
+  render(
+    <PlacementForm
+      host="melbourne"
+      targets={[{ ...targets[1], assigned_count: 10 }, targets[2]]}
+      count={1}
+      current={current}
+      placements={[]}
+      pending={false}
+      onSave={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: "Show seva areas" }));
+  await user.click(
+    await screen.findByRole("option", { name: /Hall.*Demand met.*over by 1/i }),
+  );
+  expect(
+    screen.getByRole("combobox", { name: "Seva area" }),
+  ).toHaveAccessibleDescription(
+    "Over demand by 1: 11 allocated after saving, 10 requested. To stay within demand, remove 1 person.",
+  );
+  expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+});
+
+it("gives the real reason when every area already has the selected people", () => {
+  const placed = (target_id: string) => ({
+    ...current,
+    id: "p-" + target_id,
+    target_id,
+  });
+  const props = {
+    host: "melbourne" as const,
+    targets: [targets[1], targets[2]],
+    placements: [placed("hall"), placed("store")],
+    pending: false,
+    onSave: vi.fn(),
+    onCancel: vi.fn(),
+  };
+  const { rerender } = render(<PlacementForm {...props} count={1} />);
+  expect(
+    screen.getByText("This person already has an allocation in every area."),
+  ).toBeVisible();
+  rerender(<PlacementForm {...props} count={2} />);
+  expect(
+    screen.getByText(
+      "Every area already has someone from this selection. Try a smaller selection.",
+    ),
+  ).toBeVisible();
 });

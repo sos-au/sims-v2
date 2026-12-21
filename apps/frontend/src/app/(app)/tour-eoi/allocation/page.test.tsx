@@ -17,7 +17,7 @@ import type { TourAllocationWorkspace } from "@/lib/api-types";
 import type { AllocationAttendanceWindow } from "@/lib/tour-allocation-api";
 
 // Full roster workflows can exceed the default 5s under parallel V8 coverage.
-const workflowBudget = { timeout: 20_000 };
+vi.setConfig({ testTimeout: 20_000 });
 
 async function chooseParking() {
   const user = userEvent.setup();
@@ -472,7 +472,7 @@ describe("Tour EOI allocation", () => {
       await screen.findByRole("listbox", { name: "Seva areas" }),
     );
     expect(
-      choices.getByRole("option", { name: /^Hall.*full/i }),
+      choices.getByRole("option", { name: /^Hall.*Demand met/i }),
     ).not.toHaveAttribute("aria-disabled", "true");
     const parking = choices.getByRole("option", {
       name: /^Parking.*4 places left/i,
@@ -509,7 +509,6 @@ describe("Tour EOI allocation", () => {
   }, 20_000);
   it.each(["single", "bulk"] as const)(
     "offers all seva roles in Sydney for a %s allocation including regional guests",
-    workflowBudget,
     async (mode) => {
       const data = board("sydney");
       data.configured_sources = ["sydney", "sydney-regional"];
@@ -590,7 +589,6 @@ describe("Tour EOI allocation", () => {
     ["melbourne", "SECONDARY", "Secondary Sevadar"],
   ] as const)(
     "can view and change a host-specific role on a saved %s allocation",
-    workflowBudget,
     async (host, savedRole, label) => {
       const data = board(host);
       data.assignments = [
