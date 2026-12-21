@@ -14,6 +14,10 @@ import type { AllocationAttendanceWindow } from "@/lib/tour-allocation-api";
 import { MaterialProvider } from "@/components/providers/material-provider";
 import { AllocationRoster } from "./roster";
 
+// Each test renders the whole roster workspace. Under parallel V8 coverage on
+// CI runners, tests with the 5 s default failed on runner speed alone.
+vi.setConfig({ testTimeout: 20_000 });
+
 const mutate = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/tour-allocation-api", () => ({
   useChangeTourAllocation: () => ({ mutateAsync: mutate, isPending: false }),
