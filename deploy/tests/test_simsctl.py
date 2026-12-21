@@ -91,7 +91,7 @@ class SimsctlPublicBoundaryTests(unittest.TestCase):
         self.assertNotIn("simsctl:", result.stderr)
 
     def _run_update(
-        self, fail_step: str = ""
+        self, fail_step: str = "", fail_output: str = "", fail_stdout: str = ""
     ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
         with tempfile.TemporaryDirectory() as directory:
             call_log = Path(directory) / "calls.log"
@@ -99,6 +99,8 @@ class SimsctlPublicBoundaryTests(unittest.TestCase):
                 "SIMSCTL_TEST_SCRIPT": str(PUBLIC_SCRIPT),
                 "SIMSCTL_CALL_LOG": str(call_log),
                 "FAIL_STEP": fail_step,
+                "FAIL_OUTPUT": fail_output,
+                "FAIL_STDOUT": fail_stdout,
             }
             result = subprocess.run(
                 [
@@ -107,39 +109,50 @@ class SimsctlPublicBoundaryTests(unittest.TestCase):
                     r"""
 source "$SIMSCTL_TEST_SCRIPT"
 record() { printf '%s\n' "$*" >> "$SIMSCTL_CALL_LOG"; }
+step_ok() {
+    [[ "$FAIL_STEP" != "$1" ]] && return 0
+    printf "%s" "$FAIL_STDOUT"
+    printf "%s" "$FAIL_OUTPUT" >&2
+    return 1
+}
 load_config() {
     record load_config
     SIMS_HOST_OS_NAME='Rocky Linux'
     SIMS_CANONICAL_HOST='example.test'
     SIMS_SECRET_KEY='test-secret-not-for-output'
-    [[ "$FAIL_STEP" != load_config ]]
+    step_ok load_config
 }
-prepare_paths() { record prepare_paths; [[ "$FAIL_STEP" != prepare_paths ]]; }
+prepare_paths() { record prepare_paths; step_ok prepare_paths; }
 check_filesystem() {
     record check_filesystem
-    [[ "$FAIL_STEP" != check_filesystem ]]
+    step_ok check_filesystem
 }
-check_free_space() { record check_free_space; [[ "$FAIL_STEP" != check_free_space ]]; }
-check_data_limits() { record check_data_limits; [[ "$FAIL_STEP" != check_data_limits ]]; }
+check_free_space() { record check_free_space; step_ok check_free_space; }
+check_data_limits() { record check_data_limits; step_ok check_data_limits; }
 compose() {
     record "compose $*"
     case "$*" in
-        "config --quiet") [[ "$FAIL_STEP" != config ]] ;;
-        "stop backend") [[ "$FAIL_STEP" != stop_backend ]] ;;
-        "--profile maintenance run --rm migrate") [[ "$FAIL_STEP" != migrate ]] ;;
-        "up -d --wait") [[ "$FAIL_STEP" != startup ]] ;;
+        "config --quiet") step_ok config ;;
+        "stop backend") step_ok stop_backend ;;
+        "--profile maintenance run --rm migrate") step_ok migrate ;;
+        "up -d --wait") step_ok startup ;;
         *) return 0 ;;
     esac
 }
-build_images() { record build_images; [[ "$FAIL_STEP" != build_images ]]; }
-backup() { record "backup $*"; [[ "$FAIL_STEP" != backup ]]; }
+build_images() {
+    record build_images
+    printf "build progress on stdout\n"
+    printf "build progress on stderr\n" >&2
+    step_ok build_images
+}
+backup() { record "backup $*"; step_ok backup; }
 wait_backend_healthy() {
     record wait_backend_healthy
-    [[ "$FAIL_STEP" != health ]]
+    step_ok health
 }
 write_journal_state() {
     record "write_journal_state $*"
-    [[ "$FAIL_STEP" != journal ]]
+    step_ok journal
 }
 update_stack
 """,
@@ -204,6 +217,7 @@ update_stack
         self.assertNotIn("compose", result.stdout.lower())
         self.assertNotIn("alembic", result.stdout.lower())
         self.assertNotIn("test-secret-not-for-output", result.stdout)
+        self.assertEqual(result.stderr, "")
 
     def test_update_stops_after_host_check_failure(self) -> None:
         result, calls = self._run_update("check_filesystem")
@@ -247,6 +261,7 @@ update_stack
         self.assertIn("Completed stages: 1 and 2.", result.stderr)
         self.assertIn("Next action: Check backup storage", result.stderr)
         self.assertNotIn("compose up -d --wait", calls)
+        self.assertNotIn("Reason:", result.stderr)
 
     def test_update_stops_after_migration_failure(self) -> None:
         result, calls = self._run_update("migrate")
@@ -313,6 +328,77 @@ update_stack
         self.assertIn("Completed stages: 1, 2, 3 and 4.", result.stderr)
         self.assertIn("Next action: Check application service startup", result.stderr)
         self.assertNotIn("simsctl:", result.stderr)
+
+    def test_update_failure_shows_the_failed_step_reason(self) -> None:
+        result, _ = self._run_update(
+            "check_filesystem", "Error: /srv/sims/data is not writable\n"
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(
+            result.stderr.splitlines(),
+            [
+                "Error: Update failed during Stage 1 of 6: host or data checks failed.",
+                "Reason:",
+                "  Error: /srv/sims/data is not writable",
+                "Completed stages: none.",
+                "Next action: Check the host and data configuration, "
+                "then run update again.",
+            ],
+        )
+
+    def test_update_failure_reason_shows_the_last_20_lines(self) -> None:
+        output = "".join(f"build line {number}\n" for number in range(1, 26))
+
+        result, _ = self._run_update("build_images", output)
+
+        lines = result.stderr.splitlines()
+        reason = lines[lines.index("Reason:") + 1 : lines.index("Completed stages: 1.")]
+        self.assertEqual(
+            reason, [f"  build line {number}" for number in range(6, 26)]
+        )
+
+    def test_update_config_failure_shows_the_reason(self) -> None:
+        result, calls = self._run_update(
+            "load_config",
+            "Error: invalid SIMS_LOG_LEVEL: use DEBUG, INFO, WARNING or ERROR\n",
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["load_config"])
+        self.assertEqual(
+            result.stderr.splitlines(),
+            [
+                "Error: Update failed during Stage 1 of 6: host or data checks failed.",
+                "Reason:",
+                "  Error: invalid SIMS_LOG_LEVEL: use DEBUG, INFO, WARNING or ERROR",
+                "Completed stages: none.",
+                "Next action: Check the host and data configuration, "
+                "then run update again.",
+            ],
+        )
+
+    def test_contained_update_failure_shows_the_reason(self) -> None:
+        result, _ = self._run_update(
+            "migrate",
+            "alembic: Can't locate revision identified by '0999'\n",
+            "INFO  [alembic.runtime.migration] Running upgrade 0997 -> 0998\n",
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(
+            result.stderr.splitlines(),
+            [
+                "Error: Update failed during Stage 4 of 6: database migration failed. "
+                "Services are contained.",
+                "Reason:",
+                "  INFO  [alembic.runtime.migration] Running upgrade 0997 -> 0998",
+                "  alembic: Can't locate revision identified by '0999'",
+                "Completed stages: 1, 2 and 3.",
+                "Next action: Check database migration prerequisites, "
+                "then run update again.",
+            ],
+        )
 
     def test_update_load_config_does_not_export_secrets_to_helpers(self) -> None:
         environment = os.environ | {"SIMSCTL_TEST_SCRIPT": str(PUBLIC_SCRIPT)}

@@ -45,10 +45,19 @@ format_completed_stages() {
     esac
 }
 
+print_update_reason() {
+    [[ -n "${update_step_output:-}" ]] || return 0
+    printf 'Reason:\n' >&2
+    # A here-string needs a temp file for large output; a full or read-only
+    # /tmp would then stop the error report before the next action.
+    printf '%s\n' "$update_step_output" | tail -n 20 | sed 's/^/  /' >&2
+}
+
 update_failure() {
     local message=$1 action=$2
     SIMS_UPDATE_ERROR_REPORTED=1
     printf 'Error: Update failed during Stage %s of 6: %s.\n' "$update_stage" "$message" >&2
+    print_update_reason
     printf 'Completed stages: %s.\n' "$(format_completed_stages "$completed_stages")" >&2
     printf 'Next action: %s\n' "$action" >&2
     return 1
@@ -71,6 +80,7 @@ contain_update_failure() {
     fi
     SIMS_UPDATE_ERROR_REPORTED=1
     printf 'Error: Update failed during Stage %s of 6: %s. %s\n' "$update_stage" "$message" "$containment" >&2
+    print_update_reason
     printf 'Completed stages: %s.\n' "$(format_completed_stages "$completed_stages")" >&2
     printf 'Next action: %s\n' "$action" >&2
     return 1
@@ -92,12 +102,18 @@ update_load_config() {
     local definitions config line
     update_export_state
     definitions=$(declare -f)
-    config=$(bash -c "$definitions
+    # With set -E the substitution inherits the ERR trap, which would print a
+    # second, generic error before the stage error. load_config must print
+    # nothing on success: its output shares the stream with the declare lines.
+    if ! config=$(trap - ERR; bash -c "$definitions
 set -e
-load_config >/dev/null 2>&1
+load_config 2>&1
 for variable in \$(compgen -A variable SIMS_); do
     declare -p \"\$variable\"
-done" --) || return 1
+done" --); then
+        update_step_output=$config
+        return 1
+    fi
     [[ -z "$config" ]] && return 0
     while IFS= read -r line || [[ -n "$line" ]]; do
         case "$line" in
@@ -115,14 +131,15 @@ update_command() {
     local definitions
     update_export_state
     definitions=$(declare -f)
-    bash -c "$definitions
+    # Same ERR trap reason as in update_load_config.
+    update_step_output=$(trap - ERR; bash -c "$definitions
 set -e
-\"\$@\"" -- "$@" >/dev/null 2>&1
+\"\$@\"" -- "$@" 2>&1)
 }
 
 
 update_stack() {
-    local update_stage=0 completed_stages=0
+    local update_stage=0 completed_stages=0 update_step_output=''
     SIMS_UPDATE_ERROR_REPORTED=0
     printf 'Stage 1 of 6: Checking host and data.\n'
     update_stage=1
