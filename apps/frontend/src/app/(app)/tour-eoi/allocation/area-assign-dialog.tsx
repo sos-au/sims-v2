@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
-import { allocationDemand } from "./allocation-demand";
+import { allocationDemand, demandStatus } from "./allocation-demand";
 import {
   Dialog,
   DialogContent,
@@ -145,7 +145,6 @@ export function AreaAssignDialog({
       .filter((c) => !sameApplicant(c, byId.get(c.submission_id)))
       .map((c) => c.submission_id),
   );
-  const free = Math.max(0, target.required_count - target.assigned_count);
   const count = selected.length;
   const { remaining, warning } = allocationDemand(target, count);
   const busy = pending || saving;
@@ -202,7 +201,9 @@ export function AreaAssignDialog({
         </DialogHeader>
         <div className={styles.body}>
           <div className={styles.capacity} aria-live="polite">
-            <strong>{places(free)} open</strong>
+            <strong>
+              {demandStatus(target.required_count - target.assigned_count)}
+            </strong>
             {count > 0 && !warning && (
               <span>{places(remaining)} left after allocation</span>
             )}
@@ -373,7 +374,11 @@ export function AreaAssignDialog({
           {error && <p role="alert">{error}</p>}
         </div>
         {warning && !changed.size && (
-          <InlineFeedback variant="warning" description={warning} />
+          <InlineFeedback
+            variant="warning"
+            role="status"
+            description={warning}
+          />
         )}
         <DialogFooter className={styles.footer}>
           {onUseRoster && !count && (

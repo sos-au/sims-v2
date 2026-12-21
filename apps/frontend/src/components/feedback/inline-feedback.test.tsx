@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
@@ -41,5 +41,19 @@ describe("InlineFeedback", () => {
     );
 
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
+  });
+
+  it("lets a warning use a polite status in place of an alert", () => {
+    const { container } = render(
+      <InlineFeedback
+        variant="warning"
+        role="status"
+        description="Over demand by 1."
+      />,
+    );
+
+    const feedback = within(container);
+    expect(feedback.queryByRole("alert")).toBeNull();
+    expect(feedback.getByRole("status")).toHaveAttribute("aria-live", "polite");
   });
 });

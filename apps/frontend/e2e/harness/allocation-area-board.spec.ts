@@ -77,15 +77,15 @@ test("assigns two applicants from an area and keeps the planner on its updated c
     },
   ]);
   await expect(board).toHaveAttribute("aria-selected", "true");
-  const card = page.getByRole("region", { name: "At target" });
+  const card = page.getByRole("region", { name: "Demand met" });
   const team = card.getByRole("button", { name: "View team for Welcome Desk" });
   await expect(team).toBeVisible();
   await expect(open).toBeFocused();
   await open.click();
   await search.fill("Applicant 42");
   await dialog.getByRole("checkbox", { name: /Applicant 42\b/ }).check();
-  await expect(dialog.getByRole("alert")).toContainText(
-    "Over demand by 1: 3 allocated after saving, 2 requested.",
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Over demand by 1: 3 allocated after saving, 2 requested. To stay within demand, remove 1 person.",
   );
   await expect(
     dialog.getByRole("button", { name: "Assign 1 person" }),

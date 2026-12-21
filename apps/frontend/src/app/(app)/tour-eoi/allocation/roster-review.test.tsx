@@ -507,8 +507,8 @@ it("counts open places per area without subtracting surplus placements in anothe
   expect(coverage.getByRole("definition")).toHaveTextContent(/^3$/);
   for (const [lane, area] of [
     ["Needs people", "Hall"],
-    ["At target", "Tea"],
-    ["Over target", "Bus"],
+    ["Demand met", "Tea"],
+    ["Over demand", "Bus"],
   ]) {
     const section = screen.getByRole("region", { name: lane });
     expect(
@@ -539,7 +539,7 @@ it("adds to the chosen area without resetting the roster selection or offering a
   );
   expect(picker.queryByRole("checkbox", { name: /Test Volunteer/ })).toBeNull();
   await user.click(picker.getByRole("checkbox", { name: /Test Guest/ }));
-  expect(screen.getByRole("alert")).toHaveTextContent("Over demand by 1");
+  expect(picker.getByRole("status")).toHaveTextContent("Over demand by 1");
   expect(mutate).not.toHaveBeenCalled();
   await user.click(picker.getByRole("button", { name: "Assign 1 person" }));
   expect(mutate).toHaveBeenCalledExactlyOnceWith({
@@ -663,6 +663,21 @@ it("confirms before replacing a selection, then finds candidates for the chosen 
   await waitFor(() => expect(heading).toHaveFocus());
   expect(mutate).not.toHaveBeenCalled();
 }, 30_000);
+it("says how far an area is over demand while finding people for it", () => {
+  setup((data) => {
+    data.targets[0].assigned_count = 5;
+  });
+  fireEvent.click(screen.getByRole("tab", { name: "Area board" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Assign people to Hall" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Use roster filters" }));
+  expect(
+    within(screen.getByRole("region", { name: "Area selection" })).getByText(
+      "2 over demand. People already allocated here are hidden.",
+    ),
+  ).toBeVisible();
+});
 it("opens one area’s saved team by ID and lets planners clear the filter without losing retired placements", () => {
   setup((data) => {
     const original = data.assignments[0];
@@ -695,9 +710,9 @@ it("opens one area’s saved team by ID and lets planners clear the filter witho
   changeFilter("Search people", "No such applicant");
   expect(screen.queryByRole("table", { name: "Saved allocations" })).toBeNull();
   fireEvent.click(screen.getByRole("tab", { name: "Area board" }));
-  const atTarget = screen.getByRole("region", { name: "At target" });
+  const demandMet = screen.getByRole("region", { name: "Demand met" });
   fireEvent.click(
-    within(atTarget).getByRole("button", { name: "View team for Hall" }),
+    within(demandMet).getByRole("button", { name: "View team for Hall" }),
   );
   expect(screen.getByRole("tab", { name: /^Allocations/ })).toHaveAttribute(
     "aria-selected",
@@ -2013,7 +2028,7 @@ it("allows over-demand areas for a group but still blocks duplicate placements",
     options.getByRole("option", { name: /^Reception.*needs 2 places/i }),
   ).not.toHaveAttribute("aria-disabled", "true");
   expect(
-    options.getByRole("option", { name: /^Cloakroom.*full/i }),
+    options.getByRole("option", { name: /^Cloakroom.*Demand met/i }),
   ).not.toHaveAttribute("aria-disabled", "true");
   expect(
     options.getByRole("option", { name: /^Bus.*2 places left/i }),

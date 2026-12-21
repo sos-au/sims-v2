@@ -472,7 +472,7 @@ describe("Tour EOI allocation", () => {
       await screen.findByRole("listbox", { name: "Seva areas" }),
     );
     expect(
-      choices.getByRole("option", { name: /^Hall.*full/i }),
+      choices.getByRole("option", { name: /^Hall.*Demand met/i }),
     ).not.toHaveAttribute("aria-disabled", "true");
     const parking = choices.getByRole("option", {
       name: /^Parking.*4 places left/i,

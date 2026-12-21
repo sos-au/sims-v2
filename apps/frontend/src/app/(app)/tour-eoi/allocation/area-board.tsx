@@ -15,8 +15,8 @@ type Target = TourAllocationWorkspace["targets"][number];
 type Placement = TourAllocationWorkspace["assignments"][number];
 const lanes = [
   { key: "short", label: "Needs people" },
-  { key: "full", label: "At target" },
-  { key: "over", label: "Over target" },
+  { key: "full", label: "Demand met" },
+  { key: "over", label: "Over demand" },
 ] as const;
 
 export function AreaBoard({
@@ -194,7 +194,7 @@ export function AreaBoard({
                               ? `${delta.toLocaleString()} left`
                               : delta < 0
                                 ? `${(-delta).toLocaleString()} over`
-                                : "Target met"}
+                                : "Demand met"}
                           </span>
                           <div className={styles.cardActions}>
                             <SimsActionButton

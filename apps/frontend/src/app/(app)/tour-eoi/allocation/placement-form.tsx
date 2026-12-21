@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState, type Ref } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Icon } from "@/components/icon";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
-import { allocationDemand } from "./allocation-demand";
+import { allocationDemand, demandStatus } from "./allocation-demand";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import {
   tourRolesForHost,
@@ -33,12 +33,7 @@ function areaChoice(
   const keeping = currentId === t.id;
   const { remaining, warning } = allocationDemand(t, keeping ? 0 : count);
   const alreadyAssigned = occupied.has(t.id);
-  const now =
-    free > 0
-      ? `${places(free)} left`
-      : free < 0
-        ? `${-free} over demand`
-        : "Full";
+  const now = demandStatus(free);
   const status = alreadyAssigned
     ? count === 1
       ? "Already assigned"
@@ -352,8 +347,8 @@ export function PlacementForm({
         {!options.some((t) => t.usable) && (
           <p className={styles.empty} role="status">
             {count === 1
-              ? "No other area has a place available for this person."
-              : "No area has available places for everyone selected. Try a smaller selection."}
+              ? "This person already has an allocation in every area."
+              : "Every area already has someone from this selection. Try a smaller selection."}
           </p>
         )}
       </div>
@@ -419,13 +414,7 @@ export function PlacementForm({
           className="btn btn-primary btn-sm"
           disabled={!canSave}
         >
-          {pending
-            ? "Saving…"
-            : selected?.warning
-              ? "Assign anyway"
-              : current
-                ? "Save changes"
-                : "Assign seva"}
+          {pending ? "Saving…" : current ? "Save changes" : "Assign seva"}
         </SimsActionButton>
       </div>
     </form>

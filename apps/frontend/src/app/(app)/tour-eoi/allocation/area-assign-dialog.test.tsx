@@ -74,6 +74,7 @@ it("keeps selections across searches and confirms the exact people, host role an
   expect(
     screen.getByRole("dialog", { name: "Assign people to Speakers" }),
   ).toBeInTheDocument();
+  expect(screen.getByText("2 places left")).toBeInTheDocument();
   expect(confirm(0)).toBeDisabled();
   setSearch("melbourne sam");
   fireEvent.click(checkbox(/Sam Example.*Melbourne.*All dates/));
@@ -119,7 +120,11 @@ it("warns on excess demand but still blocks stale selections", () => {
   expect(checkbox(/Casey Example.*Darwin/)).toBeEnabled();
   expect(screen.queryByRole("alert")).toBeNull();
   update({ target: { ...target, assigned_count: 4 } });
-  expect(screen.getByRole("alert")).toHaveTextContent("Over demand by 1");
+  // A polite status: an assertive alert would interrupt every checkbox change.
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Over demand by 1: 6 allocated after saving, 5 requested. To stay within demand, remove 1 person.",
+  );
   expect(confirm(2)).toBeEnabled();
   update({
     candidates: [first, other],
@@ -176,6 +181,7 @@ it("handles an empty area, a full area, switching to filters and cancellation wi
   fireEvent.click(screen.getByRole("button", { name: "Use roster filters" }));
   expect(props.onUseRoster).toHaveBeenCalledOnce();
   update({ target: { ...target, assigned_count: 5 }, candidates: [first] });
+  expect(screen.getByText("Demand met")).toBeInTheDocument();
   expect(checkbox(/Sam/)).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(props.onClose).toHaveBeenCalledOnce();
@@ -184,10 +190,11 @@ it("handles an empty area, a full area, switching to filters and cancellation wi
 
 it("includes existing excess in the warning and saves only on confirmation", async () => {
   const { onSave } = setup({ target: { ...target, assigned_count: 6 } });
+  expect(screen.getByText("1 over demand")).toBeInTheDocument();
   fireEvent.click(checkbox(/Sam Example.*Melbourne/));
   fireEvent.click(checkbox(/Casey Example/));
-  expect(screen.getByRole("alert")).toHaveTextContent(
-    "Over demand by 3: 8 allocated after saving, 5 requested.",
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Over demand by 3: 8 allocated after saving, 5 requested. To stay within demand, remove 3 people.",
   );
   expect(onSave).not.toHaveBeenCalled();
   fireEvent.click(confirm(2));
