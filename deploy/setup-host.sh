@@ -705,15 +705,10 @@ detect_host_os() {
     done < "$os_release"
     case "$host_os" in
         debian)
-            SIMS_HOST_OS=debian
             SIMS_HOST_OS_NAME=Debian
             ;;
-        rocky)
-            SIMS_HOST_OS=rocky
-            SIMS_HOST_OS_NAME="Rocky Linux"
-            ;;
         *)
-            fail "unsupported host operating system ID: ${host_os:-unknown}; supported IDs are debian and rocky"
+            fail "unsupported host operating system ID: ${host_os:-unknown}; the only supported ID is debian"
             ;;
     esac
 }
@@ -1514,36 +1509,14 @@ doctor() {
 build_images() {
     load_config
     prepare_paths
-    local output image digest bake_file
-    if [[ "$SIMS_HOST_OS" = rocky ]]; then
-        bake_file=$(mktemp)
-        if ! compose build --pull --print >"$bake_file"; then
-            rm -f "$bake_file"
-            return 1
-        fi
-        if ! (
-            cd "$REPO_DIR"
-            docker buildx bake \
-                --allow network.host \
-                --allow "fs.read=$REPO_DIR" \
-                --load \
-                --pull \
-                --progress quiet \
-                --file "$bake_file"
-        ); then
-            rm -f "$bake_file"
-            return 1
-        fi
-        rm -f "$bake_file"
-    else
-        output=$(mktemp)
-        if ! compose build --pull --quiet >"$output" 2>&1; then
-            tail -n 200 "$output" >&2
-            rm -f "$output"
-            return 1
-        fi
+    local output image digest
+    output=$(mktemp)
+    if ! compose build --pull --quiet >"$output" 2>&1; then
+        tail -n 200 "$output" >&2
         rm -f "$output"
+        return 1
     fi
+    rm -f "$output"
     for image in "$SIMS_CADDY_IMAGE" "$SIMS_MDNS_IMAGE" "$SIMS_FRONTEND_IMAGE" "$SIMS_BACKEND_IMAGE"; do
         digest=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null) || {
             fail "built image is missing: $image"
