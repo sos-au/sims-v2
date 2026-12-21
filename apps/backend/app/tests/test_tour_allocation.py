@@ -1684,7 +1684,14 @@ def test_planning_over_demand_keeps_target_and_rejects_duplicates(authz_client, 
     assert (area["assigned_count"], area["required_count"]) == (2, 1)
 
 
-def test_two_writers_cannot_duplicate_the_same_person(session, data, tmp_path):
+@pytest.mark.parametrize(
+    ("people", "statuses", "rows"),
+    [
+        pytest.param(("adl", "adl"), [204, 409], 1, id="same-person"),
+        pytest.param(("adl", "mel_eoi"), [204, 204], 2, id="different-people-over-demand"),
+    ],
+)
+def test_two_writers_add_to_one_area(session, data, tmp_path, people, statuses, rows):
     # Two independent connections to a disposable copy of the seeded DB. Do
     # not use the single-connection in-memory API fixture for a concurrency test.
     path = tmp_path / "race.sqlite3"
@@ -1712,11 +1719,21 @@ def test_two_writers_cannot_duplicate_the_same_person(session, data, tmp_path):
 
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
-            assert sorted(pool.map(allocate, (data.adl, data.adl))) == [204, 409]
+            ids = [getattr(data, person) for person in people]
+            assert sorted(pool.map(allocate, ids)) == statuses
         with Session(engine) as db:
-            assert len(db.exec(select(TourAllocation)).all()) == 1
+            assert len(db.exec(select(TourAllocation)).all()) == rows
     finally:
         engine.dispose()
+
+
+def test_bulk_create_rejects_more_than_100_people(authz_client, session, data):
+    body = dict(submission_ids=[data.adl] * 101, target_id=data.a)
+    response = authz_client.post(f"{data.url}/bulk", json=body)
+    assert response.status_code == 422
+    [error] = response.json()["detail"]
+    assert (error["type"], error["loc"]) == ("too_long", ["body", "submission_ids"])
+    assert session.exec(select(TourAllocation)).first() is None
 
 
 @pytest.mark.parametrize("remove_both", [False, True])
