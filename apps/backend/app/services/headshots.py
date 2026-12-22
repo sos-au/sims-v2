@@ -35,40 +35,50 @@ def normalise_headshot_bytes(
     allow_multiframe: bool = False,
 ) -> bytes:
     """Decode one image and emit an oriented, centre-cropped JPEG."""
-    if not raw:
-        raise ValueError("headshot image is empty")
     try:
-        with Image.open(io.BytesIO(raw)) as source:
-            source_width, source_height = source.size
-            if source_width * source_height > HEADSHOT_MAX_PIXELS:
-                raise ValueError("headshot image is too large")
-            if getattr(source, "n_frames", 1) > 1 and not allow_multiframe:
-                raise ValueError("animated headshot images are not supported")
-            image = ImageOps.exif_transpose(source).convert("RGB")
-            if crop is not None:
-                x, y, width, height = crop
-                image_width, image_height = image.size
-                image = image.crop(
-                    (
-                        round(x * image_width),
-                        round(y * image_height),
-                        round((x + width) * image_width),
-                        round((y + height) * image_height),
-                    )
-                )
-            image = ImageOps.fit(
-                image,
-                size,
-                method=Image.Resampling.LANCZOS,
-                centering=(0.5, 0.5),
-            )
-            output = io.BytesIO()
-            image.save(output, format="JPEG", quality=_JPEG_QUALITY, optimize=True)
-            return output.getvalue()
+        image = decode_headshot(raw, allow_multiframe=allow_multiframe)
+        return render_headshot(image, size=size, crop=crop)
     except ValueError:
         raise
     except Exception as error:
         raise ValueError("could not process headshot image") from error
+
+
+def decode_headshot(raw: bytes, *, allow_multiframe: bool = False) -> Image.Image:
+    """Decode one image once and apply its EXIF orientation."""
+    if not raw:
+        raise ValueError("headshot image is empty")
+    with Image.open(io.BytesIO(raw)) as source:
+        source_width, source_height = source.size
+        if source_width * source_height > HEADSHOT_MAX_PIXELS:
+            raise ValueError("headshot image is too large")
+        if getattr(source, "n_frames", 1) > 1 and not allow_multiframe:
+            raise ValueError("animated headshot images are not supported")
+        return ImageOps.exif_transpose(source).convert("RGB")
+
+
+def render_headshot(
+    image: Image.Image,
+    *,
+    size: tuple[int, int] = HEADSHOT_MASTER_SIZE,
+    crop: tuple[float, float, float, float] | None = None,
+) -> bytes:
+    """Emit a decoded, oriented image as a centre-cropped JPEG."""
+    if crop is not None:
+        x, y, width, height = crop
+        image_width, image_height = image.size
+        image = image.crop(
+            (
+                round(x * image_width),
+                round(y * image_height),
+                round((x + width) * image_width),
+                round((y + height) * image_height),
+            )
+        )
+    image = ImageOps.fit(image, size, method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+    output = io.BytesIO()
+    image.save(output, format="JPEG", quality=_JPEG_QUALITY, optimize=True)
+    return output.getvalue()
 
 
 def headshot_variant_bytes(master_data: bytes, variant: str) -> bytes:
