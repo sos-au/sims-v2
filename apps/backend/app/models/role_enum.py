@@ -66,7 +66,6 @@ PERMISSIONS: dict[str, str] = {
     "attendance.read": "View sevadar attendance",
     "attendance.qr": "Check sevadars in and out by scanning their QR code",
     "attendance.manual": "Record sevadar attendance by hand",
-    "attendance.import": "Import attendance files and publish matched rows",
     "attendance.edit": "Correct existing attendance records",
     "attendance.approve": "Approve or reject manual attendance that needs review",
     "attendance.delete": "Delete attendance records",
@@ -76,6 +75,11 @@ PERMISSIONS: dict[str, str] = {
     "attendance_import.match": "Match, undo and rematch imported attendance rows",
     "attendance_import.delete": "Delete and restore imported attendance rows",
     "attendance_import.bulk": "Use bulk actions on imported attendance rows",
+    "temporary_profile.read": "View temporary profiles and their temporary cards",
+    "temporary_profile.write": (
+        "View, create and manage temporary profiles and their temporary cards"
+    ),
+    "temporary_profile.manual": "Record temporary profile attendance by hand",
     "rotation.read": "View rotation cycles and proposals",
     "rotation.write": "Manage rotation cycles and proposals",
     "rotation.delete": "Delete rotation data",
@@ -154,10 +158,16 @@ PERMISSIONS: dict[str, str] = {
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
 # Read codes that VIEWER and NATIONAL_VIEWER must not inherit from the blanket
-# ``.read`` rule. Comms previews and import rows expose phone numbers.
-# Custom reports run saved SQL over the whole database, not one centre's rows.
+# ``.read`` rule. Comms previews, import rows and temporary profiles expose
+# phone numbers. Custom reports run saved SQL over the whole database, not one
+# centre's rows.
 _RESTRICTED_READ_PERMISSIONS: frozenset[str] = frozenset(
-    {"comms.read", "attendance_import.read", "reports.custom_report.read"}
+    {
+        "comms.read",
+        "attendance_import.read",
+        "reports.custom_report.read",
+        "temporary_profile.read",
+    }
 )
 READ_PERMISSIONS: frozenset[str] = frozenset(
     p for p in PERMISSIONS if p.endswith(".read") and p not in _RESTRICTED_READ_PERMISSIONS
@@ -191,6 +201,7 @@ _CENTRE_ADMIN_MODULES = {
     "check_in_policy",
     "id_cards",
     "comms",
+    "temporary_profile",
 }
 
 
@@ -231,7 +242,6 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "attendance.delete",
     "attendance.qr",
     "attendance.manual",
-    "attendance.import",
     "attendance.edit",
     "attendance.approve",
     "rotation.export",
