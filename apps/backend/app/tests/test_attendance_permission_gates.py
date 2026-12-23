@@ -283,6 +283,9 @@ _SWEEP_ALLOWED = {
     ("POST", f"{API}/qr-credentials/resolve"),
     ("POST", f"{API}/qr-credentials/check-in"),
     ("POST", f"{API}/qr-credentials/check-out"),
+    # A temporary card's code checks in like a QR code (owner, 23 Dec 2026).
+    ("POST", f"{API}/temporary-subjects/resolve-bearer"),
+    ("POST", f"{API}/temporary-subjects/{{subject_id}}/check-in"),
     ("GET", f"{API}/files/{{file_id}}"),
     ("GET", f"{API}/users/me"),
 }
