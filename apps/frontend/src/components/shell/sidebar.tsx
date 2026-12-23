@@ -33,7 +33,7 @@ interface NavItem {
   /** Permission required to see this item; omitted → always visible. */
   perm?: string | string[];
   /** Permission required on the database centre, for features that work on that centre only. */
-  homeCentrePerm?: string;
+  homeCentrePerm?: string | string[];
   /** Role required in addition to the permission; omitted → any role. */
   role?: string | string[];
   /** Hidden by runtime state, whatever the permissions say. */
@@ -156,7 +156,7 @@ export function Sidebar({
           href: "/temporary-cards",
           label: "Temporary cards",
           icon: "id",
-          perm: "attendance.import",
+          homeCentrePerm: ["temporary_profile.read", "temporary_profile.write"],
         },
       ],
     },

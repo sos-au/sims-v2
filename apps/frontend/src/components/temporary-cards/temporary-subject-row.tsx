@@ -42,7 +42,7 @@ export function TemporarySubjectRow({
             : "No card"}
         </small>
       </span>
-      <Can permission="attendance.import" centreId={centreId}>
+      <Can permission="temporary_profile.write" centreId={centreId}>
         {!subject.active_card_code && (
           <SimsActionButton
             className="btn btn-ghost"
