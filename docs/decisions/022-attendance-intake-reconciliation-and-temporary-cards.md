@@ -405,3 +405,27 @@ their rules above, including their own expiry and purge.
     second review at another centre. For import rows this replaces the dual-scope
     review above. The attendance is always recorded at this database's centre. A
     sevadar of another centre shows "Centre: {name}", like every sevadar.
+
+## Note 2026-12-23: Temporary profiles
+
+The owner's decisions of 2026-12-23 replace the temporary-card part of this
+decision: the Temporary Card Workflow section and the temporary-card rules in the
+other sections.
+
+1. A temporary profile becomes a sevadar profile with no name and no contact
+   details. It has a normal card ID and QR code.
+2. QR check-in and check-out work like a normal ID card and need `attendance.qr`.
+   Attendance recorded by hand needs its own permission,
+   `temporary_profile.manual`.
+3. There is no expiry. The 24-hour event-and-session pass goes.
+4. The profile is flagged for the data team when it is still not linked after
+   more than 5 check-ins on 5 distinct days, or when more than 14 calendar days
+   have passed since its first check-in.
+5. Its attendance goes into the normal attendance table. No total, count, usual
+   report or export includes it until the profile is linked.
+6. A later decision and PR give the full design. The temporary tables and routes
+   stay until that PR.
+
+Migration 0170 moves the temporary profile routes to `temporary_profile.read`,
+`temporary_profile.write` and `temporary_profile.manual`, and removes
+`attendance.import`.
