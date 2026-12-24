@@ -103,15 +103,23 @@ export function isKioskPath(pathname: string): boolean {
   return pathname === "/kiosk" || pathname.startsWith("/kiosk/");
 }
 
+/** Pages that report a lost session themselves instead of opening sign-in. */
+export function isNoSignInPath(pathname: string): boolean {
+  return isKioskPath(pathname) || pathname === "/todays_count";
+}
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401 && typeof window !== "undefined") {
       setCsrfToken(null);
-      queryClient.clear();
-      // A wall kiosk has no keyboard: it reports the signed-out state itself.
       const { pathname } = window.location;
-      if (!pathname.startsWith("/sign-in") && !isKioskPath(pathname)) {
+      // Clearing cancels queries in flight without a result, which would
+      // leave the count page loading until a reload. Its figures are open.
+      if (pathname !== "/todays_count") queryClient.clear();
+      // A wall kiosk has no keyboard, and most people open the count page
+      // without signing in: both handle the signed-out state themselves.
+      if (!pathname.startsWith("/sign-in") && !isNoSignInPath(pathname)) {
         const next = `${window.location.pathname}${window.location.search}`;
         const url = new URL("/sign-in", window.location.origin);
         if (next !== "/") url.searchParams.set("redirect_url", next);

@@ -32,6 +32,17 @@ describe("proxy", () => {
     }
   });
 
+  it("opens the today's count page without a session", () => {
+    const response = proxy(request("/todays_count"));
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("does not treat a path that only starts with todays_count as open", () => {
+    const response = proxy(request("/todays_counts"));
+    expect(response.headers.get("location")).toContain("/sign-in");
+  });
+
   it("does not treat a page path that only starts with kiosk as a kiosk page", () => {
     const response = proxy(request("/kiosks"));
     expect(response.headers.get("location")).toContain("/sign-in");

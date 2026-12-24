@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/icon";
 import { useCloneRole, useCreateRole, useUpdateRole } from "@/lib/roles-api";
+import { permissionModuleLabel } from "@/lib/permission-module-label";
 import type {
   PermissionCatalogueItem,
   RoleCentreRef,
@@ -55,12 +56,6 @@ function permissionGroups(permissions: PermissionCatalogueItem[]) {
     groups.set(permission.module, group);
   }
   return [...groups.entries()];
-}
-
-function moduleLabel(module: string) {
-  return module
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 export function RoleEditorDialog({
@@ -377,7 +372,7 @@ export function RoleEditorDialog({
                   className="rounded-lg border border-border p-3"
                 >
                   <legend className="px-1 text-sm font-medium">
-                    {moduleLabel(module)}
+                    {permissionModuleLabel(module)}
                   </legend>
                   <div className="mt-2 space-y-2">
                     {items.map((permission) => (

@@ -62,6 +62,8 @@ describe("401 handling", () => {
       },
     });
     const { default: api, setCsrfToken } = await loadApi();
+    const { queryClient } = await import("@/lib/query-client");
+    queryClient.setQueryData(["seed"], 1);
     api.defaults.adapter = async (config) => {
       throw new AxiosError(
         "Request failed with status code 401",
@@ -81,7 +83,7 @@ describe("401 handling", () => {
     await expect(
       api.post("/api/v1/qr-credentials/preview", {}),
     ).rejects.toMatchObject({ response: { status: 401 } });
-    return assign;
+    return { assign, cached: queryClient.getQueryData(["seed"]) };
   }
 
   afterEach(() => {
@@ -89,16 +91,44 @@ describe("401 handling", () => {
   });
 
   it("does not open the sign-in page on a kiosk page", async () => {
-    const assign = await postUnauthorised("/kiosk/check-in");
+    const { assign } = await postUnauthorised("/kiosk/check-in");
 
     expect(assign).not.toHaveBeenCalled();
   });
 
   it("still opens the sign-in page elsewhere", async () => {
-    const assign = await postUnauthorised("/check-in");
+    const { assign } = await postUnauthorised("/check-in");
 
     expect(assign).toHaveBeenCalledTimes(1);
     expect(new URL(assign.mock.calls[0][0]).pathname).toBe("/sign-in");
+  });
+
+  it("does not open the sign-in page on the today's count page", async () => {
+    const { assign } = await postUnauthorised("/todays_count");
+
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("clears the cached queries on a 401", async () => {
+    const { cached } = await postUnauthorised("/kiosk/check-in");
+
+    expect(cached).toBeUndefined();
+  });
+
+  it("keeps the cached queries on the today's count page", async () => {
+    const { cached } = await postUnauthorised("/todays_count");
+
+    expect(cached).toBe(1);
+  });
+
+  it("treats only kiosk and today's count paths as no-sign-in pages", async () => {
+    const { isNoSignInPath } = await loadApi();
+
+    expect(isNoSignInPath("/todays_count")).toBe(true);
+    expect(isNoSignInPath("/kiosk/check-in")).toBe(true);
+    expect(isNoSignInPath("/todays_counts")).toBe(false);
+    expect(isNoSignInPath("/todays_count/other")).toBe(false);
+    expect(isNoSignInPath("/sevadars")).toBe(false);
   });
 
   it("treats only /kiosk paths as kiosk pages", async () => {

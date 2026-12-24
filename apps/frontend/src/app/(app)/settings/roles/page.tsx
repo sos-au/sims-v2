@@ -43,6 +43,7 @@ import {
   useRoleCatalogue,
 } from "@/lib/roles-api";
 import type { RoleCatalogueItem, UserRef } from "@/lib/api-types";
+import { permissionModuleLabel } from "@/lib/permission-module-label";
 
 type EditorState = {
   mode: "create" | "edit" | "clone";
@@ -51,12 +52,6 @@ type EditorState = {
 
 const ROLE_ASSIGNEE_PAGE_SIZE = 200;
 const ROLE_CATALOGUE_PAGE_SIZE = 200;
-
-function moduleLabel(module: string) {
-  return module
-    .replaceAll("_", " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
 
 function RoleScope({
   role,
@@ -682,7 +677,9 @@ function RoleDetail({
                   name="check"
                   className="mt-0.5 size-4 shrink-0 text-[var(--action)]"
                 />
-                <span>{descriptionByCode.get(code) ?? moduleLabel(code)}</span>
+                <span>
+                  {descriptionByCode.get(code) ?? permissionModuleLabel(code)}
+                </span>
               </li>
             ))}
           </ul>
