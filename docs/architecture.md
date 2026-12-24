@@ -98,6 +98,7 @@ Each module own models, migrations, services, selectors, API contracts, tests. `
   `centre.manage`, `community.write`, `sevadars.write`, `seva.write`,
   `attendance.qr`, `attendance.manual`, `attendance.edit`,
   `temporary_profile.read`, `temporary_profile.write`, `temporary_profile.manual`,
+  `todays_count.breakdown`,
   `attendance.approve`, `attendance.delete`, `attendance.export`, `documents.write`, `waitlist.write`, `rotation.write`,
   `community.read`, `sevadars.read`, `seva.read`, `attendance.read`,
   `documents.read`, `waitlist.read`, `rotation.read`, `reports.read`,
