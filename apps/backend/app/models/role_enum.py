@@ -80,6 +80,7 @@ PERMISSIONS: dict[str, str] = {
         "View, create and manage temporary profiles and their temporary cards"
     ),
     "temporary_profile.manual": "Record temporary profile attendance by hand",
+    "todays_count.breakdown": "View today's count breakdown",
     "rotation.read": "View rotation cycles and proposals",
     "rotation.write": "Manage rotation cycles and proposals",
     "rotation.delete": "Delete rotation data",
@@ -225,6 +226,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "suburb.manage",
     "certificate_type.manage",
     "check_in_policy.manage",
+    "todays_count.breakdown",
     "reports.allocation.export",
     "reports.compliance.export",
     "reports.induction.export",
