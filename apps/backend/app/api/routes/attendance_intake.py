@@ -662,7 +662,7 @@ def undo_import_action(
 @router.post(
     "/temporary-cards/{assignment_id}/transition",
     response_model=dict[str, object],
-    dependencies=[Depends(require_permission("attendance.import"))],
+    dependencies=[Depends(require_permission("temporary_profile.write"))],
 )
 def transition_temporary_card(
     *,
@@ -672,7 +672,7 @@ def transition_temporary_card(
     assignment_id: str,
     body: TemporaryCardTransitionCommand,
 ) -> dict[str, object]:
-    assert_centre_permission(access, "attendance.import", body.centre_id)
+    assert_centre_permission(access, "temporary_profile.write", body.centre_id)
     return reconciliation.transition_temporary_card(
         db, assignment_id=assignment_id, body=body, actor_id=current_user.id
     )

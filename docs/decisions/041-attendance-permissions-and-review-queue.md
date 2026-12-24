@@ -146,3 +146,11 @@ The void and correct mechanics in Decision 033 do not change. Void stays on
   would be counted by every query that reads that table.
 - Reusing the import intake tables: rejected because they are built for matching
   unknown people.
+
+## Note 2026-12-23: Temporary profile permissions
+
+Migration 0170 removes `attendance.import`. After the attendance import moved to
+its own `attendance_import.*` permissions, the code gated only temporary profiles.
+Temporary profiles use `temporary_profile.read`, `temporary_profile.write` and
+`temporary_profile.manual`. See the 2026-12-23 note in Decision 022. The text
+above stays as the November record.

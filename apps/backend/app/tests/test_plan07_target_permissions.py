@@ -160,7 +160,7 @@ def test_temporary_subject_mutations_require_target_centre_write(authz_client, s
     assert response.status_code == 403
 
 
-def test_temporary_subject_readers_receive_redacted_identity(authz_client, session) -> None:
+def test_temporary_subject_list_refuses_viewers(authz_client, session) -> None:
     centre_x = _make_centre(session, "TARGET-READ-X")
     centre_y = _make_centre(session, "TARGET-READ-Y")
     subject = TemporaryAttendanceSubject(
@@ -177,9 +177,4 @@ def test_temporary_subject_readers_receive_redacted_identity(authz_client, sessi
 
     response = authz_client.get(f"{API}/temporary-subjects", params={"centre_id": centre_y.id})
 
-    assert response.status_code == 200
-    payload = response.json()["items"][0]
-    assert payload["first_name"] is None
-    assert payload["last_name"] is None
-    assert payload["mobile"] is None
-    assert payload["email"] is None
+    assert response.status_code == 403

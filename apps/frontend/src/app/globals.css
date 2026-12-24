@@ -298,6 +298,9 @@
 .page-wide {
   max-width: 1620px;
 }
+.page-not-found .btn {
+  margin-top: 20px;
+}
 
 /* Links read as links: the action colour plus an underline, so a reader can
    tell text is clickable without hovering it. Anchors that are already
