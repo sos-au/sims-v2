@@ -1034,6 +1034,11 @@
         "name": "duration-qr-reveal",
         "value": "360ms",
         "purpose": "QR code resolving from blur(6px) to sharp; instant under reduced motion."
+      },
+      {
+        "name": "duration-tally-settle",
+        "value": "480ms",
+        "purpose": "A changed figure on the today's count board settling in once, on id-card-ease; off under reduced motion."
       }
     ],
     "breakpoints": [
