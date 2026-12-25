@@ -3896,6 +3896,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/todays-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Todays Count */
+        get: operations["get_todays_count_api_v1_todays_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todays-count/breakdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Todays Count Breakdown */
+        get: operations["get_todays_count_breakdown_api_v1_todays_count_breakdown_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/allocation/hosts": {
         parameters: {
             query?: never;
@@ -11087,6 +11121,64 @@ export interface components {
          * @enum {string}
          */
         TitleEnum: "MR" | "MRS" | "MS" | "OTHER";
+        /** TodaysCountBreakdownResponse */
+        TodaysCountBreakdownResponse: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /** Checked In Today */
+            checked_in_today: number;
+            /** On Site Now */
+            on_site_now: number;
+            /**
+             * Slot Minutes
+             * @enum {integer}
+             */
+            slot_minutes: 30 | 60;
+            /** Slots */
+            slots: components["schemas"]["TodaysCountSlot"][];
+        };
+        /** TodaysCountResponse */
+        TodaysCountResponse: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /** Checked In Today */
+            checked_in_today: number;
+            /** On Site Now */
+            on_site_now: number;
+        };
+        /** TodaysCountSlot */
+        TodaysCountSlot: {
+            /** Check Ins */
+            check_ins: number;
+            /** Check Outs */
+            check_outs: number;
+            /** Checked In So Far */
+            checked_in_so_far: number;
+            /** Currently On Site */
+            currently_on_site: number;
+            /** In Progress */
+            in_progress: boolean;
+            /**
+             * Slot End
+             * Format: date-time
+             */
+            slot_end: string;
+            /** Slot End Zone */
+            slot_end_zone: string | null;
+            /**
+             * Slot Start
+             * Format: date-time
+             */
+            slot_start: string;
+            /** Slot Start Zone */
+            slot_start_zone: string | null;
+        };
         /** TopCandidateRead */
         TopCandidateRead: {
             /** Display Name */
@@ -21391,6 +21483,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TemporaryCardIssueResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_todays_count_api_v1_todays_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodaysCountResponse"];
+                };
+            };
+        };
+    };
+    get_todays_count_breakdown_api_v1_todays_count_breakdown_get: {
+        parameters: {
+            query?: {
+                slot_minutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodaysCountBreakdownResponse"];
                 };
             };
             /** @description Validation Error */

@@ -20640,6 +20640,140 @@
         "title": "TitleEnum",
         "type": "string"
       },
+      "TodaysCountBreakdownResponse": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "checked_in_today": {
+            "title": "Checked In Today",
+            "type": "integer"
+          },
+          "on_site_now": {
+            "title": "On Site Now",
+            "type": "integer"
+          },
+          "slot_minutes": {
+            "enum": [
+              30,
+              60
+            ],
+            "title": "Slot Minutes",
+            "type": "integer"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/TodaysCountSlot"
+            },
+            "title": "Slots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "on_site_now",
+          "checked_in_today",
+          "as_of",
+          "slot_minutes",
+          "slots"
+        ],
+        "title": "TodaysCountBreakdownResponse",
+        "type": "object"
+      },
+      "TodaysCountResponse": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "checked_in_today": {
+            "title": "Checked In Today",
+            "type": "integer"
+          },
+          "on_site_now": {
+            "title": "On Site Now",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on_site_now",
+          "checked_in_today",
+          "as_of"
+        ],
+        "title": "TodaysCountResponse",
+        "type": "object"
+      },
+      "TodaysCountSlot": {
+        "properties": {
+          "check_ins": {
+            "title": "Check Ins",
+            "type": "integer"
+          },
+          "check_outs": {
+            "title": "Check Outs",
+            "type": "integer"
+          },
+          "checked_in_so_far": {
+            "title": "Checked In So Far",
+            "type": "integer"
+          },
+          "currently_on_site": {
+            "title": "Currently On Site",
+            "type": "integer"
+          },
+          "in_progress": {
+            "title": "In Progress",
+            "type": "boolean"
+          },
+          "slot_end": {
+            "format": "date-time",
+            "title": "Slot End",
+            "type": "string"
+          },
+          "slot_end_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot End Zone"
+          },
+          "slot_start": {
+            "format": "date-time",
+            "title": "Slot Start",
+            "type": "string"
+          },
+          "slot_start_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Start Zone"
+          }
+        },
+        "required": [
+          "slot_start",
+          "slot_end",
+          "check_ins",
+          "check_outs",
+          "currently_on_site",
+          "checked_in_so_far",
+          "in_progress",
+          "slot_start_zone",
+          "slot_end_zone"
+        ],
+        "title": "TodaysCountSlot",
+        "type": "object"
+      },
       "TopCandidateRead": {
         "properties": {
           "display_name": {
@@ -41139,6 +41273,73 @@
         "summary": "Issue Temporary Card",
         "tags": [
           "temporary-subjects"
+        ]
+      }
+    },
+    "/api/v1/todays-count": {
+      "get": {
+        "operationId": "get_todays_count_api_v1_todays_count_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodaysCountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Todays Count",
+        "tags": [
+          "todays-count"
+        ]
+      }
+    },
+    "/api/v1/todays-count/breakdown": {
+      "get": {
+        "operationId": "get_todays_count_breakdown_api_v1_todays_count_breakdown_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "slot_minutes",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 60,
+              "minimum": 30,
+              "multipleOf": 30,
+              "title": "Slot Minutes",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodaysCountBreakdownResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Todays Count Breakdown",
+        "tags": [
+          "todays-count"
         ]
       }
     },

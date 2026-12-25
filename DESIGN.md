@@ -503,6 +503,9 @@ over the header and the rows alike, and fades out at the ends. No shade shows wh
 the table fits. Use it for every wide register instead of an unmarked
 `overflow-x: auto`. A column pinned with `position: sticky` (the Waiting approvals
 Decision column) takes `z-index: 4`, above the shade, so the shade never dims it.
+Give `ScrollCue` a `label` when the keyboard must reach the table: while it scrolls,
+the viewport is a named region with `tabIndex={0}` and a 2px `colors.action` focus
+ring, so arrow keys move it; a table that fits adds no tab stop.
 
 ### ID Card Face
 
@@ -527,6 +530,49 @@ The Field Sheet uses warm paper, graphite records, an indigo title rule and a
 tinted closing band. Its title rail is open rather than boxed; its entry and
 history groups use the shared surface. Date context appears first, the primary save
 action follows the final field, and export controls remain reachable on mobile.
+
+### Tally Board
+
+The today's count page (`/todays_count`,
+`apps/frontend/src/components/todays-count/`) sits outside the app shell, like the
+kiosk pages. People on site open it without signing in and read it at a glance.
+Two figures, "On site now" and "Checked in today", share one open sheet: a 2px
+`colors.field-teal` rule above, a 1px `colors.field-rule` rule below and a 1px
+`colors.line-strong` rule between them.
+
+- **Figures:** each cell is an inline-size container. The label is
+  `colors.field-ink-soft` at `clamp(1.0625rem, 6cqi, 1.375rem)`; the figure is
+  `colors.field-ink` in tabular numerals at `clamp(3.25rem, min(44cqi, 42vh), 6rem)`,
+  so a four-digit figure with its comma still fits a phone cell. It stops at the
+  6rem display limit, because people read the page on laptops and phones. It is
+  set at 600 with -0.02em tracking, lighter than the Display role: at this size a
+  bolder cut and tighter tracking close up 0, 4, 6, 8 and 9. A changed figure
+  settles in once (480ms, `cubic-bezier(0.16, 1, 0.3, 1)`); reduced motion turns it
+  off.
+- **Time line:** "Updated 02:41 pm", centred under the sheet in
+  `colors.field-ink-soft` at `clamp(1rem, min(2.2vw, 3.6vh), 1.125rem)`. A failed
+  refresh keeps the figures and changes the line to "Last updated 02:41 pm. Trying
+  again." in `--danger-ink`. The page shows this line once; the breakdown has no
+  line of its own.
+- **Placement:** the board is centred in the screen when it stands alone and sits
+  directly above the breakdown when there is one. "Back to SIMS" is a ghost button
+  at the top left, for signed-in users only.
+- **Breakdown:** the "30 min" / "1 hour" toggle at the left, then the chart and the
+  slot table, each on the shared surface with a 1px `colors.field-rule` border.
+  Check-ins are columns in `oklch(0.5 0.11 274)`; the current slot's column is
+  hatched at 45 degrees on `oklch(0.92 0.03 274)`. People on site are a 2px line in
+  `oklch(0.6 0.115 70)`, with a 10px marker on the last slot and the hovered slot.
+  These two series colours belong to this page only, because the shared indigo is
+  too grey to pass the series checks. A crosshair and a tooltip give each slot's
+  figures.
+- **Table:** the Data Table inside a labelled Scroll Cue. The current slot row has an
+  indigo "so far" badge. On the day the clocks go back, a time that happens twice
+  carries the zone short name ("02:00 am–02:30 am AEDT").
+- **States:** "Loading today's count…", "Could not load today's count. Trying
+  again.", the set-up message under a 2px `colors.field-teal` rule, and "No
+  check-ins yet today." for a breakdown with no slots. After a slot-size switch,
+  "Loading the breakdown…" or "Could not load the breakdown. Trying again." stands
+  in for the chart and table until that size's figures arrive.
 
 ## Do's and Don'ts
 

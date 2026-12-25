@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { SESSION_COOKIE_NAME } from "@/lib/session-cookie";
 
-const SESSION_COOKIE_NAME = "sims_session";
 // A wall kiosk must never land on sign-in; its pages hold no data of their own
-// and report a lost session themselves.
-const PUBLIC_PATHS = ["/sign-in", "/sign-up", "/kiosk"];
+// and report a lost session themselves. Today's count is open by design
+// (Decision 042): the page shows its breakdown only to a permitted session.
+const PUBLIC_PATHS = ["/sign-in", "/sign-up", "/kiosk", "/todays_count"];
 
 function isPublicRoute(pathname: string): boolean {
   return PUBLIC_PATHS.some(

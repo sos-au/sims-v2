@@ -41,6 +41,7 @@ from app.api.routes import (
     sevadars,
     suburbs,
     temporary_subjects,
+    todays_count,
     tour,
     tour_allocation,
     tour_allocation_guests,
@@ -64,6 +65,7 @@ api_router.include_router(sangat.families_router)
 api_router.include_router(sevadars.router)
 api_router.include_router(hosted_guests.router)
 api_router.include_router(temporary_subjects.router)
+api_router.include_router(todays_count.router)
 api_router.include_router(attendance.router)
 api_router.include_router(attendance.dashboard_router)
 api_router.include_router(attendance_review.router)

@@ -84,6 +84,22 @@ describe("landingPath for the attendance import", () => {
   });
 });
 
+describe("landingPath for today's count", () => {
+  const breakdown = permissions(["todays_count.breakdown"]);
+
+  it("lands on the page only with the breakdown on the database centre", () => {
+    expect(landingPath(breakdown, false, permissions([]))).toBe("/settings");
+    expect(landingPath(permissions([]), false, breakdown)).toBe(
+      "/todays_count",
+    );
+  });
+
+  it("prefers any other workspace", () => {
+    const both = permissions(["todays_count.breakdown", "sevadar.read"]);
+    expect(landingPath(both, false, both)).toBe("/sevadars");
+  });
+});
+
 describe("landingPath for QR-only users", () => {
   it("returns the check-in screen when the user is QR-only", () => {
     expect(landingPath(permissions(["attendance.qr"]), true)).toBe("/check-in");

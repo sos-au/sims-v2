@@ -158,6 +158,12 @@ export function Sidebar({
           icon: "id",
           homeCentrePerm: ["temporary_profile.read", "temporary_profile.write"],
         },
+        {
+          href: "/todays_count",
+          label: "Today's count",
+          icon: "dashboard",
+          homeCentrePerm: "todays_count.breakdown",
+        },
       ],
     },
     {
