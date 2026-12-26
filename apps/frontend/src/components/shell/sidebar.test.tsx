@@ -52,13 +52,13 @@ function signedIn(permissions: string[], roles: string[]) {
 }
 
 describe("Sidebar Tour EOI authorization", () => {
-  it("shows just the two tour links for a coordinator and preserves independent grants", () => {
+  it("shows tour links including Prashad for a coordinator and preserves independent grants", () => {
     const grants = ["tour_eoi.read", "tour_eoi.allocate"];
     signedIn(grants, ["TOUR_COORDINATOR"]);
     const view = render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
     expect(
       screen.getAllByRole("link").map((l) => l.getAttribute("href")),
-    ).toEqual(["/tour-eoi", "/tour-eoi/allocation"]);
+    ).toEqual(["/tour-eoi", "/tour-eoi/allocation", "/tour-prashad"]);
     expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible();
     signedIn([...grants, "sangat.read"], ["TOUR_COORDINATOR", "VIEWER"]);
     view.rerender(<Sidebar collapsed={false} onToggle={vi.fn()} />);
@@ -217,5 +217,48 @@ describe("Sidebar Attendance Approvals", () => {
     expect(
       screen.queryByRole("link", { name: /Attendance Approvals/ }),
     ).toBeNull();
+  });
+});
+
+describe("Sidebar Today's count", () => {
+  function withBreakdownAt(centre: string | null) {
+    const held = ["todays_count.breakdown"];
+    useCurrentUser.mockReturnValue({
+      user: {
+        roles: ["CUSTOM_COUNT"],
+        database_centre_id: "c-db",
+        is_national: false,
+        national_permissions: [],
+        permissions_by_centre: centre ? { [centre]: held } : {},
+      },
+      isTourOnly: false,
+      can: (permission: string | string[]) =>
+        centre !== null &&
+        [permission].flat().some((item) => held.includes(item)),
+      canInCentre: (permission: string | string[], centreId: string | null) =>
+        centreId === centre &&
+        [permission].flat().some((item) => held.includes(item)),
+      hasRole: () => false,
+      fullName: "Count User",
+      highestRoleLabel: null,
+    });
+  }
+
+  beforeEach(() => {
+    pathname = "/todays_count";
+  });
+  afterEach(cleanup);
+
+  it("shows the item with the breakdown on the database centre", () => {
+    withBreakdownAt("c-db");
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    const link = screen.getByRole("link", { name: /Today's count/ });
+    expect(link.getAttribute("href")).toBe("/todays_count");
+  });
+
+  it("hides the item when the breakdown is held at another centre only", () => {
+    withBreakdownAt("c-other");
+    render(<Sidebar collapsed={false} onToggle={vi.fn()} />);
+    expect(screen.queryByRole("link", { name: /Today's count/ })).toBeNull();
   });
 });

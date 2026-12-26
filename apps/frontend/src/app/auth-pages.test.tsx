@@ -5,6 +5,7 @@ import axios, { AxiosHeaders } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SignInPage from "@/app/sign-in/[[...sign-in]]/page";
 import ChangePasswordPage from "@/app/change-password/page";
+import SignUpPage from "@/app/sign-up/[[...sign-up]]/page";
 import api, { applyAuthenticatedSession, setCsrfToken } from "@/lib/api";
 
 const replace = vi.fn();
@@ -40,6 +41,18 @@ beforeEach(() => {
 });
 
 describe("authentication pages", () => {
+  it("keeps managed registration on a labelled surface with a working sign-in link", () => {
+    render(<SignUpPage />);
+    const surface = screen.getByRole("region", {
+      name: "Account creation is managed",
+    });
+    expect(surface).toHaveClass("MuiPaper-root");
+    expect(screen.getByRole("link", { name: "Go to sign in" })).toHaveAttribute(
+      "href",
+      "/sign-in",
+    );
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
   it("redirects forced-change login to the password page and preserves a safe target", async () => {
     window.history.replaceState(
       {},

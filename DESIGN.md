@@ -2,34 +2,34 @@
 name: SIMS
 description: "Field Sheet records interface for calm, precise sevadar operations"
 colors:
-  paper: "oklch(0.975 0.005 262)"
-  paper-2: "oklch(0.96 0.005 262)"
-  surface: "oklch(0.995 0.002 262)"
-  surface-2: "oklch(0.97 0.004 262)"
-  field-paper: "#eef5f5"
-  field-surface: "#ffffff"
-  field-ink: "#1c3039"
-  field-ink-soft: "#4e6873"
-  field-rule: "#c9dadd"
-  field-teal: "#2a7f88"
-  field-teal-dark: "#174b57"
-  field-teal-wash: "#e2f0f0"
-  ink: "oklch(0.24 0.015 262)"
-  ink-soft: "oklch(0.4 0.015 262)"
-  ink-mute: "oklch(0.5 0.02 262)"
-  ink-faint: "oklch(0.52 0.012 262)"
-  line: "oklch(0.9 0.008 262)"
-  line-soft: "oklch(0.94 0.006 262)"
-  line-strong: "oklch(0.85 0.01 262)"
-  indigo: "oklch(0.48 0.11 262)"
-  indigo-700: "oklch(0.4 0.12 262)"
-  indigo-tint: "oklch(0.93 0.025 262)"
-  indigo-tint2: "oklch(0.97 0.012 262)"
-  indigo-ring: "oklch(0.55 0.1 262 / 0.32)"
-  action: "#2a7f88"
-  action-hover: "#174b57"
+  paper: "oklch(0.968 0.009 84)"
+  paper-2: "oklch(0.951 0.011 84)"
+  surface: "oklch(0.995 0.004 84)"
+  surface-2: "oklch(0.985 0.006 84)"
+  field-paper: "oklch(0.968 0.009 84)"
+  field-surface: "oklch(0.995 0.004 84)"
+  field-ink: "oklch(0.275 0.018 274)"
+  field-ink-soft: "oklch(0.44 0.02 274)"
+  field-rule: "oklch(0.9 0.01 84)"
+  field-teal: "oklch(0.46 0.085 274)"
+  field-teal-dark: "oklch(0.4 0.082 274)"
+  field-teal-wash: "oklch(0.93 0.028 274)"
+  ink: "oklch(0.275 0.018 274)"
+  ink-soft: "oklch(0.44 0.02 274)"
+  ink-mute: "oklch(0.47 0.015 274)"
+  ink-faint: "oklch(0.47 0.015 274)"
+  line: "oklch(0.9 0.01 84)"
+  line-soft: "oklch(0.93 0.008 84)"
+  line-strong: "oklch(0.84 0.014 274)"
+  indigo: "oklch(0.46 0.085 274)"
+  indigo-700: "oklch(0.4 0.082 274)"
+  indigo-tint: "oklch(0.93 0.028 274)"
+  indigo-tint2: "oklch(0.965 0.016 274)"
+  indigo-ring: "oklch(0.54 0.085 274 / 0.32)"
+  action: "oklch(0.46 0.085 274)"
+  action-hover: "oklch(0.4 0.082 274)"
   action-ink: "#ffffff"
-  brand: "#56679f"
+  brand: "oklch(0.46 0.085 274)"
   brand-ink: "#ffffff"
   keep: "oklch(0.5 0.055 255)"
   keep-tint: "oklch(0.955 0.018 255)"
@@ -54,15 +54,15 @@ colors:
   warn-tint: "oklch(0.94 0.04 75)"
   danger: "oklch(0.55 0.15 25)"
   danger-tint: "oklch(0.955 0.025 25)"
-  field-ring: "#bfe0e1"
-  sidebar: "oklch(0.24 0.03 262)"
-  sidebar-accent: "oklch(0.3 0.03 262)"
+  field-ring: "oklch(0.54 0.085 274 / 0.32)"
+  sidebar: "oklch(0.3 0.035 274)"
+  sidebar-accent: "oklch(0.36 0.035 274)"
   sidebar-accent-foreground: "white"
-  sidebar-primary: "oklch(0.93 0.025 262)"
-  sidebar-primary-foreground: "oklch(0.4 0.12 262)"
-  sidebar-foreground: "oklch(0.85 0.015 262)"
-  sidebar-ring: "oklch(0.48 0.11 262)"
-  sidebar-border: "oklch(0.32 0.02 262 / 0.6)"
+  sidebar-primary: "oklch(0.93 0.028 274)"
+  sidebar-primary-foreground: "oklch(0.4 0.082 274)"
+  sidebar-foreground: "oklch(0.9 0.015 274)"
+  sidebar-ring: "oklch(0.7 0.1 274)"
+  sidebar-border: "oklch(0.52 0.025 274 / 0.5)"
 typography:
   display:
     fontFamily: "Source Sans 3, system-ui, -apple-system, Segoe UI, sans-serif"
@@ -225,8 +225,8 @@ components:
 **Creative North Star: "The Field Sheet"**
 
 SIMS is a calm working surface for people maintaining a defensible record of
-centre service. The interface feels like an open count sheet: cool paper, graphite
-ink, ruled groups and one clear teal action. It does not compete with the work or
+centre service. The interface feels like an open count sheet: warm paper, graphite
+ink, ruled groups and one indigo action colour. It does not compete with the work or
 turn operational data into dashboard theatre.
 
 The visual system has two speeds. Daily registers and search surfaces are dense,
@@ -236,34 +236,34 @@ states and honest alignment rather than forcing every screen into one density.
 
 **Key Characteristics:**
 
-- Cool-cyan paper and white working surfaces
-- Graphite information hierarchy with teal action and Field Sheet rules
+- Warm paper and off-white working surfaces
+- Graphite text and indigo actions, navigation and selection
 - Border-first structure with restrained tinted elevation
 - Source Sans 3 at readable volunteer-friendly sizes
 - Tables and forms that preserve provenance, state and scope
 
 ## Colors
 
-The palette is cool, near-neutral and operational. Teal carries action; indigo
-supports navigation and selection; the rotation colours are semantic and reserved.
+All SIMS screens use the palette in `apps/frontend/src/app/globals.css`,
+including sign-in, the sidebar and dialogs opened outside the page. Use its
+tokens instead of defining another palette on a route or component. Keep the
+rotation and status colours for their specific meanings.
 
 ### Primary
 
-- **Teal Action** (`colors.action`): Primary buttons, save actions and the Field
+- **Indigo Action** (`colors.action`): Primary buttons, save actions and the Field
   Sheet rule. Generic primitive focus uses the indigo ring; Field Sheet controls
   use the pale `colors.field-ring`, while generic primitives such as `SelectTrigger`
   keep `--ring`. Section-register rows use the darker `colors.field-teal-dark` ring
   for contrast. The dark companion is used for hover and pressed emphasis.
-- **Field Sheet Teal Wash** (`colors.field-teal-wash`): Closing action bands and
-  light structural emphasis on the pilot surface.
+- **Field Sheet Wash** (`colors.field-teal-wash`): An alias for the shared indigo tint.
+  The older `field-teal` names do not define a separate palette.
 
 ### Secondary
 
-- **Service Indigo** (`colors.indigo`): Selection, links, active tabs and small
-  navigation accents. It is supporting colour, not the main call to action.
+- **Service Indigo** (`colors.indigo`): Selection, links and active tabs use the same accent as primary actions.
 - **Indigo Wash** (`colors.indigo-tint`): Soft buttons, badges and selected states.
-- **Brand Slate** (`colors.brand`): SIMS identity mark. Keep it quiet beside the
-  record.
+- **Brand** (`colors.brand`): The SIMS identity mark uses the shared indigo.
 
 ### Tertiary
 
@@ -286,7 +286,7 @@ supports navigation and selection; the rotation colours are semantic and reserve
 
 ### Neutral
 
-- **Cool Paper** (`colors.paper`): Global page ground.
+- **Warm Paper** (`colors.paper`): Global page ground.
 - **Paper Shade** (`colors.paper-2`): Recessed search, filter and control tracks.
 - **Surface** / **Surface Shade** (`colors.surface`, `colors.surface-2`): Working
   panels, popovers and sticky table headers.
@@ -297,29 +297,24 @@ supports navigation and selection; the rotation colours are semantic and reserve
 - **Rules** (`colors.line`, `colors.line-soft`, `colors.line-strong`): Borders,
   separators and interactive strokes.
 - **Sidebar Ground** (`colors.sidebar`): The single dark anchor in the shell.
-- **Sidebar Foreground** (`colors.sidebar-foreground`): Current navigation text
-  value; legacy `.nav-item` repeats it as a literal and should use the token when
-  that class is migrated.
+- **Sidebar Foreground** (`colors.sidebar-foreground`): Light text on the dark sidebar.
 - **Field Sheet Focus Ring** (`colors.field-ring`): CSS variable for Field Sheet
   input and textarea focus. Section-register rows use `colors.field-teal-dark` for
   stronger contrast.
 
 ### Named Rules
 
-**The Teal Action Rule.** Teal is for action and Field Sheet structural rules.
-Generic primitive focus uses the indigo ring; do not use teal as a generic status
-colour. Auth inputs retain existing teal focus treatment until that legacy surface
-is migrated.
+**The Action Rule.** Use indigo for interactive controls and navigation, not
+as a replacement for the colours that communicate a warning, error or success.
 
 **The Rotation Palette Rule.** Keep, rotate, new-in and discontinue colours mean
 specific roster decisions. Pair every colour with text, an icon or a shape.
 
-**The Cool Ground Rule.** Resting surfaces remain cool and near-neutral. Do not add
-warm background treatments or decorative gradients.
+**The Warm Ground Rule.** Use the shared paper and surface tokens for resting
+surfaces. Do not add a competing page colour or decorative gradient.
 
-**The One-Off Blue Ban.** Existing `--blue` is a hard-coded waitlist detail value
-and selected segmented-control highlight. Do not reference it or add siblings; move
-those uses to named tokens when that legacy surface is migrated.
+**The One-Off Blue Ban.** `--blue` is a compatibility alias for indigo. Use the
+appropriate action or selection token for new controls.
 
 ## Typography
 
@@ -393,7 +388,7 @@ only large lift. Shadows use cool indigo-tinted black, never neutral black.
   printed object lifted off the page: `0 1px 1px`, `0 2px 5px -1px` and
   `0 10px 22px -8px` in `oklch(0.3 0.02 262)` at 0.05, 0.08 and 0.18. A card
   that no longer works drops to the first two layers (`--id-card-shadow-flat`).
-- **Legacy action glow:** Existing `.btn-primary:hover` uses a restrained teal glow;
+- **Legacy action glow:** Existing `.btn-primary:hover` uses a restrained indigo glow;
   this is a legacy action exception, not a new elevation tier.
 - **Focus ring** (`--indigo-ring`, `--field-ring` or section-register
   `--field-teal-dark`): Keyboard focus. Never remove the ring or replace it with
@@ -404,8 +399,7 @@ only large lift. Shadows use cool indigo-tinted black, never neutral black.
 **The Two-Surface Ceiling Rule.** Use paper, surface and one overlay. Do not stack
 resting cards inside cards.
 
-**The Tinted Shadow Rule.** Keep elevation inside the cool palette. A neutral black
-shadow reads as dirt on cool paper.
+**The Tinted Shadow Rule.** Use the shared shadow tokens on paper and panels.
 
 ## Shapes
 
@@ -424,20 +418,24 @@ sheet without changing product data or control behaviour.
 
 ## Components
 
-New work uses the shadcn/base-ui primitives in `apps/frontend/src/components/ui`.
-The older `.btn`, `.card`, `.badge`, `.tbl`, `.tabs` and `.seg` classes remain in
-the stylesheet for existing surfaces and should be migrated, not extended.
+Material UI is the shared component library for the SIMS web app. Every route
+inherits the same theme, including sign-in and kiosk pages. Use the themed
+buttons, cards, fields and tables in `apps/frontend/src/components/ui`, or use
+MUI directly for a new interaction such as a drawer or toggle group. The theme
+is defined in `src/components/providers/material-provider.tsx` in the frontend.
+Existing SIMS classes preserve page density and print styles; specialized
+controls can retain their existing keyboard and focus behaviour.
 
 ### Buttons
 
 - **Shape:** Gently curved, 10px legacy or 12px primitive radius.
-- **Primary primitive:** Teal action fill, white text, 12px radius, 32px height and
+- **Primary primitive:** Indigo action fill, white text, 12px radius, 32px height and
   compact padding. The legacy `.btn-primary` uses the same action colour with a
   10px radius.
 - **Ghost primitive:** Transparent, 12px radius, compact padding and a visible
   focus ring. The legacy `.btn-ghost` adds a strong rule.
 - **Soft legacy:** Indigo wash with deep indigo text for secondary actions.
-- **Hover / Focus:** Teal darkens on legacy Field Sheet actions; primitives retain
+- **Hover / Focus:** Indigo darkens on legacy Field Sheet actions; primitives retain
   a visible ring and a restrained fill change. Active state moves down 1px.
 - **Disabled:** Reduced opacity and no pointer interaction.
 
@@ -452,15 +450,13 @@ colour and background while retaining the 600 weight.
 Interactive filter chips use paper shade, a 1px rule, 8px radius, 12.5px medium
 text and a pointer cursor. Selected chips use indigo wash, indigo border and 700
 weight. Do not use interactive chips as a substitute for status badges.
-There is no standalone chip primitive; existing `.chip` styling is legacy. New
-filter controls should use a button primitive with this visual treatment, then
-migrate legacy `.chip` usage without extending its global class.
+Use Material Chip for removable active criteria and ToggleButtonGroup for
+mutually exclusive filter choices. Keep the label and selected state accessible.
 
 ### Cards / Containers
 
 - **Corner Style:** 12px legacy card or 18px primitive card.
-- **Background:** Surface against paper; Field Sheet panels use white against cool
-  cyan paper.
+- **Background:** The shared off-white surface against warm paper.
 - **Shadow Strategy:** One restrained resting tier, or none on Field Sheet panels.
 - **Border:** 1px rule or primitive foreground ring.
 - **Internal Padding:** 16px primitive spacing; 20px vertical and 22px horizontal
@@ -507,6 +503,9 @@ over the header and the rows alike, and fades out at the ends. No shade shows wh
 the table fits. Use it for every wide register instead of an unmarked
 `overflow-x: auto`. A column pinned with `position: sticky` (the Waiting approvals
 Decision column) takes `z-index: 4`, above the shade, so the shade never dims it.
+Give `ScrollCue` a `label` when the keyboard must reach the table: while it scrolls,
+the viewport is a named region with `tabIndex={0}` and a 2px `colors.action` focus
+ring, so arrow keys move it; a table that fits adds no tab stop.
 
 ### ID Card Face
 
@@ -527,10 +526,53 @@ A card that no longer works keeps its surface but greys its print.
 
 ### Field Sheet
 
-The Field Sheet uses cool paper, graphite records, a thin teal title rule and a
-teal-wash closing band. Its title rail is open rather than boxed; its entry and
-history groups are flat white panels. Date context appears first, the primary save
+The Field Sheet uses warm paper, graphite records, an indigo title rule and a
+tinted closing band. Its title rail is open rather than boxed; its entry and
+history groups use the shared surface. Date context appears first, the primary save
 action follows the final field, and export controls remain reachable on mobile.
+
+### Tally Board
+
+The today's count page (`/todays_count`,
+`apps/frontend/src/components/todays-count/`) sits outside the app shell, like the
+kiosk pages. People on site open it without signing in and read it at a glance.
+Two figures, "On site now" and "Checked in today", share one open sheet: a 2px
+`colors.field-teal` rule above, a 1px `colors.field-rule` rule below and a 1px
+`colors.line-strong` rule between them.
+
+- **Figures:** each cell is an inline-size container. The label is
+  `colors.field-ink-soft` at `clamp(1.0625rem, 6cqi, 1.375rem)`; the figure is
+  `colors.field-ink` in tabular numerals at `clamp(3.25rem, min(44cqi, 42vh), 6rem)`,
+  so a four-digit figure with its comma still fits a phone cell. It stops at the
+  6rem display limit, because people read the page on laptops and phones. It is
+  set at 600 with -0.02em tracking, lighter than the Display role: at this size a
+  bolder cut and tighter tracking close up 0, 4, 6, 8 and 9. A changed figure
+  settles in once (480ms, `cubic-bezier(0.16, 1, 0.3, 1)`); reduced motion turns it
+  off.
+- **Time line:** "Updated 02:41 pm", centred under the sheet in
+  `colors.field-ink-soft` at `clamp(1rem, min(2.2vw, 3.6vh), 1.125rem)`. A failed
+  refresh keeps the figures and changes the line to "Last updated 02:41 pm. Trying
+  again." in `--danger-ink`. The page shows this line once; the breakdown has no
+  line of its own.
+- **Placement:** the board is centred in the screen when it stands alone and sits
+  directly above the breakdown when there is one. "Back to SIMS" is a ghost button
+  at the top left, for signed-in users only.
+- **Breakdown:** the "30 min" / "1 hour" toggle at the left, then the chart and the
+  slot table, each on the shared surface with a 1px `colors.field-rule` border.
+  Check-ins are columns in `oklch(0.5 0.11 274)`; the current slot's column is
+  hatched at 45 degrees on `oklch(0.92 0.03 274)`. People on site are a 2px line in
+  `oklch(0.6 0.115 70)`, with a 10px marker on the last slot and the hovered slot.
+  These two series colours belong to this page only, because the shared indigo is
+  too grey to pass the series checks. A crosshair and a tooltip give each slot's
+  figures.
+- **Table:** the Data Table inside a labelled Scroll Cue. The current slot row has an
+  indigo "so far" badge. On the day the clocks go back, a time that happens twice
+  carries the zone short name ("02:00 am–02:30 am AEDT").
+- **States:** "Loading today's count…", "Could not load today's count. Trying
+  again.", the set-up message under a 2px `colors.field-teal` rule, and "No
+  check-ins yet today." for a breakdown with no slots. After a slot-size switch,
+  "Loading the breakdown…" or "Could not load the breakdown. Trying again." stands
+  in for the chart and table until that size's figures arrive.
 
 ## Do's and Don'ts
 

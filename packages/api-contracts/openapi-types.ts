@@ -1986,6 +1986,224 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/dashboard/dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Dashboards */
+        get: operations["list_dashboards_api_v1_reports_dashboard_dashboards_get"];
+        put?: never;
+        /** Create Dashboard */
+        post: operations["create_dashboard_api_v1_reports_dashboard_dashboards_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/dashboards/{dashboard_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dashboard */
+        get: operations["get_dashboard_api_v1_reports_dashboard_dashboards__dashboard_id__get"];
+        /** Update Dashboard */
+        put: operations["update_dashboard_api_v1_reports_dashboard_dashboards__dashboard_id__put"];
+        post?: never;
+        /** Delete Dashboard */
+        delete: operations["delete_dashboard_api_v1_reports_dashboard_dashboards__dashboard_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/dashboards/{dashboard_id}/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Card */
+        post: operations["add_card_api_v1_reports_dashboard_dashboards__dashboard_id__cards_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/dashboards/{dashboard_id}/cards/{card_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Card */
+        put: operations["update_card_api_v1_reports_dashboard_dashboards__dashboard_id__cards__card_id__put"];
+        post?: never;
+        /** Remove Card */
+        delete: operations["remove_card_api_v1_reports_dashboard_dashboards__dashboard_id__cards__card_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/dashboards/{dashboard_id}/tabs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Tab */
+        post: operations["create_tab_api_v1_reports_dashboard_dashboards__dashboard_id__tabs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/dashboards/{dashboard_id}/tabs/{tab_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Tab */
+        delete: operations["delete_tab_api_v1_reports_dashboard_dashboards__dashboard_id__tabs__tab_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Tab */
+        patch: operations["update_tab_api_v1_reports_dashboard_dashboards__dashboard_id__tabs__tab_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/queries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Saved Queries */
+        get: operations["list_saved_queries_api_v1_reports_dashboard_queries_get"];
+        put?: never;
+        /** Create Saved Query */
+        post: operations["create_saved_query_api_v1_reports_dashboard_queries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/queries/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Adhoc Query */
+        post: operations["run_adhoc_query_api_v1_reports_dashboard_queries_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/queries/{query_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Saved Query */
+        get: operations["get_saved_query_api_v1_reports_dashboard_queries__query_id__get"];
+        /** Update Saved Query */
+        put: operations["update_saved_query_api_v1_reports_dashboard_queries__query_id__put"];
+        post?: never;
+        /** Delete Saved Query */
+        delete: operations["delete_saved_query_api_v1_reports_dashboard_queries__query_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/queries/{query_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Saved Query
+         * @description Download a saved report's results as CSV (never implied by read).
+         */
+        get: operations["export_saved_query_api_v1_reports_dashboard_queries__query_id__export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/queries/{query_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Saved Query */
+        post: operations["run_saved_query_api_v1_reports_dashboard_queries__query_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Queryable Schema
+         * @description Read-only table reference for the query editor (name + columns).
+         */
+        get: operations["list_queryable_schema_api_v1_reports_dashboard_schema_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/induction": {
         parameters: {
             query?: never;
@@ -3678,6 +3896,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/todays-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Todays Count */
+        get: operations["get_todays_count_api_v1_todays_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/todays-count/breakdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Todays Count Breakdown */
+        get: operations["get_todays_count_breakdown_api_v1_todays_count_breakdown_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tour-eoi/allocation/hosts": {
         parameters: {
             query?: never;
@@ -4158,6 +4410,194 @@ export interface paths {
          *     200 so the UI can show its error.
          */
         post: operations["sync_tour_eoi_api_v1_tour_eoi_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Prashad */
+        get: operations["list_prashad_api_v1_tour_prashad__host___event_id__get"];
+        put?: never;
+        /** Create Prashad */
+        post: operations["create_prashad_api_v1_tour_prashad__host___event_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Available Areas */
+        get: operations["available_areas_api_v1_tour_prashad__host___event_id__areas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Prashad Roster */
+        get: operations["prashad_roster_api_v1_tour_prashad__host___event_id___session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Prashad */
+        post: operations["change_prashad_api_v1_tour_prashad__host___event_id___session_id__action_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/exclusions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Exclusions */
+        put: operations["update_exclusions_api_v1_tour_prashad__host___event_id___session_id__exclusions_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/passes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Print Prashad Passes */
+        post: operations["print_prashad_passes_api_v1_tour_prashad__host___event_id___session_id__passes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register Prashad */
+        post: operations["register_prashad_api_v1_tour_prashad__host___event_id___session_id__register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Prashad Report */
+        post: operations["save_prashad_report_api_v1_tour_prashad__host___event_id___session_id__reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Prashad Report */
+        delete: operations["delete_prashad_report_api_v1_tour_prashad__host___event_id___session_id__reports__report_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scan Prashad Pass */
+        post: operations["scan_prashad_pass_api_v1_tour_prashad__host___event_id___session_id__scan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tour-prashad/{host}/{event_id}/{session_id}/sevadars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Prashad Sevadars */
+        get: operations["search_prashad_sevadars_api_v1_tour_prashad__host___event_id___session_id__sevadars_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4735,6 +5175,13 @@ export interface components {
             /** Seva Area Id */
             seva_area_id?: string | null;
         };
+        /** AreaExclusions */
+        AreaExclusions: {
+            /** Excluded Area Ids */
+            excluded_area_ids: string[];
+            /** Version */
+            version: number;
+        };
         /**
          * AttendanceCaptureMethod
          * @enum {string}
@@ -5281,6 +5728,44 @@ export interface components {
         AttendanceVoidRequest: {
             /** Reason */
             reason: string;
+        };
+        /** Attendee */
+        Attendee: {
+            /**
+             * Age
+             * @description Age reached in the Prashad event year, when readable.
+             */
+            age?: number | null;
+            /** Areas */
+            areas: string[];
+            /** Checked In At */
+            checked_in_at?: string | null;
+            /** Gender */
+            gender?: ("M" | "F") | null;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Received At */
+            received_at?: string | null;
+            /** Registration Id */
+            registration_id?: string | null;
+            /** Relationship */
+            relationship?: string | null;
+            /**
+             * Review
+             * @default false
+             */
+            review: boolean;
+            /** Source Centre */
+            source_centre?: string | null;
+            /** Sponsor */
+            sponsor?: string | null;
+            /**
+             * Version
+             * @default 0
+             */
+            version: number;
         };
         /** AuditFilterOption */
         AuditFilterOption: {
@@ -6491,6 +6976,145 @@ export interface components {
              */
             total_proposals: number;
         };
+        /** DashboardCardCreate */
+        DashboardCardCreate: {
+            /** Chart Config */
+            chart_config?: string | null;
+            /**
+             * Chart Type
+             * @default table
+             */
+            chart_type: string;
+            /** Position */
+            position?: number | null;
+            /** Saved Query Id */
+            saved_query_id: string;
+            /** Tab Id */
+            tab_id?: string | null;
+            /** Tab Name */
+            tab_name?: string | null;
+        };
+        /** DashboardCardRead */
+        DashboardCardRead: {
+            /** Chart Config */
+            chart_config: string | null;
+            /** Chart Type */
+            chart_type: string;
+            /** Dashboard Id */
+            dashboard_id: string;
+            /** Id */
+            id: string;
+            /** Position */
+            position: number;
+            saved_query?: components["schemas"]["SavedQueryRead"] | null;
+            /** Saved Query Id */
+            saved_query_id: string;
+            /** Tab Id */
+            tab_id: string;
+        };
+        /** DashboardCardUpdate */
+        DashboardCardUpdate: {
+            /** Chart Config */
+            chart_config?: string | null;
+            /** Chart Type */
+            chart_type?: string | null;
+            /** Position */
+            position?: number | null;
+            /** Tab Id */
+            tab_id?: string | null;
+        };
+        /** DashboardCreate */
+        DashboardCreate: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+        };
+        /** DashboardRead */
+        DashboardRead: {
+            /**
+             * Card Count
+             * @default 0
+             */
+            card_count: number;
+            /**
+             * Card Names
+             * @default []
+             */
+            card_names: string[];
+            /** Created At */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** DashboardTabCreate */
+        DashboardTabCreate: {
+            /** Name */
+            name: string;
+        };
+        /** DashboardTabRead */
+        DashboardTabRead: {
+            /**
+             * Cards
+             * @default []
+             */
+            cards: components["schemas"]["DashboardCardRead"][];
+            /** Dashboard Id */
+            dashboard_id: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Position */
+            position: number;
+        };
+        /** DashboardTabUpdate */
+        DashboardTabUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Position */
+            position?: number | null;
+        };
+        /** DashboardUpdate */
+        DashboardUpdate: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name?: string | null;
+        };
+        /** DashboardWithCards */
+        DashboardWithCards: {
+            /**
+             * Cards
+             * @default []
+             */
+            cards: components["schemas"]["DashboardCardRead"][];
+            /** Created At */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Tabs
+             * @default []
+             */
+            tabs: components["schemas"]["DashboardTabRead"][];
+        };
         /**
          * DayRule
          * @description Which check-ins on a weekday count towards the attendance threshold.
@@ -6897,6 +7521,16 @@ export interface components {
             state?: components["schemas"]["AustralianState"] | null;
             /** Suburb */
             suburb: string;
+        };
+        /** FamilyGuest */
+        FamilyGuest: {
+            /** Name */
+            name: string;
+            /**
+             * Relationship
+             * @enum {string}
+             */
+            relationship: "Spouse" | "Child" | "Child’s spouse" | "Other";
         };
         /** FamilyItem */
         FamilyItem: {
@@ -7883,6 +8517,11 @@ export interface components {
             /** Sevadar Ids */
             sevadar_ids: string[];
         };
+        /** PassRequest */
+        PassRequest: {
+            /** Registration Ids */
+            registration_ids: string[];
+        };
         /** PasswordChangeRequest */
         PasswordChangeRequest: {
             /** Current Password */
@@ -8298,6 +8937,100 @@ export interface components {
          * @enum {string}
          */
         PlacementStatus: "ACTIVE" | "ENDED";
+        /** PrashadArea */
+        PrashadArea: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
+        /** PrashadPass */
+        PrashadPass: {
+            /** Code */
+            code: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "Sevadar" | "Family";
+            /** Name */
+            name: string;
+        };
+        /** PrashadReportCreate */
+        PrashadReportCreate: {
+            /** Name */
+            name: string;
+            settings: components["schemas"]["PrashadReportSettings"];
+        };
+        /** PrashadReportRead */
+        PrashadReportRead: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            settings: components["schemas"]["PrashadReportSettings"];
+            /** Version */
+            version: number;
+        };
+        /** PrashadReportSettings */
+        PrashadReportSettings: {
+            /**
+             * Age
+             * @enum {string}
+             */
+            age: "" | "Under 18" | "18–24" | "25–29" | "30–39" | "40–49" | "50–59" | "60+" | "Unknown";
+            /** Area */
+            area: string;
+            /** Centre */
+            centre: string;
+            /**
+             * Gender
+             * @enum {string}
+             */
+            gender: "" | "Female" | "Male" | "Unknown";
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "age" | "area" | "gender" | "kind" | "centre" | "relationship" | "status";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "" | "Sevadar" | "Family member";
+            /**
+             * Population
+             * @enum {string}
+             */
+            population: "Registered" | "Full roster" | "Not registered" | "Yet to arrive" | "All checked in" | "Awaiting Prashad" | "Received" | "Needs review";
+            /** Split */
+            split: ("age" | "area" | "gender" | "kind" | "centre" | "relationship" | "status") | "";
+        };
+        /** PrashadRoster */
+        PrashadRoster: {
+            /** People */
+            people: components["schemas"]["Attendee"][];
+            /** Reports */
+            reports: components["schemas"]["PrashadReportRead"][];
+            session: components["schemas"]["SessionInfo"];
+        };
+        /** PrashadSevadar */
+        PrashadSevadar: {
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Centre */
+            centre: string;
+            /** Name */
+            name: string;
+            /** Number */
+            number: number | null;
+            /** Registered */
+            registered: boolean;
+            /** Sevadar Id */
+            sevadar_id: string;
+        };
         /**
          * PrintFormat
          * @enum {string}
@@ -8416,11 +9149,52 @@ export interface components {
              */
             confirm_cancel_printed: boolean;
         };
+        /** QueryRunResult */
+        QueryRunResult: {
+            /** Columns */
+            columns: string[];
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: unknown[][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** QueryUsageRead */
+        QueryUsageRead: {
+            /** Chart Type */
+            chart_type: string;
+            /** Dashboard Id */
+            dashboard_id: string;
+            /** Dashboard Name */
+            dashboard_name: string;
+        };
         /**
          * RecommendedAction
          * @enum {string}
          */
         RecommendedAction: "KEEP" | "ROTATE" | "DISCONTINUE";
+        /** RegistrationAction */
+        RegistrationAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "check_in" | "distribute" | "undo_check_in" | "undo_distribution" | "reissue" | "cancel" | "unlink";
+            /** Registration Id */
+            registration_id: string;
+            /** Version */
+            version: number;
+        };
+        /** RegistrationRequest */
+        RegistrationRequest: {
+            /** Guests */
+            guests?: components["schemas"]["FamilyGuest"][];
+            /** Sevadars */
+            sevadars?: components["schemas"]["SevadarFamilyLink"][];
+            /** Sponsor */
+            sponsor: string;
+        };
         /**
          * ReprintReason
          * @enum {string}
@@ -9135,6 +9909,102 @@ export interface components {
             /** On Waitlist */
             on_waitlist: boolean;
         };
+        /** SavedQueryCreate */
+        SavedQueryCreate: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name: string;
+            /** Sql */
+            sql: string;
+        };
+        /** SavedQueryRead */
+        SavedQueryRead: {
+            /** Created At */
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Sql */
+            sql: string;
+            /** Updated At */
+            updated_at: string;
+            /** Updated By */
+            updated_by?: string | null;
+            /** Updated By Name */
+            updated_by_name?: string | null;
+            /**
+             * Used On
+             * @default []
+             */
+            used_on: components["schemas"]["QueryUsageRead"][];
+        };
+        /** SavedQueryUpdate */
+        SavedQueryUpdate: {
+            /** Description */
+            description?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Sql */
+            sql?: string | null;
+        };
+        /** ScanRequest */
+        ScanRequest: {
+            /** Code */
+            code: string;
+        };
+        /** SchemaTableRead */
+        SchemaTableRead: {
+            /** Columns */
+            columns: string[];
+            /** Name */
+            name: string;
+        };
+        /** SessionCreate */
+        SessionCreate: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Excluded Area Ids */
+            excluded_area_ids?: string[];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "sevadars_only" | "sevadars_and_family";
+            /** Name */
+            name: string;
+        };
+        /** SessionInfo */
+        SessionInfo: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Excluded Area Ids */
+            excluded_area_ids?: string[];
+            /** Id */
+            id: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "sevadars_only" | "sevadars_and_family";
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+        };
         /** SevaAreaCreate */
         SevaAreaCreate: {
             /** Event Type Id */
@@ -9773,6 +10643,16 @@ export interface components {
             /** Requires Expiry */
             requires_expiry?: boolean | null;
         };
+        /** SevadarFamilyLink */
+        SevadarFamilyLink: {
+            /**
+             * Relationship
+             * @enum {string}
+             */
+            relationship: "Spouse" | "Child" | "Child’s spouse" | "Other";
+            /** Sevadar Id */
+            sevadar_id: string;
+        };
         /** SevadarListItem */
         SevadarListItem: {
             /** Age */
@@ -10241,6 +11121,64 @@ export interface components {
          * @enum {string}
          */
         TitleEnum: "MR" | "MRS" | "MS" | "OTHER";
+        /** TodaysCountBreakdownResponse */
+        TodaysCountBreakdownResponse: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /** Checked In Today */
+            checked_in_today: number;
+            /** On Site Now */
+            on_site_now: number;
+            /**
+             * Slot Minutes
+             * @enum {integer}
+             */
+            slot_minutes: 30 | 60;
+            /** Slots */
+            slots: components["schemas"]["TodaysCountSlot"][];
+        };
+        /** TodaysCountResponse */
+        TodaysCountResponse: {
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /** Checked In Today */
+            checked_in_today: number;
+            /** On Site Now */
+            on_site_now: number;
+        };
+        /** TodaysCountSlot */
+        TodaysCountSlot: {
+            /** Check Ins */
+            check_ins: number;
+            /** Check Outs */
+            check_outs: number;
+            /** Checked In So Far */
+            checked_in_so_far: number;
+            /** Currently On Site */
+            currently_on_site: number;
+            /** In Progress */
+            in_progress: boolean;
+            /**
+             * Slot End
+             * Format: date-time
+             */
+            slot_end: string;
+            /** Slot End Zone */
+            slot_end_zone: string | null;
+            /**
+             * Slot Start
+             * Format: date-time
+             */
+            slot_start: string;
+            /** Slot Start Zone */
+            slot_start_zone: string | null;
+        };
         /** TopCandidateRead */
         TopCandidateRead: {
             /** Display Name */
@@ -10283,6 +11221,11 @@ export interface components {
             attendance_12m?: number | null;
             /** Availability */
             availability: string;
+            /**
+             * Available Dates
+             * @description Dates the applicant's own EOI confirms as available for the selected event.
+             */
+            available_dates?: string[];
             /** Display Name */
             display_name: string;
             /**
@@ -10294,6 +11237,11 @@ export interface components {
             external_reference_id: string | null;
             /** First Name */
             first_name?: string | null;
+            /**
+             * Gender
+             * @description Recorded SIMS gender; null when unknown or not readable.
+             */
+            gender?: ("M" | "F") | null;
             /**
              * Identity Mode
              * @enum {string}
@@ -10398,6 +11346,8 @@ export interface components {
             source_centre_name: string;
             /** Source Location Slug */
             source_location_slug?: string | null;
+            /** Sub Area Name */
+            sub_area_name?: string | null;
             /** Submission Id */
             submission_id: string;
             /** Target Id */
@@ -10450,8 +11400,12 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** Notes */
+            notes?: string | null;
             /** Required Count */
             required_count: number;
+            /** Sub Area Name */
+            sub_area_name?: string | null;
         };
         /** TourAllocationUpdate */
         TourAllocationUpdate: {
@@ -10477,6 +11431,11 @@ export interface components {
         TourAllocationWorkspace: {
             /** Assignments */
             assignments: components["schemas"]["TourAllocationRead"][];
+            /**
+             * Availability Dates
+             * @description Dates offered on the current allocation roster's EOI forms for this event.
+             */
+            availability_dates?: string[];
             /**
              * Can Publish Event Seva
              * @default false
@@ -11295,6 +12254,11 @@ export interface components {
         TourSevaHistoryEntry: {
             /** Area */
             area: string | null;
+            /**
+             * Sub Areas
+             * @description Distinct recorded sub-areas under this area in this year.
+             */
+            sub_areas?: string[];
             /** Year */
             year: number;
         };
@@ -16169,6 +17133,620 @@ export interface operations {
             };
         };
     };
+    list_dashboards_api_v1_reports_dashboard_dashboards_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardRead"][];
+                };
+            };
+        };
+    };
+    create_dashboard_api_v1_reports_dashboard_dashboards_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dashboard_api_v1_reports_dashboard_dashboards__dashboard_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardWithCards"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_dashboard_api_v1_reports_dashboard_dashboards__dashboard_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_dashboard_api_v1_reports_dashboard_dashboards__dashboard_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_card_api_v1_reports_dashboard_dashboards__dashboard_id__cards_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardCardCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardCardRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_card_api_v1_reports_dashboard_dashboards__dashboard_id__cards__card_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardCardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardCardRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_card_api_v1_reports_dashboard_dashboards__dashboard_id__cards__card_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+                card_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_tab_api_v1_reports_dashboard_dashboards__dashboard_id__tabs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardTabCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardTabRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_tab_api_v1_reports_dashboard_dashboards__dashboard_id__tabs__tab_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+                tab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_tab_api_v1_reports_dashboard_dashboards__dashboard_id__tabs__tab_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+                tab_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardTabUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardTabRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_saved_queries_api_v1_reports_dashboard_queries_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedQueryRead"][];
+                };
+            };
+        };
+    };
+    create_saved_query_api_v1_reports_dashboard_queries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedQueryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedQueryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_adhoc_query_api_v1_reports_dashboard_queries_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedQueryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryRunResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_saved_query_api_v1_reports_dashboard_queries__query_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedQueryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_saved_query_api_v1_reports_dashboard_queries__query_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavedQueryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedQueryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_saved_query_api_v1_reports_dashboard_queries__query_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_saved_query_api_v1_reports_dashboard_queries__query_id__export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV of the custom report's results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_saved_query_api_v1_reports_dashboard_queries__query_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueryRunResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_queryable_schema_api_v1_reports_dashboard_schema_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemaTableRead"][];
+                };
+            };
+        };
+    };
     get_induction_report_api_v1_reports_induction_get: {
         parameters: {
             query?: {
@@ -19918,6 +21496,57 @@ export interface operations {
             };
         };
     };
+    get_todays_count_api_v1_todays_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodaysCountResponse"];
+                };
+            };
+        };
+    };
+    get_todays_count_breakdown_api_v1_todays_count_breakdown_get: {
+        parameters: {
+            query?: {
+                slot_minutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TodaysCountBreakdownResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_tour_allocation_hosts_api_v1_tour_eoi_allocation_hosts_get: {
         parameters: {
             query?: never;
@@ -20865,6 +22494,426 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TourEoiRunRead"];
+                };
+            };
+        };
+    };
+    list_prashad_api_v1_tour_prashad__host___event_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_prashad_api_v1_tour_prashad__host___event_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    available_areas_api_v1_tour_prashad__host___event_id__areas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrashadArea"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prashad_roster_api_v1_tour_prashad__host___event_id___session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrashadRoster"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_prashad_api_v1_tour_prashad__host___event_id___session_id__action_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_exclusions_api_v1_tour_prashad__host___event_id___session_id__exclusions_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AreaExclusions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    print_prashad_passes_api_v1_tour_prashad__host___event_id___session_id__passes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PassRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrashadPass"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_prashad_api_v1_tour_prashad__host___event_id___session_id__register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_prashad_report_api_v1_tour_prashad__host___event_id___session_id__reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrashadReportRead"] | components["schemas"]["PrashadReportCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrashadReportRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_prashad_report_api_v1_tour_prashad__host___event_id___session_id__reports__report_id__delete: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scan_prashad_pass_api_v1_tour_prashad__host___event_id___session_id__scan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_prashad_sevadars_api_v1_tour_prashad__host___event_id___session_id__sevadars_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                host: "melbourne" | "sydney" | "perth";
+                event_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrashadSevadar"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

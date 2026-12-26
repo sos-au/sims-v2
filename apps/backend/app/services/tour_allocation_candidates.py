@@ -16,8 +16,8 @@ from sqlmodel import Session, col, select
 from app.core.config import Settings
 from app.core.tour_eoi_identity import is_card_reference
 from app.models.centre import AustralianState, Centre
-from app.models.sangat import Sangat, SangatStatus
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sangat import Sangat
+from app.models.sevadar import Sevadar
 from app.models.tour_allocation import TourAllocationContact
 from app.models.tour_allocation import TourHost as Destination
 from app.models.tour_eoi import TourEoiMatchStatus, TourEoiSubmission
@@ -367,6 +367,7 @@ def candidates(
     Resolve duplicate submissions *before* testing availability and access:
     a newer No or revoked EOI must never resurrect an older Yes. Rank by
     original submission time, matching the EOI page, with deterministic ties.
+    An existing SIMS match need not have active sevadar or person status at any host.
     """
     config = config or effective_settings(db)
     sub = TourEoiSubmission
@@ -426,8 +427,6 @@ def candidates(
         .join(source, source.id == col(sub.centre_id))
         .where(
             current_source_filter(config),
-            col(Sevadar.status) == SevadarStatus.ACTIVE,
-            col(Sangat.status) == SangatStatus.ACTIVE,
             col(Centre.is_active).is_(True),
             or_(_linked_profile_scope(destination, config), sydney_visitor),
         )
@@ -513,7 +512,7 @@ def _resolve_reviewed(
     """Only eligible EOIs can acquire an allocation-only profile; never expand the source pool.
 
     Native home/ID matching and source-local latest-response ranking happen first. Fail
-    closed if a later sync produces a competing native identity, a disabled profile, or
+    closed if a later sync produces a competing native identity, an ineligible profile, or
     an additional native response for this person in the same tour (even a newer No).
     """
     sub, contact = TourEoiSubmission, TourAllocationContact
@@ -539,7 +538,7 @@ def _resolve_reviewed(
                 if pid in reserved and reserved[pid] != sid:
                     resolved[sid] = None
         reviewed = db.execute(
-            sa_select(sub, contact, col(Sevadar.status), col(Sangat.status), col(home.is_active))
+            sa_select(sub, contact, col(home.is_active))
             .options(defer(col(sub.answers)), defer(col(sub.unavailable_dates)))
             .join(contact, col(contact.submission_id) == col(sub.id))
             .join(Sevadar, col(Sevadar.id) == col(contact.confirmed_sevadar_id))
@@ -561,16 +560,10 @@ def _resolve_reviewed(
         ):
             if pid:
                 claimants.setdefault(pid, set()).add(sid)
-        for row, overlay, role_status, person_status, active_home in reviewed:
+        for row, overlay, active_home in reviewed:
             pid = effective_person(row, overlay)
             resolved[row.id] = (
-                pid
-                if pid
-                and role_status == SevadarStatus.ACTIVE
-                and person_status == SangatStatus.ACTIVE
-                and active_home
-                and not (claimants.get(pid, set()) - {row.id})
-                else None
+                pid if pid and active_home and not (claimants.get(pid, set()) - {row.id}) else None
             )
     return [
         replace(person, sevadar_id=resolved[person.submission_id])

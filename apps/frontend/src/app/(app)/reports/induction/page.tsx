@@ -6,6 +6,11 @@
  * Compliance Report (/reports/certificates). Rows link to the sevadar's
  * Overview tab.
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -124,7 +129,7 @@ export default function InductionReportPage() {
           </p>
         </div>
         <Can permission="reports.induction.export" centreId={centreId}>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost"
             disabled={exporting || isLoading}
@@ -132,11 +137,11 @@ export default function InductionReportPage() {
           >
             <Icon name="download" style={{ width: 14, height: 14 }} />
             {exporting ? "Exporting…" : "Download CSV"}
-          </button>
+          </SimsActionButton>
         </Can>
       </div>
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <div className="list-toolbar">
           <div className="searchbar list-toolbar-search">
             <Icon name="search" />
@@ -157,43 +162,48 @@ export default function InductionReportPage() {
               </option>
             ))}
           </select>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={clearAllFilters}
           >
             Clear All
-          </button>
+          </SimsActionButton>
           <span className="muted list-toolbar-results">
             {summary
               ? `${rows.length.toLocaleString()} of ${summary.row_count.toLocaleString()} results`
               : ""}
           </span>
         </div>
-      </div>
+      </SimsSurface>
 
       {isError && (
-        <div className="empty card card-pad" style={{ marginBottom: 16 }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ marginBottom: 16 }}
+        >
           Could not load report.{" "}
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => void refetch()}
           >
             Retry
-          </button>
-        </div>
+          </SimsActionButton>
+        </SimsSurface>
       )}
-      {isLoading && <div className="empty card card-pad">Loading…</div>}
+      {isLoading && (
+        <SimsSurface className="empty card card-pad">Loading…</SimsSurface>
+      )}
       {!isLoading && !isError && rows.length === 0 && (
-        <div className="empty card card-pad">
+        <SimsSurface className="empty card card-pad">
           No sevadars match these filters.
-        </div>
+        </SimsSurface>
       )}
 
       {!isLoading && rows.length > 0 && (
-        <div className="card" style={{ overflow: "auto" }}>
-          <table className="tbl">
+        <SimsSurface className="card" style={{ overflow: "auto" }}>
+          <SimsRecordsTable className="tbl">
             <thead>
               <tr>
                 <th>Sevadar</th>
@@ -230,8 +240,8 @@ export default function InductionReportPage() {
                 );
               })}
             </tbody>
-          </table>
-        </div>
+          </SimsRecordsTable>
+        </SimsSurface>
       )}
     </div>
   );

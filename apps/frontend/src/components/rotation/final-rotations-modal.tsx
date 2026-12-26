@@ -6,6 +6,7 @@
  * to its coordinator) + a footer button for the full combined workbook
  * (Heads & 2ICs, one sheet per area, and the flat All Allocations list).
  */
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { Icon } from "@/components/icon";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -191,7 +192,7 @@ export function FinalRotationsModal({
           className="card-pad"
           style={{ borderTop: "1px solid var(--line)" }}
         >
-          <button
+          <SimsActionButton
             className="btn btn-primary"
             style={{ width: "100%" }}
             disabled={state["__all__"] === "loading"}
@@ -205,7 +206,7 @@ export function FinalRotationsModal({
                 (combined + all {areaNames.length} areas)
               </>
             )}
-          </button>
+          </SimsActionButton>
         </div>
       </DialogContent>
     </Dialog>

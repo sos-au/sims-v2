@@ -6,6 +6,11 @@
  * Bounded, site-scoped audit explorer with selective access evidence on
  * investigative queries and redacted CSV/JSON export (Plan 10 Package 4).
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import { ScrollCue } from "@/components/scroll-cue";
 import * as React from "react";
 import Link from "next/link";
@@ -147,7 +152,7 @@ function ActivityLogView() {
 
   if (!can("audit.read")) {
     return (
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ maxWidth: 520, margin: "40px auto", textAlign: "center" }}
       >
@@ -162,13 +167,13 @@ function ActivityLogView() {
           You need the <code>audit.read</code> permission to view the activity
           log.
         </p>
-      </div>
+      </SimsSurface>
     );
   }
 
   if (hasLegacyScope) {
     return (
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ maxWidth: 620, margin: "40px auto" }}
       >
@@ -177,7 +182,7 @@ function ActivityLogView() {
           Open History again from its record page to use its current human
           reference.
         </p>
-      </div>
+      </SimsSurface>
     );
   }
 
@@ -233,22 +238,22 @@ function ActivityLogView() {
           </p>
         </div>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <button
+          <SimsActionButton
             type="button"
             className="btn"
             disabled={!!exporting}
             onClick={() => void onExport("csv")}
           >
             {exporting === "csv" ? "Exporting…" : "Export CSV"}
-          </button>
-          <button
+          </SimsActionButton>
+          <SimsActionButton
             type="button"
             className="btn"
             disabled={!!exporting}
             onClick={() => void onExport("json")}
           >
             {exporting === "json" ? "Exporting…" : "Export JSON"}
-          </button>
+          </SimsActionButton>
         </div>
       </div>
 
@@ -270,7 +275,7 @@ function ActivityLogView() {
         </p>
       )}
 
-      <div className="card card-pad" style={{ marginBottom: 18 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 18 }}>
         {isRecordScoped && (
           <div
             className="row"
@@ -375,21 +380,21 @@ function ActivityLogView() {
             maxLength={64}
             onChange={(e) => setCorrelationId(e.target.value)}
           />
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={clearAllFilters}
           >
             Clear All
-          </button>
+          </SimsActionButton>
         </div>
-      </div>
+      </SimsSurface>
 
       {/* Eleven columns fit a 1440px screen; on a narrower one the table
           scrolls inside its card (see .activity-log-tbl). */}
-      <div className="card" style={{ overflow: "hidden" }}>
+      <SimsSurface className="card" style={{ overflow: "hidden" }}>
         <ScrollCue>
-          <table className="tbl activity-log-tbl">
+          <SimsRecordsTable className="tbl activity-log-tbl">
             <thead>
               <tr>
                 <th style={{ whiteSpace: "nowrap", minWidth: 150 }}>When</th>
@@ -445,9 +450,9 @@ function ActivityLogView() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </SimsRecordsTable>
         </ScrollCue>
-      </div>
+      </SimsSurface>
 
       {offsetLimitReached && (
         <p className="faint" style={{ marginTop: 12 }} role="status">
@@ -468,15 +473,15 @@ function ActivityLogView() {
         <span className="faint" style={{ fontSize: 12 }}>
           Page {page} of {pageCount}
         </span>
-        <button
+        <SimsActionButton
           type="button"
           className="btn"
           disabled={offset <= 0 || isLoading}
           onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
         >
           Previous
-        </button>
-        <button
+        </SimsActionButton>
+        <SimsActionButton
           type="button"
           className="btn"
           disabled={
@@ -489,7 +494,7 @@ function ActivityLogView() {
           }
         >
           Next
-        </button>
+        </SimsActionButton>
       </div>
     </div>
   );

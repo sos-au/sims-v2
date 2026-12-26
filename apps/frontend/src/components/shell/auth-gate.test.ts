@@ -30,6 +30,7 @@ describe("landingPath", () => {
     for (const path of [
       "/tour-eoi",
       "/tour-eoi/allocation",
+      "/tour-prashad",
       "/tour-eoi/allocation/sydney/event-123",
     ])
       expect(isTourWorkspacePath(path)).toBe(true);
@@ -80,6 +81,22 @@ describe("landingPath for the attendance import", () => {
     expect(landingPath(permissions([]), false, anywhere)).toBe(
       "/attendance-intake",
     );
+  });
+});
+
+describe("landingPath for today's count", () => {
+  const breakdown = permissions(["todays_count.breakdown"]);
+
+  it("lands on the page only with the breakdown on the database centre", () => {
+    expect(landingPath(breakdown, false, permissions([]))).toBe("/settings");
+    expect(landingPath(permissions([]), false, breakdown)).toBe(
+      "/todays_count",
+    );
+  });
+
+  it("prefers any other workspace", () => {
+    const both = permissions(["todays_count.breakdown", "sevadar.read"]);
+    expect(landingPath(both, false, both)).toBe("/sevadars");
   });
 });
 

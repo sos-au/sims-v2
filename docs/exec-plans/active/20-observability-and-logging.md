@@ -9,7 +9,8 @@ Authority/spec: [Spec 12](../../product-specs/12-audit-history.md),
 [architecture security boundaries](../../architecture.md#security-boundaries)
 Scope label: reliability/security
 Approval evidence:
-Feature branch:
+Feature branch: `fix/backend-pool-and-logging` (shared log format and request log,
+December 2026)
 
 ## Purpose
 
@@ -26,6 +27,10 @@ not part of this stage.
 - [ ] Backend structured logging package complete.
 - [ ] Packaged local log rotation and support-bundle evidence complete.
 - [x] Remote telemetry export deferred to a future hosted-solution plan.
+- [x] Shared plain-text log format, `LOG_LEVEL`, one request line per request,
+  `/health` database check and the 200-connection limit delivered on
+  `fix/backend-pool-and-logging` (owner decisions 3-19 Dec 2026, see Decision
+  Log).
 
 ## Discoveries
 
@@ -49,6 +54,24 @@ not part of this stage.
 | 2026-07-30 | Default local profile has no remote telemetry export. | Centre laptop/server deployments may contain sensitive local data and no cloud-processing approval exists. | If approved, remote Sentry/Loki/OTel export needs explicit profile approval. |
 | 2026-07-30 | Remove telemetry export from this plan's delivery scope. | Initial local release needs safe local logging and support bundles only. | Reconsider remote export only in a future hosted-solution plan with provider, retention, tenancy and privacy approval. |
 
+## Decision Log
+
+Owner decisions for `fix/backend-pool-and-logging`. Where they disagree with an
+earlier proposal in this plan, these decisions apply.
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-03 | In every deployment each record starts with one plain-text line: `<time> <LEVEL> <logger>: <message>`. A traceback or a multi-line message continues on the lines below it. Time is ISO 8601 local time with milliseconds and offset, for example `2026-12-03T19:40:12.345+11:00 INFO sims.request: GET /api/v1/users/me 200 12ms`. No JSON lines. | Docker and the Windows package get one timestamped format that an operator reads directly. |
+| 2026-12-03 | A request line holds the method, the request path, the status and the time taken. The path is percent-encoded, so an encoded newline cannot write a second, forged line. No route templates. Query strings, headers, cookies and bodies are never written. | The query string can hold names and search terms. |
+| 2026-12-03 | `LOG_LEVEL` is `DEBUG`, `INFO`, `WARNING` or `ERROR`, default `INFO`; case does not matter. Any other value stops start-up with the settings error. Docker sets it from `SIMS_LOG_LEVEL`. | A wrong value fails loudly instead of being ignored. |
+| 2026-12-03 | A server error, a failed request or a request of 2000 ms or more is a `WARNING` line. `/health` writes a line only when it is slow or fails. `/health` runs `SELECT 1` through the application's own connection pool. | Slow and failed requests stand out, and health polling does not bury the request lines. |
+| 2026-12-03 | Log times come from the machine clock, never from the database. Docker sets `TZ` from `SIMS_TZ` (default `UTC`). The Windows package uses the PC's time zone. | Log times match the server clock. |
+| 2026-12-04 | The backend answers 503 at once at 200 open connections (uvicorn `limit_concurrency`). That request gets no request line; uvicorn writes a `WARNING` with `Exceeded concurrency limit.`. | The SQLite pool has no cap of its own (`max_overflow=-1`), so the server caps open connections. |
+| 2026-12-05 | A download that the client stops early gets the note ` client left early` on its request line. | A stopped download can be told apart from a finished one. |
+| 2026-12-12 | Windows package: an invalid setting is logged without its value, and SIMS exits with code 1. A failure in the frozen start-up preparation or in `main()` is logged and then raised again. | The package's error dialog can show input values. A hand-run `--backup` or `--restore` has no other sign that it failed. |
+| 2026-12-19 | The invalid-setting message names `backend\sims-config.env`, the data-folder `.env` and a Windows environment variable with the same name. | Settings have no prefix, so a `LOG_LEVEL` set by another program overrides both files. |
+| 2026-12-19 | The backend never echoes SQL, in any deployment. | SQL text and values (names, search terms) never reach a log. |
+
 ## Non-goals
 
 - Replacing the Plan 10 audit writer or append-only audit journal.
@@ -62,11 +85,10 @@ not part of this stage.
 
 - Application code uses module loggers or a thin typed event helper; no direct
   `print`, stdout/stderr writes or ad hoc file writes in runtime modules.
-- Operational logs use stable, bounded JSON fields compatible with OTel naming
-  where useful: timestamp, severity, event name, service/app version,
-  environment, request ID, optional trace ID, route template, status, duration
-  and outcome.
-- Use route templates, not raw URLs. Never log search query values, names, phone
+- Operational logs use the plain-text line format in the Decision Log
+  (2026-12-03), not JSON fields.
+- Request lines use the request path, percent-encoded, without the query string
+  (Decision Log, 2026-12-03). Never log search query values, names, phone
   numbers, email, addresses, raw filenames, signed URLs, session cookies, CSRF
   values, access tokens, passwords, database URLs, encryption keys or QR/card
   bearer values.
@@ -74,11 +96,13 @@ not part of this stage.
   caller-controlled values never establish actor identity.
 - Redaction happens before formatting and again at export boundaries. Tests cover
   nested dictionaries, exception text, URLs and headers.
-- Containers emit JSONL to stdout/stderr and require Docker/host log-driver size
-  and retention caps in Compose/runtime evidence. The app must not fill the
-  database/media disk with unbounded logs.
-- Packaged profiles store rotated logs under the stable SIMS data directory, not
-  inside the replaceable app package and not inside `media/`.
+- Containers write these lines to stdout/stderr. `deploy/compose.yml` caps each
+  service's Docker log at 10 MiB × 5 files (`json-file` driver). The app must not
+  fill the database/media disk with unbounded logs.
+- Packaged profiles store rotated logs under the stable SIMS data directory: the
+  Windows package writes `<data dir>/logs/sims-backend.log`, UTF-8, 10 MiB per
+  file: the current file plus 5 older ones. Logs are not inside the replaceable
+  app package and not inside `media/`.
 
 ## Ordered Packages
 
@@ -90,15 +114,19 @@ runbook. No route behaviour changes except logging configuration.
 First red: schema validation, duplicate handler, CR/LF injection, sensitive-field
 redaction, bounded field and logging-failure tests fail against current runtime.
 
-Implement root/Uvicorn/SQLAlchemy logger configuration, event names, severity
-rules, field length caps, redaction registry and JSONL renderer. Human-readable
-development output may be opt-in only.
+Implement event names, severity rules, field length caps and the redaction
+registry. The shared plain-text format and the root logger set-up already exist
+(`apps/backend/app/core/log_setup.py`). `apps/backend/app/serve.py` and
+`apps/backend/run_backend.py` start uvicorn with `log_config=None` and no access
+log. There is no JSONL renderer.
 
 ### Package 2: Request Context and Failure Visibility
 
-Add middleware for request ID, safe trace context, route template, status and
-duration. Add exception, database-lock/timeout, storage-failure and policy-denial
-events without changing authorisation decisions.
+Add a request ID and safe trace context. The request line with method, path,
+status and duration already exists (`apps/backend/app/core/request_log.py`); it
+keeps the percent-encoded request path, not a route template. Add exception,
+database-lock/timeout, storage-failure and policy-denial events without changing
+authorisation decisions.
 
 ### Package 3: Domain and Audit Correlation
 
@@ -110,7 +138,9 @@ store audit event IDs only, not duplicated sensitive audit payload.
 
 Add rotated local logs, retention, owner-only permission checks and a bounded
 redacted support-bundle command or UI action. The support bundle excludes
-database/media content by default and includes a checksum manifest.
+database/media content by default and includes a checksum manifest. The Windows
+package already rotates `sims-backend.log` (see Context and Contracts); retention,
+permission checks and the support bundle remain.
 
 ### Package 5: Hosted Telemetry Export (Deferred)
 
@@ -135,8 +165,8 @@ credentials must fail closed.
 
 - Backend: `.env.test` migration/full pytest, Ruff, mypy and targeted
   observability tests pass with zero unexpected skips.
-- Log output is parseable JSONL and contains no known secret/PII samples under
-  positive and negative tests.
+- Each log record starts with a line in the shared plain-text format and contains
+  no known secret/PII samples under positive and negative tests.
 - Request correlation exists for success, denial, validation failure and
   unhandled exception paths where a route can be determined.
 - Rotation, retention, permissions, restart recovery and disk-full behaviour are

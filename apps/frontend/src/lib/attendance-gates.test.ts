@@ -36,15 +36,18 @@ describe("attendance permission gates", () => {
     }
   });
 
-  it("keeps temporary cards on attendance.import on their own page", () => {
+  it("gates the temporary profile screen on the temporary_profile codes", () => {
     const page = read("temporary-cards/page.tsx");
     const row = lib("../components/temporary-cards/temporary-subject-row.tsx");
-    expect(row).toContain('<Can permission="attendance.import"');
+    expect(row).toContain('<Can permission="temporary_profile.write"');
     expect(page).toContain("TemporarySubjectRow");
     const sidebar = lib("../components/shell/sidebar.tsx");
     expect(sidebar).toMatch(
-      /label: "Temporary cards",\s+icon: "id",\s+perm: "attendance.import"/,
+      /label: "Temporary cards",\s+icon: "id",\s+homeCentrePerm: \["temporary_profile.read", "temporary_profile.write"\]/,
     );
+    for (const src of [page, row, sidebar]) {
+      expect(src).not.toContain('"attendance.import"');
+    }
   });
 
   it("shows the import menu item and landing only for attendance_import.read", () => {

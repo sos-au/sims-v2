@@ -13,6 +13,12 @@
  * for the EOI centre. The EOI centre is fixed by the backend, so the centre
  * switcher does not apply.
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  SectionSurface as SimsSectionSurface,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { Icon } from "@/components/icon";
@@ -62,6 +68,7 @@ import {
   DEFAULT_CENTRE_NAME,
   EOI_SEGMENTS,
   GENDER_OPTS,
+  EOI_PEOPLE_PAGE_SIZE,
   MATCH_OPTS,
   SEVA_CATEGORY_OPTS,
   SORT_OPTS,
@@ -98,7 +105,6 @@ import {
 } from "@/lib/tour-eoi";
 import { formatDisplayDate } from "@/lib/utils";
 
-const PAGE_SIZE = 50;
 // The backend rejects longer searches with a 422 (`Query(max_length=100)`).
 const SEARCH_MAX_LENGTH = 100;
 const DANGER_INK = "oklch(0.46 0.14 25)";
@@ -178,14 +184,14 @@ function AreaBreakdown({
         <div className="faint" style={{ fontSize: 13 }}>
           Could not load the Satsang area breakdown.
         </div>
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost btn-sm"
           style={{ marginTop: 10 }}
           onClick={onRetry}
         >
           Retry
-        </button>
+        </SimsActionButton>
       </div>
     );
   } else if (!data.status.last_success_at) {
@@ -209,7 +215,7 @@ function AreaBreakdown({
   } else {
     content = (
       <div style={{ overflowX: "auto", margin: "0 -18px -14px" }}>
-        <table className="tbl" style={{ minWidth: 640 }}>
+        <SimsRecordsTable className="tbl" style={{ minWidth: 640 }}>
           <thead>
             <tr>
               <th>Satsang area</th>
@@ -251,14 +257,14 @@ function AreaBreakdown({
                 </td>
                 {onViewArea && (
                   <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                    <button
+                    <SimsActionButton
                       type="button"
                       className="btn btn-ghost btn-sm"
                       onClick={() => onViewArea(row.area, "all")}
                     >
                       View all
-                    </button>{" "}
-                    <button
+                    </SimsActionButton>{" "}
+                    <SimsActionButton
                       type="button"
                       className="btn btn-ghost btn-sm"
                       disabled={row.missing === 0}
@@ -269,19 +275,19 @@ function AreaBreakdown({
                         name="chevRight"
                         style={{ width: 14, height: 14 }}
                       />
-                    </button>
+                    </SimsActionButton>
                   </td>
                 )}
               </tr>
             ))}
           </tbody>
-        </table>
+        </SimsRecordsTable>
       </div>
     );
   }
 
   return (
-    <section
+    <SimsSectionSurface
       className="card card-pad"
       aria-labelledby="satsang-coverage-title"
       style={{ marginBottom: 16 }}
@@ -313,7 +319,7 @@ function AreaBreakdown({
         </span>
       </div>
       <div style={{ marginTop: 14 }}>{content}</div>
-    </section>
+    </SimsSectionSurface>
   );
 }
 
@@ -898,8 +904,8 @@ function TourEoiReport({
     ...age,
     answers,
     sort,
-    offset: page * PAGE_SIZE,
-    limit: PAGE_SIZE,
+    offset: page * EOI_PEOPLE_PAGE_SIZE,
+    limit: EOI_PEOPLE_PAGE_SIZE,
     enabled: allowed,
   });
   const coverage = useTourEoiCoverage({ enabled: allowed, host, accessKey });
@@ -984,15 +990,15 @@ function TourEoiReport({
   );
 
   // A sync can remove rows; step back if the current page no longer exists.
-  if (list.data && page > 0 && page * PAGE_SIZE >= total) {
-    setPage(Math.max(0, Math.ceil(total / PAGE_SIZE) - 1));
+  if (list.data && page > 0 && page * EOI_PEOPLE_PAGE_SIZE >= total) {
+    setPage(Math.max(0, Math.ceil(total / EOI_PEOPLE_PAGE_SIZE) - 1));
   }
 
   if (meLoading) return null;
 
   if (!allowed) {
     return (
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ maxWidth: 520, margin: "40px auto", textAlign: "center" }}
       >
@@ -1007,7 +1013,7 @@ function TourEoiReport({
           You need the <code>tour_eoi.read</code> permission to view{" "}
           {centreName} tour EOIs.
         </p>
-      </div>
+      </SimsSurface>
     );
   }
 
@@ -1079,7 +1085,7 @@ function TourEoiReport({
       ?.status === 403;
 
   return (
-    <div className="page page-wide fade-in field-sheet field-sheet-list">
+    <div className="page page-wide fade-in">
       <div className="page-head">
         <div>
           <div className="eyebrow">{centreName} · Tour EOIs</div>
@@ -1106,7 +1112,7 @@ function TourEoiReport({
           )}
           {!host && (
             <Can permission="tour_eoi.sync" centreId={eoiCentre?.id ?? null}>
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-primary"
                 onClick={() => refresh.mutate()}
@@ -1122,14 +1128,14 @@ function TourEoiReport({
                   className={refresh.isPending ? "animate-spin" : undefined}
                 />
                 {refresh.isPending ? "Refreshing…" : "Refresh now"}
-              </button>
+              </SimsActionButton>
             </Can>
           )}
         </div>
       </div>
 
       {loadFailed && loadForbidden ? (
-        <div
+        <SimsSurface
           className="card card-pad"
           style={{ maxWidth: 520, margin: "40px auto", textAlign: "center" }}
         >
@@ -1144,7 +1150,7 @@ function TourEoiReport({
             Tour EOIs are only visible to users with access to the {centreName}{" "}
             centre.
           </p>
-        </div>
+        </SimsSurface>
       ) : (
         <>
           {status?.stale && (status.last_success_at || status.last_run) && (
@@ -1216,7 +1222,7 @@ function TourEoiReport({
           ) : (
             <>
               {/* filters */}
-              <div
+              <SimsSurface
                 className="card card-pad col"
                 style={{ gap: 12, marginBottom: 16 }}
               >
@@ -1465,13 +1471,13 @@ function TourEoiReport({
                     />
                   </button>
                   {anyControlSet && (
-                    <button
+                    <SimsActionButton
                       type="button"
                       className="btn btn-ghost btn-sm"
                       onClick={clearFilters}
                     >
                       Clear filters
-                    </button>
+                    </SimsActionButton>
                   )}
                 </div>
 
@@ -1501,7 +1507,7 @@ function TourEoiReport({
                     ))}
                   </div>
                 )}
-              </div>
+              </SimsSurface>
 
               {neverSynced && (
                 <div
@@ -1555,7 +1561,7 @@ function TourEoiReport({
                 </div>
                 <Pagination
                   page={page}
-                  pageSize={PAGE_SIZE}
+                  pageSize={EOI_PEOPLE_PAGE_SIZE}
                   total={total}
                   isFetching={isFetching}
                   onPage={setPage}
@@ -1563,8 +1569,8 @@ function TourEoiReport({
                 />
               </div>
 
-              <div className="card" style={{ overflowX: "auto" }}>
-                <table className="tbl">
+              <SimsSurface className="card" style={{ overflowX: "auto" }}>
+                <SimsRecordsTable className="tbl">
                   <thead>
                     <tr>
                       <th>Name</th>
@@ -1609,22 +1615,22 @@ function TourEoiReport({
                             className="row"
                             style={{ gap: 8, justifyContent: "center" }}
                           >
-                            <button
+                            <SimsActionButton
                               type="button"
                               className="btn btn-ghost btn-sm"
                               onClick={() => void list.refetch()}
                               disabled={isFetching}
                             >
                               {isFetching ? "Retrying…" : "Retry"}
-                            </button>
+                            </SimsActionButton>
                             {filtersActive && (
-                              <button
+                              <SimsActionButton
                                 type="button"
                                 className="btn btn-ghost btn-sm"
                                 onClick={clearFilters}
                               >
                                 Clear filters
-                              </button>
+                              </SimsActionButton>
                             )}
                           </div>
                         }
@@ -1640,13 +1646,13 @@ function TourEoiReport({
                           title={`No matching ${peopleLabel}`}
                           body="No one matches these filters."
                           action={
-                            <button
+                            <SimsActionButton
                               type="button"
                               className="btn btn-ghost btn-sm"
                               onClick={clearFilters}
                             >
                               Clear filters
-                            </button>
+                            </SimsActionButton>
                           }
                         />
                       ) : (
@@ -1785,7 +1791,7 @@ function TourEoiReport({
                               </>
                             )}
                             <td style={{ width: 36, textAlign: "right" }}>
-                              <button
+                              <SimsActionButton
                                 type="button"
                                 className="btn btn-ghost btn-sm"
                                 aria-label={
@@ -1808,7 +1814,7 @@ function TourEoiReport({
                                     transition: "transform 120ms",
                                   }}
                                 />
-                              </button>
+                              </SimsActionButton>
                             </td>
                           </tr>
                           {open && (
@@ -1877,12 +1883,12 @@ function TourEoiReport({
                       );
                     })}
                   </tbody>
-                </table>
-              </div>
+                </SimsRecordsTable>
+              </SimsSurface>
 
               <Pagination
                 page={page}
-                pageSize={PAGE_SIZE}
+                pageSize={EOI_PEOPLE_PAGE_SIZE}
                 total={total}
                 isFetching={isFetching}
                 onPage={setPage}

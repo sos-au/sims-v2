@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 
 const MASTER_WIDTH = 800;
@@ -491,21 +492,21 @@ export function HeadshotEditor({
               className="row"
               style={{ justifyContent: "flex-end", gap: 8, marginTop: 18 }}
             >
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost"
                 onClick={closeEditor}
               >
                 Cancel
-              </button>
-              <button
+              </SimsActionButton>
+              <SimsActionButton
                 type="button"
                 className="btn btn-primary"
                 onClick={confirmCrop}
                 disabled={!imageSize}
               >
                 Use this crop
-              </button>
+              </SimsActionButton>
             </div>
           </div>
         </div>

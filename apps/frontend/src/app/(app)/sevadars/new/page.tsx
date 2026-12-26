@@ -12,7 +12,12 @@
  *  - Languages       (multi-select controls, sent as language_ids)
  *  - Certificates    (repeatable rows, sent as {certificate_type_id, id_number, expiry_date})
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
+import { CheckboxField, Field, inputStyle } from "@/components/primitives";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { feedback } from "@/lib/feedback";
@@ -49,16 +54,6 @@ import {
 } from "@/lib/sevadar-contact-utils";
 import { getTodayIsoDate } from "@/lib/utils";
 
-const inputStyle: React.CSSProperties = {
-  border: "1px solid var(--line-strong)",
-  borderRadius: 9,
-  padding: "9px 12px",
-  fontSize: 14,
-  color: "var(--ink)",
-  background: "var(--surface)",
-  outline: "none",
-  width: "100%",
-};
 const FAMILY_OPTION_LIMIT = 50;
 type FamilyMode = "existing" | "new";
 
@@ -129,93 +124,6 @@ function duplicateReviewDetail(error: unknown): {
   };
 }
 
-function Field({
-  label,
-  required,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="col" style={{ gap: 6 }}>
-      <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-soft)" }}>
-        {label}
-        {required && (
-          <span aria-hidden="true" style={{ color: "var(--danger)" }}>
-            {" "}
-            *
-          </span>
-        )}
-        {required && <span className="sr-only"> (required)</span>}
-      </span>
-      {children}
-    </label>
-  );
-}
-
-/** A labelled checkbox toggle styled to match the design language. */
-function Toggle({
-  label,
-  checked,
-  onChange,
-  style,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  style?: React.CSSProperties;
-}) {
-  return (
-    <label
-      className="row"
-      style={{
-        gap: 10,
-        cursor: "pointer",
-        padding: "10px 12px",
-        borderRadius: 10,
-        // Contains the visually hidden checkbox below. Without it the absolute
-        // input resolves against an ancestor, and focusing it on click makes
-        // the browser scroll that position into view — which jumped the page
-        // hundreds of pixels into empty space.
-        position: "relative",
-        border: "1px solid " + (checked ? "var(--indigo-tint)" : "var(--line)"),
-        background: checked ? "var(--indigo-tint2)" : "var(--surface)",
-        boxSizing: "border-box",
-        ...style,
-      }}
-    >
-      <span
-        aria-hidden
-        style={{
-          display: "inline-grid",
-          placeItems: "center",
-          width: 22,
-          height: 22,
-          borderRadius: 6,
-          flexShrink: 0,
-          background: checked ? "var(--indigo)" : "var(--paper-2)",
-          color: checked ? "white" : "var(--line-strong)",
-          border:
-            "1px solid " + (checked ? "var(--indigo)" : "var(--line-strong)"),
-        }}
-      >
-        {checked && <Icon name="check" style={{ width: 14, height: 14 }} />}
-      </span>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        style={{ position: "absolute", opacity: 0, width: 0, height: 0 }}
-      />
-      <span style={{ fontSize: 13.5, fontWeight: 700, color: "var(--ink)" }}>
-        {label}
-      </span>
-    </label>
-  );
-}
-
 export default function AddSevadarPage() {
   const searchParams = useSearchParams();
   const sangatId = searchParams.get("sangat_id");
@@ -226,9 +134,12 @@ export default function AddSevadarPage() {
   if (sangatId && (prefillLoading || !prefill)) {
     return (
       <div className="page fade-in">
-        <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ padding: "60px 30px" }}
+        >
           <span className="faint">Loading…</span>
-        </div>
+        </SimsSurface>
       </div>
     );
   }
@@ -575,7 +486,7 @@ function AddSevadarForm({
       )}
 
       {/* 1. Personal details */}
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
           Personal details
         </h2>
@@ -670,7 +581,7 @@ function AddSevadarForm({
             />
           </Field>
         </div>
-      </div>
+      </SimsSurface>
       {/* 2. Parent and other emergency contacts */}
 
       <SevadarContactFields
@@ -684,13 +595,13 @@ function AddSevadarForm({
         onRemoveOther={removeOtherContact}
       />
       {/* 3. Sevadar details */}
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 16 }}>
           Sevadar details
         </h2>
         <div className="task8-form-grid">
           <div style={{ alignSelf: "end", width: "100%" }}>
-            <Toggle
+            <CheckboxField
               label="Is initiated"
               checked={!!form.is_initiated}
               onChange={(v) => set("is_initiated", v)}
@@ -745,7 +656,7 @@ function AddSevadarForm({
           {/* The toggle sits level with the date input beside it, which
               carries a label above itself. */}
           <div style={{ alignSelf: "end", width: "100%" }}>
-            <Toggle
+            <CheckboxField
               label="Induction completed"
               checked={!!form.induction_completed}
               onChange={(v) => set("induction_completed", v)}
@@ -767,7 +678,7 @@ function AddSevadarForm({
         </div>
 
         <div style={{ marginTop: 16 }}>
-          <Toggle
+          <CheckboxField
             label="On the seva waitlist"
             checked={!!form.on_waitlist}
             onChange={(v) => {
@@ -799,10 +710,10 @@ function AddSevadarForm({
             />
           </Field>
         </div>
-      </div>
+      </SimsSurface>
 
       {/* 4. Languages */}
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
           Languages
         </h2>
@@ -816,10 +727,10 @@ function AddSevadarForm({
           isLoading={languagesLoading}
           isError={languagesError}
         />
-      </div>
+      </SimsSurface>
 
       {/* 5. Certificates */}
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <div
           className="row"
           style={{ justifyContent: "space-between", marginBottom: 4 }}
@@ -827,13 +738,13 @@ function AddSevadarForm({
           <h2 className="sec" style={{ fontSize: 14 }}>
             Certificates &amp; licences
           </h2>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-soft btn-sm"
             onClick={addCert}
           >
             <Icon name="plus" /> Add certificate
-          </button>
+          </SimsActionButton>
         </div>
         <p className="faint" style={{ fontSize: 12.5, margin: "0 0 14px" }}>
           Each row records a certificate type, its reference number, and expiry.
@@ -915,7 +826,7 @@ function AddSevadarForm({
                     <option value="VERIFIED">Verified</option>
                   </select>
                 </Field>
-                <button
+                <SimsActionButton
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => removeCert(row.key)}
@@ -923,12 +834,12 @@ function AddSevadarForm({
                   style={{ height: 38 }}
                 >
                   <Icon name="x" />
-                </button>
+                </SimsActionButton>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </SimsSurface>
 
       <DuplicateReviewDialog
         open={duplicateCandidate !== null}
@@ -959,7 +870,7 @@ function AddSevadarForm({
 
       {/* 6. Household */}
       {!sangatId ? (
-        <div className="card card-pad" style={{ marginBottom: 16 }}>
+        <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
           <h2 className="sec" style={{ fontSize: 14, marginBottom: 4 }}>
             Household
           </h2>
@@ -1037,13 +948,13 @@ function AddSevadarForm({
                 Existing family lookup unavailable. Retry before selecting an
                 existing family.
               </p>
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() => void retryFamilyLookup()}
               >
                 Retry lookup
-              </button>
+              </SimsActionButton>
             </div>
           ) : null}
           {!familyLookupError && families.length >= FAMILY_OPTION_LIMIT ? (
@@ -1086,7 +997,7 @@ function AddSevadarForm({
               </div>
             </div>
           )}
-        </div>
+        </SimsSurface>
       ) : null}
 
       {/* sticky footer */}
@@ -1105,14 +1016,14 @@ function AddSevadarForm({
         <Link className="btn btn-ghost" href="/sevadars">
           Cancel
         </Link>
-        <button
+        <SimsActionButton
           className="btn btn-primary"
           disabled={!canSave || register.isPending}
           onClick={onSave}
         >
           <Icon name="plus" />{" "}
           {register.isPending ? "Creating…" : "Create sevadar"}
-        </button>
+        </SimsActionButton>
       </div>
     </div>
   );

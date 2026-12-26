@@ -26,6 +26,8 @@ NEW_CODES = {
     "attendance.edit",
     "attendance.approve",
 }
+# Revision 0170 removes attendance.import from the live catalogue.
+LIVE_CODES = NEW_CODES - {"attendance.import"}
 OLD_TEXT = "Record and edit sevadar attendance"
 
 
@@ -41,7 +43,7 @@ def test_builtin_matrix() -> None:
     admin = ROLE_PERMISSIONS[Role.CENTRE_ADMIN]
     assert {
         "attendance.read",
-        *NEW_CODES,
+        *LIVE_CODES,
         "attendance.delete",
         "attendance.export",
     } <= admin
@@ -53,13 +55,12 @@ def test_builtin_matrix() -> None:
     assert _attendance(Role.VIEWER) == {"attendance.read"}
     assert _attendance(Role.NATIONAL_VIEWER) == {"attendance.read"}
     assert ROLE_PERMISSIONS[Role.QR_CHECKIN] == {"attendance.qr"}
-    assert NEW_CODES <= ROLE_PERMISSIONS[Role.NATIONAL_ADMIN]
+    assert LIVE_CODES <= ROLE_PERMISSIONS[Role.NATIONAL_ADMIN]
 
 
 def test_new_permission_texts() -> None:
     assert PERMISSIONS["attendance.qr"] == "Check sevadars in and out by scanning their QR code"
     assert PERMISSIONS["attendance.manual"] == "Record sevadar attendance by hand"
-    assert PERMISSIONS["attendance.import"] == "Import attendance files and publish matched rows"
     assert PERMISSIONS["attendance.edit"] == "Correct existing attendance records"
     assert PERMISSIONS["attendance.approve"] == (
         "Approve or reject manual attendance that needs review"

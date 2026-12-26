@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  SectionSurface as SimsSectionSurface,
+} from "@/components/ui/material-controls";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { Pagination } from "@/components/pagination";
@@ -36,7 +41,7 @@ export function GuestReconciliation({ host }: { host: TourHost }) {
   if (results.data && page > 0 && page * guestPageSize >= total)
     setPage(Math.max(0, Math.ceil(total / guestPageSize) - 1));
   return (
-    <section className={`card card-pad ${styles.section}`}>
+    <SimsSectionSurface className={`card card-pad ${styles.section}`}>
       <h2>Guest EOI reconciliation</h2>
       <p className="muted">
         A guest can be allocated without a SIMS match. To add local attendance
@@ -59,19 +64,19 @@ export function GuestReconciliation({ host }: { host: TourHost }) {
       {results.isError ? (
         <p role="alert">
           Could not load guest EOIs.{" "}
-          <button
+          <SimsActionButton
             className="btn btn-ghost btn-sm"
             onClick={() => void results.refetch()}
           >
             Retry guest list
-          </button>
+          </SimsActionButton>
         </p>
       ) : !results.data ? (
         <p role="status">Loading guest EOIs…</p>
       ) : results.data.items.length ? (
         <>
           <div className={styles.scroll}>
-            <table className="tbl">
+            <SimsRecordsTable className="tbl">
               <thead>
                 <tr>
                   <th>Guest</th>
@@ -95,18 +100,18 @@ export function GuestReconciliation({ host }: { host: TourHost }) {
                       {g.is_linked && !g.sevadar_id ? (
                         "—"
                       ) : (
-                        <button
+                        <SimsActionButton
                           className="btn btn-ghost btn-sm"
                           onClick={() => setReview(g)}
                         >
                           {g.sevadar_id ? "Undo match" : "Find match"}
-                        </button>
+                        </SimsActionButton>
                       )}
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </SimsRecordsTable>
           </div>
           <Pagination
             page={page}
@@ -150,7 +155,7 @@ export function GuestReconciliation({ host }: { host: TourHost }) {
           }}
         />
       )}
-    </section>
+    </SimsSectionSurface>
   );
 }
 
@@ -192,13 +197,13 @@ export function RosterGuestMatchDialog({
                 }).description
               }
             </p>
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => void review.refetch()}
             >
               Retry guest details
-            </button>
+            </SimsActionButton>
           </div>
         ) : !guest ? (
           <p role="status">Loading guest details…</p>
@@ -281,26 +286,29 @@ function FindMatch({
             placeholder="Name or ID, at least 2 characters"
           />
         </Field>
-        <button className="btn btn-ghost" disabled={typed.trim().length < 2}>
+        <SimsActionButton
+          className="btn btn-ghost"
+          disabled={typed.trim().length < 2}
+        >
           Search SIMS
-        </button>
+        </SimsActionButton>
       </form>
       {search &&
         (people.isError ? (
           <p role="alert">
             Search failed.{" "}
-            <button
+            <SimsActionButton
               className="btn btn-ghost btn-sm"
               onClick={() => void people.refetch()}
             >
               Retry search
-            </button>
+            </SimsActionButton>
           </p>
         ) : !people.data ? (
           <p role="status">Searching…</p>
         ) : people.data.length ? (
           <div className={styles.scroll}>
-            <table className="tbl">
+            <SimsRecordsTable className="tbl">
               <thead>
                 <tr>
                   <th>SIMS sevadar</th>
@@ -316,19 +324,19 @@ function FindMatch({
                     <td>{p.legacy_sevadar_id ?? "—"}</td>
                     <td>{p.source_centre_name}</td>
                     <td>
-                      <button
+                      <SimsActionButton
                         className="btn btn-ghost btn-sm"
                         onClick={() =>
                           setSelection({ person: p, revision: guest.revision })
                         }
                       >
                         Select match
-                      </button>
+                      </SimsActionButton>
                     </td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </SimsRecordsTable>
           </div>
         ) : (
           <p role="status">
@@ -337,9 +345,9 @@ function FindMatch({
           </p>
         ))}
       <div>
-        <button className="btn btn-ghost btn-sm" onClick={close}>
+        <SimsActionButton className="btn btn-ghost btn-sm" onClick={close}>
           Close search
-        </button>
+        </SimsActionButton>
       </div>
       {selection && !selected && (
         <p role="alert">

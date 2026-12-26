@@ -74,18 +74,36 @@ def test_photo_url_requests_named_variant() -> None:
 
 
 def _jpeg_bytes(size: tuple[int, int], orientation: int | None = None) -> bytes:
+    return _image_bytes(size, "JPEG", orientation)
+
+
+def _image_bytes(size: tuple[int, int], image_format: str, orientation: int | None = None) -> bytes:
     image = Image.new("RGB", size, (120, 80, 40))
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 0, size[0] // 2, size[1]), fill=(220, 40, 40))
     draw.rectangle((size[0] // 2, 0, size[0], size[1]), fill=(40, 80, 220))
     output = io.BytesIO()
-    save_options: dict = {"format": "JPEG"}
+    save_options: dict = {"format": image_format}
     if orientation is not None:
         exif = image.getexif()
         exif[274] = orientation
         save_options["exif"] = exif.tobytes()
     image.save(output, **save_options)
     return output.getvalue()
+
+
+def _move_exif_after_image_data(png: bytes) -> bytes:
+    """Pillow writes eXIf before IDAT; after IDAT, only a full decode finds it."""
+    chunks: list[bytes] = []
+    offset = 8
+    while offset < len(png):
+        end = offset + 12 + int.from_bytes(png[offset : offset + 4], "big")
+        chunks.append(png[offset:end])
+        offset = end
+    exif = [chunk for chunk in chunks if chunk[4:8] == b"eXIf"]
+    rest = [chunk for chunk in chunks if chunk[4:8] != b"eXIf"]
+    assert len(exif) == 1 and rest[-1][4:8] == b"IEND"
+    return png[:8] + b"".join(rest[:-1] + exif + rest[-1:])
 
 
 def test_headshot_output_has_fixed_v1_dimensions_and_format() -> None:
@@ -139,6 +157,54 @@ def test_headshot_rejects_small_source() -> None:
 
     rotated_data, _, _ = _validate_and_normalize_image(_jpeg_bytes((500, 400), orientation=6))
     assert Image.open(io.BytesIO(rotated_data)).size == (800, 1000)
+
+
+@pytest.mark.parametrize("image_format", ["JPEG", "PNG", "WEBP"])
+def test_headshot_accepts_every_allowed_format(image_format: str) -> None:
+    data, content_type, _ = _validate_and_normalize_image(_image_bytes((800, 1000), image_format))
+
+    assert Image.open(io.BytesIO(data)).size == (800, 1000)
+    assert content_type == "image/jpeg"
+
+
+def test_headshot_reads_png_orientation_after_image_data() -> None:
+    rotated = _move_exif_after_image_data(_image_bytes((500, 400), "PNG", orientation=6))
+
+    data, _, _ = _validate_and_normalize_image(rotated)
+
+    assert Image.open(io.BytesIO(data)).size == (800, 1000)
+
+
+def test_headshot_decodes_a_png_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = _image_bytes((800, 1000), "PNG")
+    decoders: list[str] = []
+    real_getdecoder = Image._getdecoder
+
+    def counting_getdecoder(mode, decoder_name, *args, **kwargs):
+        decoders.append(decoder_name)
+        return real_getdecoder(mode, decoder_name, *args, **kwargs)
+
+    monkeypatch.setattr(Image, "_getdecoder", counting_getdecoder)
+
+    _validate_and_normalize_image(raw)
+
+    assert len(decoders) == 1
+
+
+def test_headshot_refuses_animation_before_size() -> None:
+    frames = [Image.new("RGB", (100, 100), colour) for colour in ("red", "blue")]
+    output = io.BytesIO()
+    frames[0].save(output, format="PNG", save_all=True, append_images=frames[1:])
+
+    with pytest.raises(HTTPException, match="Animated images are not supported"):
+        _validate_and_normalize_image(output.getvalue())
+
+
+def test_headshot_reports_a_decode_failure_as_invalid() -> None:
+    truncated = _jpeg_bytes((800, 1000))[:-3000]
+
+    with pytest.raises(HTTPException, match="Not a valid image file"):
+        _validate_and_normalize_image(truncated)
 
 
 def test_headshot_rejects_malformed_exif(monkeypatch: pytest.MonkeyPatch) -> None:

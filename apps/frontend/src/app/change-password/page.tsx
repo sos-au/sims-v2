@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Paper from "@mui/material/Paper";
 import { useRouter, useSearchParams } from "next/navigation";
 import api, { setCsrfToken } from "@/lib/api";
 import { normalizeApiError } from "@/lib/api-error";
@@ -85,9 +86,14 @@ function ChangePasswordForm() {
 
   return (
     <div className="auth-page">
-      <div className="auth-card">
+      <Paper
+        component="section"
+        variant="outlined"
+        className="auth-card"
+        aria-labelledby="password-change-title"
+      >
         <div className="auth-heading">
-          <h1>Set a new password</h1>
+          <h1 id="password-change-title">Set a new password</h1>
           <p>Your account requires a new password before you continue.</p>
         </div>
         <form className="auth-form" onSubmit={onSubmit}>
@@ -138,7 +144,7 @@ function ChangePasswordForm() {
             {isPending ? "Changing password..." : "Change password"}
           </Button>
         </form>
-      </div>
+      </Paper>
     </div>
   );
 }

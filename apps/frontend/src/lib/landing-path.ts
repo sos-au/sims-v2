@@ -1,8 +1,9 @@
 type Can = (permission: string | string[]) => boolean;
 
 /**
- * The first workspace the user may open. The attendance import works on the
- * database centre only, so it takes `canImport` (see useImportCan), not `can`.
+ * The first workspace the user may open. The attendance import and today's
+ * count work on the database centre only, so they take `canImport` (see
+ * useImportCan), not `can`.
  */
 export function landingPath(
   can: Can,
@@ -30,6 +31,7 @@ export function landingPath(
     return "/reports";
   }
   if (can("tour_eoi.read")) return "/tour-eoi";
+  if (canImport("todays_count.breakdown")) return "/todays_count";
   return "/settings";
 }
 
@@ -37,6 +39,7 @@ export function landingPath(
 export function isTourWorkspacePath(pathname: string) {
   return (
     pathname === "/tour-eoi" ||
+    pathname === "/tour-prashad" ||
     pathname === "/tour-eoi/allocation" ||
     /^\/tour-eoi\/allocation\/(melbourne|sydney|perth)\/[a-zA-Z0-9_-]{1,36}$/.test(
       pathname,

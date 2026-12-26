@@ -1,0 +1,179 @@
+.dialog[data-slot="dialog-content"] {
+  width: min(33rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+  background: var(--surface);
+  color: var(--ink);
+}
+.dialog [data-slot="dialog-header"] {
+  padding: 1.1rem 1.25rem 0.8rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+.body {
+  display: grid;
+  gap: 0.7rem;
+  align-content: start;
+  min-height: 0;
+  padding: 0.9rem 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.capacity,
+.paging,
+.selectedHead {
+  display: flex;
+  gap: 0.35rem 0.65rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.capacity {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+.capacity strong {
+  color: var(--ink);
+}
+.capacity span {
+  font-variant-numeric: tabular-nums;
+}
+.field {
+  display: grid;
+  align-content: start;
+  gap: 0.24rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  min-width: 0;
+}
+.field :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 0.45rem 0.55rem;
+  min-height: 2.25rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+.fields {
+  display: grid;
+  grid-template-columns: minmax(8rem, 0.8fr) minmax(8rem, 1.2fr);
+  gap: 0.75rem;
+}
+.options {
+  min-width: 0;
+  min-height: 2rem;
+  max-height: clamp(10rem, 34dvh, 20rem);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.45rem 0.65rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.option + .option {
+  border-top: 1px solid var(--line-soft);
+}
+.option[data-checked],
+.option:hover:not(:has(input:disabled)) {
+  background: var(--indigo-tint2);
+}
+.option:has(input:disabled) {
+  cursor: default;
+}
+.option input {
+  flex: none;
+  accent-color: var(--action);
+}
+.option small {
+  display: block;
+  color: var(--ink-mute);
+  font-size: 0.75rem;
+}
+.paging,
+.selectedHead {
+  justify-content: flex-end;
+  font-size: 0.8rem;
+}
+.paging span,
+.selectedHead strong {
+  margin-inline-end: auto;
+}
+.picked {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  max-height: 5.5rem;
+  margin: 0;
+  padding: 0.15rem;
+  overflow-y: auto;
+}
+.picked button {
+  border: 1px solid var(--line);
+  background: var(--indigo-tint2);
+  border-radius: 1rem;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+.body [role="alert"] {
+  color: var(--danger-ink);
+  margin: 0;
+}
+@media (max-height: 34rem) {
+  /* Choose one scrolling surface on short displays; keep footer actions pinned. */
+  .options,
+  .picked {
+    max-height: none;
+    overflow: visible;
+  }
+}
+.empty {
+  margin: 0;
+  padding: 0.5rem 0;
+  color: var(--ink-mute);
+}
+.footer[data-slot="dialog-footer"] {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  justify-content: flex-end;
+  align-items: center;
+  margin: 0;
+  padding: 0.7rem 1.25rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.footer button:first-child:nth-last-child(3) {
+  margin-inline-end: auto;
+}
+@media (max-width: 32rem) {
+  .dialog[data-slot="dialog-content"] {
+    width: calc(100% - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
+  .dialog [data-slot="dialog-header"],
+  .body,
+  .footer[data-slot="dialog-footer"] {
+    padding-inline: 0.85rem;
+  }
+  .fields {
+    grid-template-columns: 1fr;
+  }
+}

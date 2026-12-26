@@ -27,6 +27,7 @@ from app.api.routes import (
     reports_attendance,
     reports_certificate,
     reports_compliance,
+    reports_dashboard,
     reports_induction,
     reports_seva,
     roles,
@@ -40,12 +41,14 @@ from app.api.routes import (
     sevadars,
     suburbs,
     temporary_subjects,
+    todays_count,
     tour,
     tour_allocation,
     tour_allocation_guests,
     tour_contact_matches,
     tour_eoi,
     tour_eoi_settings,
+    tour_prashad,
     users,
     waitlist,
 )
@@ -62,6 +65,7 @@ api_router.include_router(sangat.families_router)
 api_router.include_router(sevadars.router)
 api_router.include_router(hosted_guests.router)
 api_router.include_router(temporary_subjects.router)
+api_router.include_router(todays_count.router)
 api_router.include_router(attendance.router)
 api_router.include_router(attendance.dashboard_router)
 api_router.include_router(attendance_review.router)
@@ -77,6 +81,7 @@ api_router.include_router(reports_compliance.router)
 api_router.include_router(reports_induction.router)
 api_router.include_router(reports_certificate.router)
 api_router.include_router(reports_seva.router)
+api_router.include_router(reports_dashboard.router)
 api_router.include_router(users.router)
 api_router.include_router(roles.router)
 api_router.include_router(waitlist.router)
@@ -98,5 +103,6 @@ api_router.include_router(tour_eoi.router)
 api_router.include_router(tour_eoi_settings.router)
 api_router.include_router(tour_allocation.router)
 api_router.include_router(tour_allocation_guests.router)
+api_router.include_router(tour_prashad.router)
 api_router.include_router(tour_contact_matches.router)
 api_router.include_router(person_deletion.router)

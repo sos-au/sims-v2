@@ -43,9 +43,10 @@ Status: Draft
 - Caddy's legacy bridge is redirect-only, discards access logs and does not
   authorise or serve profile content. `simsctl logs` bounds and redacts output.
 - Server backup checkpoints the current database, records its actual Alembic
-  revision, encrypts database/media/evidence and application-secret state,
-  verifies the manifest and archive, and restores atomically with health-check
-  rollback. The passphrase is a separate `0600` service-owned file.
+  revision, encrypts database/media/evidence, verifies the manifest and
+  archive, and restores atomically with health-check rollback. The passphrase
+  is a separate `0600` service-owned file. Backups do not contain
+  `SIMS_SECRET_KEY`.
 
 ## Evidence boundary
 

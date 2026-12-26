@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  FormSurface as SimsFormSurface,
+  SectionSurface as SimsSectionSurface,
+} from "@/components/ui/material-controls";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -104,7 +109,7 @@ function AllocationHome({
             Continue an allocation or choose a tour to start planning seva.
           </p>
         </header>
-        <section
+        <SimsSectionSurface
           aria-labelledby="started-title"
           className={`card card-pad ${styles.started}`}
         >
@@ -116,13 +121,13 @@ function AllocationHome({
                   ? "Could not refresh allocations. Showing the last available list."
                   : "Could not load allocations in progress."}
               </p>
-              <button
+              <SimsActionButton
                 type="button"
                 className="btn btn-outline btn-sm"
                 onClick={() => void started.refetch()}
               >
                 Retry
-              </button>
+              </SimsActionButton>
             </div>
           ) : !plans ? (
             <p role="status">Loading allocations…</p>
@@ -164,9 +169,9 @@ function AllocationHome({
               </ul>
             </>
           )}
-        </section>
+        </SimsSectionSurface>
         {!empty && (
-          <button
+          <SimsActionButton
             type="button"
             className={`btn btn-outline ${styles.chooseButton}`}
             aria-expanded={open}
@@ -176,7 +181,7 @@ function AllocationHome({
             {plans?.length
               ? "Start another allocation"
               : "Choose a tour manually"}
-          </button>
+          </SimsActionButton>
         )}
         <div id="allocation-chooser" hidden={!empty && !open}>
           {(empty || open) && (
@@ -205,7 +210,7 @@ function ChooseTour({ hosts, canManageIdentities }: HostOptions) {
   const ready = !!(host && event && !setup.isError);
   return (
     <div className={styles.chooser}>
-      <form
+      <SimsFormSurface
         className={`card card-pad ${styles.form}`}
         onSubmit={(e) => {
           e.preventDefault();
@@ -259,13 +264,13 @@ function ChooseTour({ hosts, canManageIdentities }: HostOptions) {
         {host && setup.isError ? (
           <p role="alert">
             Could not load events for {tourHosts[host].name}.{" "}
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => void setup.refetch()}
             >
               Retry
-            </button>
+            </SimsActionButton>
           </p>
         ) : host && setup.data && !events.length ? (
           <p role="status">
@@ -278,11 +283,15 @@ function ChooseTour({ hosts, canManageIdentities }: HostOptions) {
           </p>
         )}
         <footer className={styles.footer}>
-          <button type="submit" className="btn btn-primary" disabled={!ready}>
+          <SimsActionButton
+            type="submit"
+            className="btn btn-primary"
+            disabled={!ready}
+          >
             Next <span aria-hidden="true">→</span>
-          </button>
+          </SimsActionButton>
         </footer>
-      </form>
+      </SimsFormSurface>
       {canManageIdentities && host && setup.data && !setup.isError && (
         <ContactImportPanel
           key={host}
@@ -292,7 +301,7 @@ function ChooseTour({ hosts, canManageIdentities }: HostOptions) {
       )}
       {canManageIdentities && host && (
         <div>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             aria-expanded={showGuestMatching}
@@ -300,7 +309,7 @@ function ChooseTour({ hosts, canManageIdentities }: HostOptions) {
             onClick={() => setShowGuestMatching((open) => !open)}
           >
             Match guest records (optional)
-          </button>
+          </SimsActionButton>
           <div id="guest-matching" hidden={!showGuestMatching}>
             {showGuestMatching && (
               <GuestReconciliation key={host} host={host} />
@@ -356,19 +365,19 @@ function PeopleBoard({
         <div className={styles.links}>
           {back}
           {query.isError && attendanceWindow.period !== "12m" && (
-            <button
+            <SimsActionButton
               className="btn btn-outline"
               onClick={() => setAttendanceWindow({ period: "12m" })}
             >
               Reset attendance period
-            </button>
+            </SimsActionButton>
           )}
-          <button
+          <SimsActionButton
             className="btn btn-ghost"
             onClick={() => void query.refetch()}
           >
             Retry
-          </button>
+          </SimsActionButton>
         </div>
       </section>
     );
@@ -379,7 +388,7 @@ function PeopleBoard({
       </p>
     );
   return (
-    <div className="page page-wide field-sheet field-sheet-list">
+    <div className="page page-wide">
       <header className={styles.boardHead}>
         <div>
           <p className={styles.eyebrow}>{tourHosts[host].name} allocation</p>

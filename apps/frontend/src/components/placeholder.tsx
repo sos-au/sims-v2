@@ -1,6 +1,7 @@
 "use client";
 
 /** Placeholder screen — faithful port of the prototype's Placeholder. */
+import { Surface as SimsSurface } from "@/components/ui/material-controls";
 import Link from "next/link";
 import { Icon } from "@/components/icon";
 
@@ -35,7 +36,10 @@ export function Placeholder({ routeKey }: { routeKey: string }) {
   };
   return (
     <div className="page fade-in">
-      <div className="empty card card-pad" style={{ padding: "70px 30px" }}>
+      <SimsSurface
+        className="empty card card-pad"
+        style={{ padding: "70px 30px" }}
+      >
         <div
           style={{
             width: 64,
@@ -68,7 +72,7 @@ export function Placeholder({ routeKey }: { routeKey: string }) {
           Designed screens: Dashboard · Sevadars · Attendance · Waitlist ·
           Rotation planner · Lead feedback
         </p>
-      </div>
+      </SimsSurface>
     </div>
   );
 }

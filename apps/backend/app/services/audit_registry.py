@@ -475,6 +475,11 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             description="Import contact details for submitted EOIs in one source location",
         ),
         _action(
+            "tour_prashad.change",
+            event_class=AuditEventClass.DOMAIN_CHANGE,
+            description="Manage tour Prashad registration, passes, admission and distribution",
+        ),
+        _action(
             "tour_allocation.apply",
             event_class=AuditEventClass.DOMAIN_CHANGE,
             description="Apply approved tour allocations to dated event seva",
@@ -615,6 +620,25 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
             event_class=AuditEventClass.ACCESS_ACTIVITY,
             retention_class=AuditRetentionClass.SECURITY_V1,
             description="Successful seva assignment report export",
+        ),
+        _action(
+            "reports.custom_report.export",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Successful custom report export",
+        ),
+        _action(
+            "reports.custom_report.export.denied",
+            event_class=AuditEventClass.SECURITY_DECISION,
+            redaction_policy="security-v2",
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Denied custom report export attempt",
+        ),
+        _action(
+            "reports.custom_report.export.failed",
+            event_class=AuditEventClass.ACCESS_ACTIVITY,
+            retention_class=AuditRetentionClass.SECURITY_V1,
+            description="Failed custom report export attempt",
         ),
         _action(
             "reports.seva.export.denied",
@@ -1665,6 +1689,15 @@ COVERAGE_REGISTRY: tuple[CoverageEntry, ...] = (
         action_codes=(
             "reports.attendance.export",
             "reports.attendance.export.denied",
+        ),
+    ),
+    CoverageEntry(
+        site="app.services.custom_report_export:build_custom_report_export",
+        status=CoverageStatus.COVERED,
+        action_codes=(
+            "reports.custom_report.export",
+            "reports.custom_report.export.denied",
+            "reports.custom_report.export.failed",
         ),
     ),
     CoverageEntry(

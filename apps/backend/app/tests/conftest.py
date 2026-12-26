@@ -6,8 +6,10 @@ Integration tests use a migrated disposable SQLite file.
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
+from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -124,6 +126,24 @@ def use_project_test_media(monkeypatch: pytest.MonkeyPatch):
         yield
     finally:
         get_storage.cache_clear()
+
+
+@pytest.fixture
+def root_logging() -> Iterator[logging.Logger]:
+    """Give back the root handlers and the levels that configure_logging sets."""
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    font_logger = logging.getLogger("fontTools")
+    font_level = font_logger.level
+    try:
+        yield root
+    finally:
+        for handler in root.handlers:
+            if handler not in handlers:
+                handler.close()
+        root.handlers[:] = handlers
+        root.setLevel(level)
+        font_logger.setLevel(font_level)
 
 
 @pytest.fixture(scope="session")

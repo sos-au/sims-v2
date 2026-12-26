@@ -29,8 +29,9 @@ from app.services.headshots import (
     HEADSHOT_MASTER_SIZE,
     HEADSHOT_MAX_PIXELS,
     HEADSHOT_VARIANTS,
+    decode_headshot,
     ensure_headshot_derivatives,
-    normalise_headshot_bytes,
+    render_headshot,
 )
 from app.storage import get_storage
 
@@ -75,15 +76,14 @@ def _validate_and_normalize_image(
     if width <= 0 or height <= 0 or x + width > 1 or y + height > 1:
         raise HTTPException(status_code=400, detail="Crop rectangle is outside image bounds.")
 
-    # First pass: read header (lazy — no pixel decode yet), bound dimensions BEFORE
-    # the expensive verify()/decode, then verify it's a real image.
+    # First pass: read the header and verify() the file structure. Neither decodes
+    # pixels, so the pixel bound below still runs before any decode.
     try:
         probe = Image.open(io.BytesIO(raw))
         fmt = (probe.format or "").upper()
         source_width, source_height = probe.size
         n_frames = getattr(probe, "n_frames", 1)
         probe.verify()
-        orientation = probe.getexif().get(274, 1)
     except Exception:
         raise HTTPException(status_code=400, detail="Not a valid image file.")
     if fmt not in _ALLOWED_IMAGE:
@@ -93,11 +93,17 @@ def _validate_and_normalize_image(
         )
     if source_width * source_height > _MAX_PIXELS:
         raise HTTPException(status_code=400, detail="Image dimensions are too large.")
-    oriented_width, oriented_height = (
-        (source_height, source_width)
-        if orientation in {5, 6, 7, 8}
-        else (source_width, source_height)
-    )
+    # Reject animated (GIF/APNG/animated-WEBP). MPO is multi-frame by design (stereo
+    # JPEG) — we intentionally keep its primary frame, so it's exempt.
+    if fmt != "MPO" and n_frames and n_frames > 1:
+        raise HTTPException(status_code=400, detail="Animated images are not supported.")
+    # verify() leaves the probe unusable. Decode once: a PNG may need the full decode
+    # to find its EXIF orientation, and the same pixels then make the headshot.
+    try:
+        image = decode_headshot(raw, allow_multiframe=fmt == "MPO")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Not a valid image file.")
+    oriented_width, oriented_height = image.size
     if oriented_width < _MIN_HEADSHOT_SIZE[0] or oriented_height < _MIN_HEADSHOT_SIZE[1]:
         raise HTTPException(
             status_code=400,
@@ -114,18 +120,9 @@ def _validate_and_normalize_image(
             )
         if abs((crop_width / crop_height) - (4 / 5)) > 0.01:
             raise HTTPException(status_code=400, detail="Crop rectangle must use a 4:5 ratio.")
-    # Reject animated (GIF/APNG/animated-WEBP). MPO is multi-frame by design (stereo
-    # JPEG) — we intentionally keep its primary frame, so it's exempt.
-    if fmt != "MPO" and n_frames and n_frames > 1:
-        raise HTTPException(status_code=400, detail="Animated images are not supported.")
 
     try:
-        data = normalise_headshot_bytes(
-            raw,
-            size=_HEADSHOT_SIZE,
-            crop=(x, y, width, height),
-            allow_multiframe=fmt == "MPO",
-        )
+        data = render_headshot(image, size=_HEADSHOT_SIZE, crop=(x, y, width, height))
     except Exception:
         raise HTTPException(status_code=400, detail="Could not process the image.")
     return data, "image/jpeg", "jpg"

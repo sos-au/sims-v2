@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { InfoIcon } from "lucide-react";
 
@@ -93,7 +94,7 @@ export function GuardedActions({ actions }: { actions: GuardedAction[] }) {
     const isBlocked = Boolean(action.blockedReason);
     const shown = isBlocked && revealed.has(action.key);
     return (
-      <button
+      <SimsActionButton
         key={action.key}
         type="button"
         className={`btn btn-ghost btn-sm${action.tone === "danger" ? " btn-quiet-danger" : ""}`}
@@ -104,7 +105,7 @@ export function GuardedActions({ actions }: { actions: GuardedAction[] }) {
       >
         {action.label}
         {isBlocked && <InfoIcon aria-hidden="true" />}
-      </button>
+      </SimsActionButton>
     );
   }
 

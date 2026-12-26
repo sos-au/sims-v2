@@ -276,7 +276,7 @@ def test_corrected_never_placed_contact_can_still_be_allocated_without_a_profile
     assert saved["eligible"] and saved["sevadar_id"] is None
 
 
-def test_inactive_confirmed_profile_cannot_be_allocated_as_an_eoi_only_applicant(
+def test_melbourne_retains_inactive_confirmed_profile_when_saving_and_editing_allocation(
     session, authz_client, scene
 ):
     row = mirror(session, scene.mel)
@@ -285,7 +285,8 @@ def test_inactive_confirmed_profile_cannot_be_allocated_as_an_eoi_only_applicant
     scene.profile.status = SevadarStatus.BLOCKED
     session.add(scene.profile)
     session.commit()
-    assert not candidates(session, "melbourne", submission_id=row.id)
+    (candidate,) = candidates(session, "melbourne", submission_id=row.id)
+    assert candidate.sevadar_id == scene.profile.id
     assert (
         authz_client.post(
             scene.url,
@@ -294,9 +295,23 @@ def test_inactive_confirmed_profile_cannot_be_allocated_as_an_eoi_only_applicant
                 "target_id": scene.targets[0],
             },
         ).status_code
-        == 409
+        == 204
     )
-    assert not session.exec(select(TourAllocation)).all()
+    saved = session.exec(select(TourAllocation)).one()
+    assert saved.sevadar_id == scene.profile.id
+    update = {"target_id": scene.targets[1], "version": saved.version}
+    edit = f"{scene.url}/{saved.id}"
+    assert authz_client.put(edit, json=update).status_code == 204
+    session.refresh(saved)
+    assert (saved.target_id, saved.sevadar_id) == (scene.targets[1], scene.profile.id)
+    session.refresh(scene.profile)
+    assert scene.profile.status == SevadarStatus.BLOCKED
+
+    scene.home.is_active = False
+    session.add(scene.home)
+    session.commit()
+    assert not candidates(session, "melbourne", submission_id=row.id)
+    assert authz_client.put(edit, json={**update, "version": saved.version}).status_code == 409
 
 
 def test_existing_and_later_native_and_legacy_matches_cannot_make_a_second_applicant(

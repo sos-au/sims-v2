@@ -5,6 +5,7 @@
  * picker and an optional comment. Confirms => PATCH {status: 'CLOSED',
  * end_date, comments}. The list refreshes via the mutation's query invalidation.
  */
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
@@ -188,21 +189,21 @@ function FinishSevaDialogBody({
 
       <div className="card-pad" style={{ borderTop: "1px solid var(--line)" }}>
         <div className="row" style={{ justifyContent: "flex-end", gap: 10 }}>
-          <button
+          <SimsActionButton
             className="btn btn-ghost"
             onClick={() => onOpenChange(false)}
             disabled={update.isPending}
           >
             Cancel
-          </button>
-          <button
+          </SimsActionButton>
+          <SimsActionButton
             className="btn btn-primary"
             onClick={onConfirm}
             disabled={update.isPending}
           >
             <Icon name="check" />{" "}
             {update.isPending ? "Finishing…" : "Finish seva"}
-          </button>
+          </SimsActionButton>
         </div>
       </div>
     </DialogContent>

@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { normalizeApiError } from "@/lib/api-error";
@@ -144,7 +148,7 @@ function ReviewTable({
 }) {
   return (
     <div className="import-checkins import-checkins--stack">
-      <table>
+      <SimsRecordsTable>
         <thead>
           <tr>
             <th scope="col">
@@ -165,7 +169,7 @@ function ReviewTable({
             />
           ))}
         </tbody>
-      </table>
+      </SimsRecordsTable>
     </div>
   );
 }
@@ -178,7 +182,7 @@ function ReviewList(props: ListProps) {
       <h2 id={headingId}>Accept clear matches</h2>
       <ReviewTable items={props.items} off={clear.off} onTick={clear.tick} />
       <div className="import-review__buttons">
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-primary"
           disabled={clear.chosen.length === 0 || clear.pending}
@@ -187,10 +191,14 @@ function ReviewList(props: ListProps) {
           {clear.pending
             ? "Matching…"
             : acceptClearApplyText(clear.chosen.length, clear.rows)}
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={props.onClose}>
+        </SimsActionButton>
+        <SimsActionButton
+          type="button"
+          className="btn btn-ghost"
+          onClick={props.onClose}
+        >
           Cancel
-        </button>
+        </SimsActionButton>
       </div>
       {clear.problem && (
         <InlineFeedback
@@ -237,7 +245,7 @@ export function useAcceptClearReview({ bulkPeople, onActed }: Props): {
   const hidden = !can("attendance_import.bulk") || refused || bulkPeople === 0;
   if (hidden) return { button: null, panel: null };
   const button = (
-    <button
+    <SimsActionButton
       type="button"
       className="btn btn-ghost"
       aria-expanded={items !== null}
@@ -245,7 +253,7 @@ export function useAcceptClearReview({ bulkPeople, onActed }: Props): {
       onClick={open}
     >
       {acceptClearButtonText(bulkPeople)}
-    </button>
+    </SimsActionButton>
   );
   const panel = (
     <>

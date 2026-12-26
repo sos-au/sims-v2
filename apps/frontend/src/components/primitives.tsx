@@ -1,15 +1,22 @@
 "use client";
 
 /**
- * Shared SIMS primitives — faithful port of the prototype's components.jsx.
- * Avatar, Badge, RatingDots, GenderTag, Stat, ProgressBar, Toggle, Field.
- * Leans on the design classes already defined in globals.css.
+ * Shared Material UI primitives. Keep SIMS' status colours and the existing
+ * component contracts so forms and reports can use the same controls.
  */
 import * as React from "react";
 import Image from "next/image";
+import MuiAvatar from "@mui/material/Avatar";
+import Checkbox from "@mui/material/Checkbox";
+import Chip from "@mui/material/Chip";
+import FormControl from "@mui/material/FormControl";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import LinearProgress from "@mui/material/LinearProgress";
+import Paper from "@mui/material/Paper";
+import Switch from "@mui/material/Switch";
 import { sevaRoleLabels } from "@/lib/seva-roles";
 
-// Deterministic avatar hue from name (monochrome slate, lightness varies)
+// Keep initials distinguishable within the shared palette.
 function hueFor(name: string) {
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
@@ -42,11 +49,14 @@ export function Avatar({
   const [failedSrc, setFailedSrc] = React.useState<string | null>(null);
   const failed = !!src && failedSrc === src;
   const h = hueFor(safe);
-  const l = 0.46 + ((h % 100) / 100) * 0.12;
+  const tint = 2 + (h % 16);
   const bg =
-    tone === "brand" ? "var(--brand)" : `oklch(${l.toFixed(3)} 0.03 262)`;
+    tone === "brand"
+      ? "var(--brand)"
+      : `color-mix(in oklch, var(--ink-soft), var(--surface) ${tint}%)`;
   return (
-    <div
+    <MuiAvatar
+      variant={square ? "rounded" : "circular"}
       className={"avatar" + (square ? " sq" : "")}
       style={{
         width: size,
@@ -69,7 +79,7 @@ export function Avatar({
       ) : (
         initials
       )}
-    </div>
+    </MuiAvatar>
   );
 }
 
@@ -96,10 +106,28 @@ export function Badge({
   style?: React.CSSProperties;
 }) {
   return (
-    <span className={"badge " + kind} style={style}>
-      {dot && <span className="badge-dot" style={{ background: dot }} />}
-      {children}
-    </span>
+    <Chip
+      component="span"
+      className={"badge " + kind}
+      size="small"
+      style={{ height: "auto", ...style }}
+      slotProps={{
+        label: {
+          style: {
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 5,
+            padding: 0,
+          },
+        },
+      }}
+      label={
+        <>
+          {dot && <span className="badge-dot" style={{ background: dot }} />}
+          {children}
+        </>
+      }
+    />
   );
 }
 
@@ -122,8 +150,14 @@ export function RatingDots({
 export function GenderTag({ g }: { g: string | null | undefined }) {
   if (!g) return null;
   return (
-    <span
+    <Chip
+      component="span"
+      label={g}
+      variant="outlined"
+      size="small"
+      slotProps={{ label: { style: { padding: 0 } } }}
       style={{
+        height: "auto",
         fontSize: 11,
         fontWeight: 700,
         color: "var(--ink-mute)",
@@ -132,9 +166,7 @@ export function GenderTag({ g }: { g: string | null | undefined }) {
         borderRadius: 5,
         padding: "0px 6px",
       }}
-    >
-      {g}
-    </span>
+    />
   );
 }
 
@@ -152,7 +184,11 @@ export function Stat({
   accent?: string;
 }) {
   return (
-    <div className="card card-pad" style={{ flex: 1, minWidth: 0 }}>
+    <Paper
+      elevation={0}
+      className="card card-pad"
+      style={{ flex: 1, minWidth: 0 }}
+    >
       <div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>
         {label}
       </div>
@@ -174,7 +210,7 @@ export function Stat({
           {sub}
         </div>
       )}
-    </div>
+    </Paper>
   );
 }
 
@@ -187,51 +223,72 @@ export function ProgressBar({
   max: number;
   color?: string;
 }) {
-  const pct = Math.min(100, Math.round((value / (max || 1)) * 100));
+  const pct =
+    max > 0 ? Math.max(0, Math.min(100, Math.round((value / max) * 100))) : 0;
   return (
-    <div className="progress">
-      <i style={{ width: pct + "%", background: color || "var(--indigo)" }} />
-    </div>
+    <LinearProgress
+      className="progress"
+      aria-label="Progress"
+      variant="determinate"
+      value={pct}
+      sx={{
+        "& .MuiLinearProgress-bar": {
+          backgroundColor: color || "var(--indigo)",
+        },
+      }}
+    />
   );
 }
 
 export function Toggle({
   on,
   onChange,
+  label = "Toggle",
 }: {
   on: boolean;
   onChange: (v: boolean) => void;
+  label?: string;
 }) {
   return (
-    <button
-      type="button"
-      onClick={() => onChange(!on)}
+    <Switch
+      size="small"
+      checked={on}
+      onChange={(event) => onChange(event.target.checked)}
+      slotProps={{ input: { "aria-label": label } }}
+    />
+  );
+}
+
+export function CheckboxField({
+  label,
+  checked,
+  onChange,
+  style,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  style?: React.CSSProperties;
+}) {
+  return (
+    <FormControlLabel
+      control={
+        <Checkbox
+          size="small"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+      }
+      label={label}
       style={{
-        width: 40,
-        height: 23,
-        borderRadius: 20,
-        border: "none",
-        background: on ? "var(--indigo)" : "var(--line-strong)",
+        margin: 0,
         position: "relative",
-        transition: "background .18s",
-        flexShrink: 0,
-        cursor: "pointer",
+        border: "1px solid " + (checked ? "var(--indigo-tint)" : "var(--line)"),
+        borderRadius: 10,
+        background: checked ? "var(--indigo-tint2)" : "var(--surface)",
+        ...style,
       }}
-    >
-      <span
-        style={{
-          position: "absolute",
-          top: 2.5,
-          left: on ? 20 : 2.5,
-          width: 18,
-          height: 18,
-          borderRadius: "50%",
-          background: "white",
-          transition: "left .18s",
-          boxShadow: "var(--shadow-sm)",
-        }}
-      />
-    </button>
+    />
   );
 }
 
@@ -239,17 +296,33 @@ export function Field({
   label,
   children,
   hint,
+  required = false,
 }: {
   label: string;
   children: React.ReactNode;
   hint?: string;
+  required?: boolean;
 }) {
   return (
-    <label className="col" style={{ gap: 6 }}>
+    <FormControl
+      component="label"
+      className="col"
+      required={required}
+      style={{ gap: 6 }}
+    >
       <span
         style={{ fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)" }}
       >
         {label}
+        {required && (
+          <>
+            <span aria-hidden="true" style={{ color: "var(--danger)" }}>
+              {" "}
+              *
+            </span>
+            <span className="sr-only"> (required)</span>
+          </>
+        )}
       </span>
       {children}
       {hint && (
@@ -257,7 +330,7 @@ export function Field({
           {hint}
         </span>
       )}
-    </label>
+    </FormControl>
   );
 }
 

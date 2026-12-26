@@ -7,6 +7,11 @@
  * user and their highest role.
  */
 import * as React from "react";
+import Box from "@mui/material/Box";
+import ButtonBase from "@mui/material/ButtonBase";
+import IconButton from "@mui/material/IconButton";
+import List from "@mui/material/List";
+import ListItemButton from "@mui/material/ListItemButton";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/icon";
@@ -28,7 +33,7 @@ interface NavItem {
   /** Permission required to see this item; omitted → always visible. */
   perm?: string | string[];
   /** Permission required on the database centre, for features that work on that centre only. */
-  homeCentrePerm?: string;
+  homeCentrePerm?: string | string[];
   /** Role required in addition to the permission; omitted → any role. */
   role?: string | string[];
   /** Hidden by runtime state, whatever the permissions say. */
@@ -151,7 +156,13 @@ export function Sidebar({
           href: "/temporary-cards",
           label: "Temporary cards",
           icon: "id",
-          perm: "attendance.import",
+          homeCentrePerm: ["temporary_profile.read", "temporary_profile.write"],
+        },
+        {
+          href: "/todays_count",
+          label: "Today's count",
+          icon: "dashboard",
+          homeCentrePerm: "todays_count.breakdown",
         },
       ],
     },
@@ -182,6 +193,12 @@ export function Sidebar({
           icon: "tour",
           hidden: !mayAllocateTour(user),
         },
+        {
+          href: "/tour-prashad",
+          label: "Sevadar Prashad",
+          icon: "qr",
+          hidden: !mayAllocateTour(user),
+        },
       ],
     },
     {
@@ -209,6 +226,8 @@ export function Sidebar({
           label: "Reports",
           icon: "reports",
           perm: [
+            "reports.dashboard.read",
+            "reports.custom_report.read",
             "reports.allocation.read",
             "reports.compliance.read",
             "reports.induction.read",
@@ -242,8 +261,10 @@ export function Sidebar({
 
   const matches = (href: string) => {
     if (href === "/") return pathname === "/";
-    // Hub paths match exactly so /reports/allocation activates report nav, not Reports hub.
-    if (href === "/reports" || href === "/id-cards") return pathname === href;
+    // Reports stays active on every /reports/** route (Custom Reports redesign).
+    if (href === "/reports")
+      return pathname === "/reports" || pathname.startsWith("/reports/");
+    if (href === "/id-cards") return pathname === href;
     return pathname === href || pathname.startsWith(href + "/");
   };
   // The longest matching href wins, so /attendance/approvals does not also
@@ -255,7 +276,7 @@ export function Sidebar({
   const isActive = (href: string) => href === activeHref;
 
   return (
-    <aside className="sidebar">
+    <Box component="aside" id="sims-primary-sidebar" className="sidebar">
       <div className="sidebar-brand">
         <div className="sidebar-brand-copy">
           <div className="brand-name">SIMS</div>
@@ -268,14 +289,18 @@ export function Sidebar({
           </div>
         </div>
       </div>
-      <button
+      <IconButton
         className="collapse-btn"
         onClick={onToggle}
         aria-label="Toggle sidebar"
+        aria-expanded={!collapsed}
       >
         <Icon name="chevLeft" />
-      </button>
-      <nav
+      </IconButton>
+      <List
+        component="nav"
+        aria-label="Main navigation"
+        disablePadding
         style={{
           flex: 1,
           overflowY: "auto",
@@ -289,10 +314,13 @@ export function Sidebar({
             {grp.items.map((it, i) => {
               const active = isActive(it.href);
               return (
-                <Link
+                <ListItemButton
+                  component={Link}
                   key={it.href + i}
                   href={it.href}
                   className={"nav-item" + (active ? " active" : "")}
+                  selected={active}
+                  aria-current={active ? "page" : undefined}
                   onClick={onNavigate}
                   title={it.label}
                   aria-label={
@@ -321,12 +349,12 @@ export function Sidebar({
                       {it.badge}
                     </span>
                   )}
-                </Link>
+                </ListItemButton>
               );
             })}
           </div>
         ))}
-      </nav>
+      </List>
       <div className="sidebar-foot">
         <div className="sidebar-user-identity">
           <Avatar name={fullName || "User"} size={38} tone="brand" />
@@ -337,7 +365,7 @@ export function Sidebar({
             </span>
           </span>
         </div>
-        <button
+        <ButtonBase
           className="sidebar-signout"
           disabled={isLoggingOut}
           onClick={handleLogout}
@@ -348,8 +376,8 @@ export function Sidebar({
           <span className="nav-text">
             {isLoggingOut ? "Signing out..." : "Sign out"}
           </span>
-        </button>
+        </ButtonBase>
       </div>
-    </aside>
+    </Box>
   );
 }

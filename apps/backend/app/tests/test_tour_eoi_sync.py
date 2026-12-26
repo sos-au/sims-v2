@@ -313,7 +313,7 @@ def test_sydney_verified_visitors_do_not_bypass_conflicting_or_missing_evidence(
     local = make_sevadar(session, syd, 851, "Local", "Person", status=SevadarStatus.ACTIVE)
     make_sevadar(session, mel, 851, "Test", "Person", status=SevadarStatus.ACTIVE)
     make_sevadar(session, mel, 852, "Wrong", "Initials", status=SevadarStatus.ACTIVE)
-    make_sevadar(session, mel, 853, "Test", "Person", status=SevadarStatus.CLOSED)
+    closed = make_sevadar(session, mel, 853, "Test", "Person", status=SevadarStatus.CLOSED)
     card = make_sevadar(session, mel, None, "Test", "Person", status=SevadarStatus.ACTIVE)
     card.card_id = "3000854"
     colliding_card = make_sevadar(session, mel, None, "Test", "Person", status=SevadarStatus.ACTIVE)
@@ -324,7 +324,7 @@ def test_sydney_verified_visitors_do_not_bypass_conflicting_or_missing_evidence(
     items = [
         item(1, "851", "TP"),  # local mismatch takes precedence
         item(2, "852", "TP"),  # exact foreign ID but wrong initials
-        item(3, "853", "TP"),  # closed profile
+        item(3, "853", "TP"),  # valid exact ID and initials, regardless of profile status
         item(4, "854", "TP"),  # derived sequence is not an exact foreign card
         item(5, "3000854", "TP", access_active=False),
         item(6, "855", "TP"),  # exact card and legacy ID owned by different visitors
@@ -334,9 +334,12 @@ def test_sydney_verified_visitors_do_not_bypass_conflicting_or_missing_evidence(
     rows = [mirrored[entry["id"]] for entry in items]
     assert (rows[0].match_status, rows[0].sevadar_id) == ("CHECK_INITIALS", local.id)
     assert rows[1].match_status != "MATCHED"
+    assert (rows[2].match_status, rows[2].sevadar_id) == ("MATCHED", closed.id)
     assert (rows[3].match_status, rows[3].sevadar_id) == ("NOT_FOUND", None)
     assert (rows[5].match_status, rows[5].sevadar_id) == ("AMBIGUOUS", None)
-    assert candidates(session, "sydney") == []
+    assert [(c.submission_id, c.sevadar_id) for c in candidates(session, "sydney")] == [
+        (rows[2].id, closed.id)
+    ]
 
 
 @pytest.mark.parametrize(

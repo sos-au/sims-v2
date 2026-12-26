@@ -705,15 +705,10 @@ detect_host_os() {
     done < "$os_release"
     case "$host_os" in
         debian)
-            SIMS_HOST_OS=debian
             SIMS_HOST_OS_NAME=Debian
             ;;
-        rocky)
-            SIMS_HOST_OS=rocky
-            SIMS_HOST_OS_NAME="Rocky Linux"
-            ;;
         *)
-            fail "unsupported host operating system ID: ${host_os:-unknown}; supported IDs are debian and rocky"
+            fail "unsupported host operating system ID: ${host_os:-unknown}; the only supported ID is debian"
             ;;
     esac
 }
@@ -735,7 +730,10 @@ load_config() {
             SIMS_ALLOW_TOUR_EOI_EGRESS)
                 case "$value" in true|false|"") SIMS_ALLOW_TOUR_EOI_EGRESS=$value ;; *) fail "invalid SIMS_ALLOW_TOUR_EOI_EGRESS" ;; esac
                 ;;
-            SIMS_CANONICAL_HOST|SIMS_LEGACY_HOST|SIMS_EXPECTED_LAN_IP|SIMS_LAN_INTERFACE|SIMS_LAN_CIDRS|SIMS_ADMIN_CIDR|SIMS_ACME_EMAIL|SIMS_ACME_CA|SIMS_ACME_STORAGE_MODE|SIMS_CLOUDFLARE_API_TOKEN|SIMS_SECRET_KEY|SIMS_APP_REVISION|SIMS_APP_VERSION|SIMS_BUILD_ID|SIMS_DATA_DIR|SIMS_BACKUP_DIR|SIMS_BACKUP_PASSPHRASE_FILE|SIMS_BACKUP_RETENTION_COUNT|SIMS_UID|SIMS_GID|SIMS_COMPOSE_PROJECT|SIMS_COMPOSE_SUBNET|SIMS_CADDY_IP|SIMS_BACKEND_IP|SIMS_FRONTEND_IP|SIMS_CADDY_IMAGE|SIMS_MDNS_IMAGE|SIMS_FRONTEND_IMAGE|SIMS_BACKEND_IMAGE|SIMS_MAX_SOURCE_BYTES|SIMS_MAX_MEDIA_BYTES|SIMS_MAX_MEDIA_FILES|SIMS_MAX_BACKUP_BYTES|SIMS_MAX_BACKUP_FILES|SIMS_MIN_FREE_BYTES|SIMS_TOUR_EOI_API_URL|SIMS_TOUR_EOI_API_KEY|SIMS_TOUR_EOI_SYNC_ENABLED|SIMS_TOUR_EOI_INTERVAL_MINUTES|SIMS_TOUR_EOI_INCLUDE_GUESTS|SIMS_TOUR_EOI_LOCATION_CENTRES|SIMS_TOUR_EOI_LOCATION|SIMS_TOUR_EOI_CENTRE_CODE)
+            SIMS_LOG_LEVEL)
+                case "$value" in DEBUG|INFO|WARNING|ERROR|"") SIMS_LOG_LEVEL=$value ;; *) fail "invalid SIMS_LOG_LEVEL: use DEBUG, INFO, WARNING or ERROR" ;; esac
+                ;;
+            SIMS_CANONICAL_HOST|SIMS_LEGACY_HOST|SIMS_EXPECTED_LAN_IP|SIMS_LAN_INTERFACE|SIMS_LAN_CIDRS|SIMS_ADMIN_CIDR|SIMS_ACME_EMAIL|SIMS_ACME_CA|SIMS_ACME_STORAGE_MODE|SIMS_CLOUDFLARE_API_TOKEN|SIMS_SECRET_KEY|SIMS_APP_REVISION|SIMS_APP_VERSION|SIMS_BUILD_ID|SIMS_DATA_DIR|SIMS_BACKUP_DIR|SIMS_BACKUP_PASSPHRASE_FILE|SIMS_BACKUP_RETENTION_COUNT|SIMS_UID|SIMS_GID|SIMS_COMPOSE_PROJECT|SIMS_COMPOSE_SUBNET|SIMS_CADDY_IP|SIMS_BACKEND_IP|SIMS_FRONTEND_IP|SIMS_CADDY_IMAGE|SIMS_MDNS_IMAGE|SIMS_FRONTEND_IMAGE|SIMS_BACKEND_IMAGE|SIMS_MAX_SOURCE_BYTES|SIMS_MAX_MEDIA_BYTES|SIMS_MAX_MEDIA_FILES|SIMS_MAX_BACKUP_BYTES|SIMS_MAX_BACKUP_FILES|SIMS_MIN_FREE_BYTES|SIMS_TOUR_EOI_API_URL|SIMS_TOUR_EOI_API_KEY|SIMS_TOUR_EOI_SYNC_ENABLED|SIMS_TOUR_EOI_INTERVAL_MINUTES|SIMS_TOUR_EOI_INCLUDE_GUESTS|SIMS_TOUR_EOI_LOCATION_CENTRES|SIMS_TOUR_EOI_LOCATION|SIMS_TOUR_EOI_CENTRE_CODE|SIMS_TZ)
                 [[ "$value" != *'$'* && "$value" != *'`'* && "$value" != *';'* && "$value" != *'|'* && "$value" != *'&'* && "$value" != *'<'* && "$value" != *'>'* && "$value" != *'\\'* && "$value" != *\"* && "$value" != *"'"* ]] || fail "unsafe .env value for $key"
                 printf -v "$key" '%s' "$value"
                 ;;
@@ -972,7 +970,6 @@ PY
         "$SIMS_DATA_DIR/current/database.sqlite" \
         "$SIMS_DATA_DIR/current/media" \
         "$SIMS_DATA_DIR/retained-migration-evidence" \
-        "$(printf '%s' "$SIMS_SECRET_KEY" | wc -c)" \
         "${SIMS_APP_REVISION:-unknown}" \
         "sha256:$(printf '0%.0s' {1..64})" <<'PY'
 import json
@@ -981,9 +978,8 @@ import sys
 from pathlib import Path
 
 database, media, evidence = map(Path, sys.argv[1:4])
-secret_size = int(sys.argv[4])
-app_revision = sys.argv[5]
-image_revision = sys.argv[6]
+app_revision = sys.argv[4]
+image_revision = sys.argv[5]
 schema_revision_size = 64
 if database.is_file():
     try:
@@ -1019,8 +1015,6 @@ def collect(path: Path, relative: str) -> None:
 collect(database, "database.sqlite")
 collect(media, "media")
 collect(evidence, "evidence")
-directories.append("runtime")
-files.append(("runtime/application-secret", secret_size))
 records = [
     {"path": relative, "sha256": "0" * 64, "size": size}
     for relative, size in files
@@ -1223,6 +1217,7 @@ compose_env() {
         SIMS_TOUR_EOI_API_URL SIMS_TOUR_EOI_API_KEY SIMS_TOUR_EOI_SYNC_ENABLED
         SIMS_TOUR_EOI_INTERVAL_MINUTES SIMS_TOUR_EOI_LOCATION_CENTRES SIMS_TOUR_EOI_INCLUDE_GUESTS
         SIMS_TOUR_EOI_LOCATION SIMS_TOUR_EOI_CENTRE_CODE
+        SIMS_TZ SIMS_LOG_LEVEL
     )
     local -a clean_env=()
     local key
@@ -1514,36 +1509,14 @@ doctor() {
 build_images() {
     load_config
     prepare_paths
-    local output image digest bake_file
-    if [[ "$SIMS_HOST_OS" = rocky ]]; then
-        bake_file=$(mktemp)
-        if ! compose build --pull --print >"$bake_file"; then
-            rm -f "$bake_file"
-            return 1
-        fi
-        if ! (
-            cd "$REPO_DIR"
-            docker buildx bake \
-                --allow network.host \
-                --allow "fs.read=$REPO_DIR" \
-                --load \
-                --pull \
-                --progress quiet \
-                --file "$bake_file"
-        ); then
-            rm -f "$bake_file"
-            return 1
-        fi
-        rm -f "$bake_file"
-    else
-        output=$(mktemp)
-        if ! compose build --pull --quiet >"$output" 2>&1; then
-            tail -n 200 "$output" >&2
-            rm -f "$output"
-            return 1
-        fi
+    local output image digest
+    output=$(mktemp)
+    if ! compose build --pull --quiet >"$output" 2>&1; then
+        tail -n 200 "$output" >&2
         rm -f "$output"
+        return 1
     fi
+    rm -f "$output"
     for image in "$SIMS_CADDY_IMAGE" "$SIMS_MDNS_IMAGE" "$SIMS_FRONTEND_IMAGE" "$SIMS_BACKEND_IMAGE"; do
         digest=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null) || {
             fail "built image is missing: $image"

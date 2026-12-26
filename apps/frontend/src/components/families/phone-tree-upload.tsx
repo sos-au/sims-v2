@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
@@ -134,7 +135,7 @@ export function PhoneTreeUpload({
               event.target.value = "";
             }}
           />
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             disabled={
@@ -150,16 +151,16 @@ export function PhoneTreeUpload({
               : (deferSave ? pendingFile : displayedCurrent)
                 ? "Replace form"
                 : "Choose form"}
-          </button>
+          </SimsActionButton>
           {hasRemovableContent && (
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               disabled={!deferSave && (upload.isPending || remove.isPending)}
               onClick={deleteFile}
             >
               Remove
-            </button>
+            </SimsActionButton>
           )}
         </div>
       </Can>

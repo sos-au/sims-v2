@@ -9,6 +9,7 @@ from app.api.deps import (
     CurrentAccess,
     CurrentUser,
     SessionDep,
+    allowed_centre_ids_for_any_permission,
     assert_centre_permission,
     require_permission,
 )
@@ -22,6 +23,9 @@ from app.models.attendance_intake import (
 from app.services import temporary_subject as temp_service
 
 router = APIRouter(prefix="/temporary-subjects", tags=["temporary-subjects"])
+
+# Write includes read: every route that shows temporary profiles accepts either code.
+TEMPORARY_PROFILE_VIEW = ("temporary_profile.read", "temporary_profile.write")
 
 
 class TemporaryBearerResolveRequest(BaseModel):
@@ -54,7 +58,7 @@ class TemporaryCheckInResponse(BaseModel):
 @router.get(
     "",
     response_model=TemporarySubjectListResponse,
-    dependencies=[Depends(require_permission("attendance.read"))],
+    dependencies=[Depends(require_permission(*TEMPORARY_PROFILE_VIEW))],
 )
 def list_temporary_subjects(
     *,
@@ -62,18 +66,15 @@ def list_temporary_subjects(
     access: CurrentAccess,
     centre_id: str,
 ) -> TemporarySubjectListResponse:
-    assert_centre_permission(access, "attendance.read", centre_id)
-    include_sensitive = "attendance.import" in access.permissions_for(centre_id)
-    return temp_service.list_temporary_subjects(
-        db, centre_id=centre_id, include_sensitive=include_sensitive
-    )
+    allowed_centre_ids_for_any_permission(access, TEMPORARY_PROFILE_VIEW, centre_id)
+    return temp_service.list_temporary_subjects(db, centre_id=centre_id, include_sensitive=True)
 
 
 @router.post(
     "",
     response_model=TemporarySubjectRecord,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("attendance.import"))],
+    dependencies=[Depends(require_permission("temporary_profile.write"))],
 )
 def create_temporary_subject(
     *,
@@ -82,14 +83,14 @@ def create_temporary_subject(
     access: CurrentAccess,
     body: TemporarySubjectCreate,
 ) -> TemporarySubjectRecord:
-    assert_centre_permission(access, "attendance.import", body.centre_id)
+    assert_centre_permission(access, "temporary_profile.write", body.centre_id)
     return temp_service.create_temporary_subject(db, body=body, actor_id=current_user.id)
 
 
 @router.post(
     "/{subject_id}/issue-card",
     response_model=TemporaryCardIssueResponse,
-    dependencies=[Depends(require_permission("attendance.import"))],
+    dependencies=[Depends(require_permission("temporary_profile.write"))],
 )
 def issue_temporary_card(
     *,
@@ -99,7 +100,7 @@ def issue_temporary_card(
     subject_id: str,
     body: TemporaryCardIssueRequest,
 ) -> TemporaryCardIssueResponse:
-    assert_centre_permission(access, "attendance.import", body.centre_id)
+    assert_centre_permission(access, "temporary_profile.write", body.centre_id)
     return temp_service.issue_temporary_card(
         db, subject_id=subject_id, body=body, actor_id=current_user.id
     )
@@ -108,7 +109,7 @@ def issue_temporary_card(
 @router.post(
     "/resolve-bearer",
     response_model=TemporarySubjectRecord,
-    dependencies=[Depends(require_permission("attendance.read"))],
+    dependencies=[Depends(require_permission("attendance.qr", *TEMPORARY_PROFILE_VIEW))],
 )
 def resolve_temporary_bearer(
     *,
@@ -116,21 +117,25 @@ def resolve_temporary_bearer(
     access: CurrentAccess,
     body: TemporaryBearerResolveRequest,
 ) -> TemporarySubjectRecord:
-    assert_centre_permission(access, "attendance.read", body.centre_id)
+    allowed_centre_ids_for_any_permission(
+        access, ("attendance.qr", *TEMPORARY_PROFILE_VIEW), body.centre_id
+    )
+    # A user with only attendance.qr gets the record without names or contact details.
+    include_sensitive = bool(set(TEMPORARY_PROFILE_VIEW) & access.permissions_for(body.centre_id))
     return temp_service.resolve_temporary_bearer(
         db,
         bearer_token=body.bearer_token,
         centre_id=body.centre_id,
         event_id=body.event_id,
         session_key=body.session_key,
-        include_sensitive="attendance.import" in access.permissions_for(body.centre_id),
+        include_sensitive=include_sensitive,
     )
 
 
 @router.post(
     "/{subject_id}/check-in",
     response_model=TemporaryCheckInResponse,
-    dependencies=[Depends(require_permission("attendance.import"))],
+    dependencies=[Depends(require_permission("attendance.qr", "temporary_profile.manual"))],
 )
 def check_in_temporary_subject(
     *,
@@ -140,7 +145,9 @@ def check_in_temporary_subject(
     subject_id: str,
     body: TemporaryCheckInRequest,
 ) -> TemporaryCheckInResponse:
-    assert_centre_permission(access, "attendance.import", body.centre_id)
+    # The card's code is a QR check-in; no card is attendance recorded by hand.
+    needed = "attendance.qr" if body.bearer_token else "temporary_profile.manual"
+    assert_centre_permission(access, needed, body.centre_id)
     attendance_id = temp_service.check_in_temporary_subject(
         db,
         subject_id=subject_id,

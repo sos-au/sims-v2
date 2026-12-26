@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import Link from "next/link";
 import { Avatar, Badge } from "@/components/primitives";
 import { ScrollCue } from "@/components/scroll-cue";
@@ -114,9 +118,9 @@ export function CardsTable({
   const live = items.filter(isLiveCard);
   const allOn = live.length > 0 && live.every((c) => selection.has(c.id));
   return (
-    <div className="card" style={{ overflow: "hidden" }}>
+    <SimsSurface className="card" style={{ overflow: "hidden" }}>
       <ScrollCue>
-        <table className="tbl id-cards-tbl">
+        <SimsRecordsTable className="tbl id-cards-tbl">
           <thead>
             <tr>
               <th style={{ width: 40 }}>
@@ -144,8 +148,8 @@ export function CardsTable({
               />
             ))}
           </tbody>
-        </table>
+        </SimsRecordsTable>
       </ScrollCue>
-    </div>
+    </SimsSurface>
   );
 }

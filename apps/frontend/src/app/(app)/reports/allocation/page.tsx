@@ -2,13 +2,19 @@
 
 /**
  * Allocation-gap report (Spec 10 / Decision 029) — read-only Met/Over/Short + CSV.
- * Demand planning lives at /allocation (Spec 06). Default filter row mirrors
- * the design (search + Event + Area); Category/Sub-area the design doesn't
- * have live behind "More filters" instead of being dropped. Table columns
+ * Demand planning lives at /allocation (Spec 06). The toolbar has search and
+ * Event; "More filters" narrows that event by Category -> Area -> Sub-area.
+ * Each level is disabled until its parent is chosen and lists only the
+ * children of that parent, as in the seva dialogs. Table columns
  * trimmed to match the design (Event/Area/Req./Alloc./Status) — the KPI
  * tiles above already are the totals, so the old table-footer TOTAL row is
  * redundant with them and dropped.
  */
+import {
+  ActionButton as SimsActionButton,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { feedback } from "@/lib/feedback";
@@ -25,7 +31,6 @@ import {
   useAllocationReport,
   useReportEvents,
 } from "@/lib/allocation-api";
-import { flattenLeaves } from "@/lib/allocation-ui";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 
 function statusBadgeKind(status: string): BadgeKind {
@@ -48,17 +53,31 @@ export default function AllocationReportPage() {
   const [moreOpen, setMoreOpen] = React.useState(false);
   const [exporting, setExporting] = React.useState(false);
   const { data: events = [] } = useReportEvents(centreId, isAllCentres);
-  const { data: tree = [] } = useSevaAreaFullTree();
-  const eventTypeId = React.useMemo(
-    () => events.find((event) => event.id === eventId)?.event_type_id ?? null,
+  const selectedEvent = React.useMemo(
+    () => events.find((event) => event.id === eventId) ?? null,
     [events, eventId],
   );
-  const eventTree = React.useMemo(
+  // The event's own centre: the backend gives a satellite its parent's
+  // catalogue. Nothing is fetched until an event is chosen.
+  const { data: tree = [] } = useSevaAreaFullTree(
+    undefined,
+    selectedEvent?.centre_id ?? null,
+  );
+  const eventTypeId = selectedEvent?.event_type_id ?? null;
+  const categories = React.useMemo(
     () =>
       eventTypeId
         ? tree.filter((category) => category.event_type_id === eventTypeId)
-        : tree,
+        : [],
     [eventTypeId, tree],
+  );
+  const areas = React.useMemo(
+    () => categories.find((c) => c.id === categoryId)?.children ?? [],
+    [categories, categoryId],
+  );
+  const subAreas = React.useMemo(
+    () => areas.find((a) => a.id === areaId)?.children ?? [],
+    [areas, areaId],
   );
 
   const filters = {
@@ -74,15 +93,6 @@ export default function AllocationReportPage() {
     filters,
     canRead,
   );
-  const leaves = React.useMemo(() => flattenLeaves(eventTree), [eventTree]);
-  const areas = React.useMemo(
-    () => eventTree.flatMap((c) => c.children ?? []),
-    [eventTree],
-  );
-  const subAreaOptions = React.useMemo(() => {
-    if (!areaId) return leaves;
-    return leaves.filter((l) => l.areaId === areaId);
-  }, [leaves, areaId]);
 
   async function onExport() {
     setExporting(true);
@@ -152,7 +162,7 @@ export default function AllocationReportPage() {
           </p>
         </div>
         <Can permission="reports.allocation.export" centreId={centreId}>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost"
             onClick={onExport}
@@ -160,11 +170,11 @@ export default function AllocationReportPage() {
           >
             <Icon name="download" style={{ width: 14, height: 14 }} />
             {exporting ? "Exporting…" : "Download CSV"}
-          </button>
+          </SimsActionButton>
         </Can>
       </div>
 
-      <div className="card card-pad" style={{ marginBottom: 16 }}>
+      <SimsSurface className="card card-pad" style={{ marginBottom: 16 }}>
         <div className="list-toolbar">
           <div className="searchbar list-toolbar-search">
             <Icon name="search" />
@@ -176,6 +186,7 @@ export default function AllocationReportPage() {
           </div>
           <select
             className="toolbar-select"
+            aria-label="Event"
             value={eventId}
             onChange={(e) => {
               setEventId(e.target.value);
@@ -191,35 +202,20 @@ export default function AllocationReportPage() {
               </option>
             ))}
           </select>
-          <select
-            className="toolbar-select"
-            value={areaId}
-            onChange={(e) => {
-              setAreaId(e.target.value);
-              setSubAreaId("");
-            }}
-          >
-            <option value="">All areas</option>
-            {areas.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => setMoreOpen((v) => !v)}
           >
             More filters
-          </button>
-          <button
+          </SimsActionButton>
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={clearAllFilters}
           >
             Clear All
-          </button>
+          </SimsActionButton>
           {report && (
             <span className="muted list-toolbar-results">
               {rows.length.toLocaleString()} results
@@ -243,16 +239,39 @@ export default function AllocationReportPage() {
               <select
                 style={inputStyle}
                 value={categoryId}
+                disabled={!eventTypeId}
                 onChange={(e) => {
                   setCategoryId(e.target.value);
                   setAreaId("");
                   setSubAreaId("");
                 }}
               >
-                <option value="">All categories</option>
-                {eventTree.map((c) => (
+                <option value="">
+                  {eventTypeId ? "All categories" : "Select an event first"}
+                </option>
+                {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Area">
+              <select
+                style={inputStyle}
+                value={areaId}
+                disabled={!categoryId}
+                onChange={(e) => {
+                  setAreaId(e.target.value);
+                  setSubAreaId("");
+                }}
+              >
+                <option value="">
+                  {categoryId ? "All areas" : "Select a category first"}
+                </option>
+                {areas.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
                   </option>
                 ))}
               </select>
@@ -261,52 +280,55 @@ export default function AllocationReportPage() {
               <select
                 style={inputStyle}
                 value={subAreaId}
+                disabled={!areaId}
                 onChange={(e) => setSubAreaId(e.target.value)}
               >
-                <option value="">All sub-areas</option>
-                {subAreaOptions.map((s) => (
+                <option value="">
+                  {areaId ? "All sub-areas" : "Select an area first"}
+                </option>
+                {subAreas.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.label}
+                    {s.name}
                   </option>
                 ))}
               </select>
             </Field>
           </div>
         )}
-      </div>
+      </SimsSurface>
 
       {isError && (
-        <div
+        <SimsSurface
           role="alert"
           className="empty card card-pad"
           style={{ marginBottom: 16 }}
         >
           Could not load report.{" "}
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => refetch()}
           >
             Retry
-          </button>
-        </div>
+          </SimsActionButton>
+        </SimsSurface>
       )}
       {isLoading && (
-        <div role="status" className="empty card card-pad">
+        <SimsSurface role="status" className="empty card card-pad">
           Loading report…
-        </div>
+        </SimsSurface>
       )}
       {!isLoading && !isError && !report && (
-        <div className="empty card card-pad">
+        <SimsSurface className="empty card card-pad">
           Allocation report unavailable for this centre selection.
-        </div>
+        </SimsSurface>
       )}
       {report && rows.length === 0 && (
-        <div className="empty card card-pad">
+        <SimsSurface className="empty card card-pad">
           {q && allRows.length > 0
             ? "No event or area matches your search."
             : "No active demand rows for the current filters."}
-        </div>
+        </SimsSurface>
       )}
 
       {summary && summary.row_count > 0 && (
@@ -336,7 +358,10 @@ export default function AllocationReportPage() {
                     : undefined
               }
             />
-            <div className="card card-pad" style={{ flex: 1, minWidth: 0 }}>
+            <SimsSurface
+              className="card card-pad"
+              style={{ flex: 1, minWidth: 0 }}
+            >
               <div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>
                 Status
               </div>
@@ -345,12 +370,12 @@ export default function AllocationReportPage() {
                   {summary.status}
                 </Badge>
               </div>
-            </div>
+            </SimsSurface>
           </div>
 
           {rows.length > 0 && (
-            <div className="card" style={{ overflow: "auto" }}>
-              <table className="tbl">
+            <SimsSurface className="card" style={{ overflow: "auto" }}>
+              <SimsRecordsTable className="tbl">
                 <thead>
                   <tr>
                     <th>Event</th>
@@ -384,8 +409,8 @@ export default function AllocationReportPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+              </SimsRecordsTable>
+            </SimsSurface>
           )}
           <p className="faint" style={{ fontSize: 12, marginTop: 8 }}>
             Summary · {summary.row_count} row

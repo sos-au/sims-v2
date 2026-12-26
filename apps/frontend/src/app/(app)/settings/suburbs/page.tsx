@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  FormSurface as SimsFormSurface,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { Icon } from "@/components/icon";
@@ -49,7 +55,7 @@ export default function SuburbsSettingsPage() {
 
   if (!can("suburb.manage")) {
     return (
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ maxWidth: 520, margin: "40px auto", textAlign: "center" }}
       >
@@ -63,7 +69,7 @@ export default function SuburbsSettingsPage() {
         <p className="faint" style={{ marginTop: 6 }}>
           You need the <code>suburb.manage</code> permission to manage suburbs.
         </p>
-      </div>
+      </SimsSurface>
     );
   }
 
@@ -107,7 +113,7 @@ export default function SuburbsSettingsPage() {
         </div>
       </div>
 
-      <form
+      <SimsFormSurface
         onSubmit={handleCreate}
         className="card card-pad suburb-create-panel"
         style={{ marginBottom: 18 }}
@@ -158,21 +164,21 @@ export default function SuburbsSettingsPage() {
               }
             />
           </label>
-          <button
+          <SimsActionButton
             className="btn btn-primary suburb-create-action"
             type="submit"
             disabled={create.isPending || !name.trim()}
           >
             {create.isPending ? "Adding…" : "Add suburb"}
-          </button>
+          </SimsActionButton>
         </div>
         <p className="faint suburb-create-help">
           A suburb can appear once per state. Leave postcode blank only when the
           catalogue has no postcode for that suburb.
         </p>
-      </form>
+      </SimsFormSurface>
 
-      <div className="card" style={{ overflowX: "auto" }}>
+      <SimsSurface className="card" style={{ overflowX: "auto" }}>
         <div
           className="row suburb-list-header"
           style={{
@@ -216,16 +222,16 @@ export default function SuburbsSettingsPage() {
             style={{ margin: "0 16px 16px" }}
           >
             <p>Could not load suburbs. Try again.</p>
-            <button
+            <SimsActionButton
               className="btn btn-ghost btn-sm"
               type="button"
               onClick={() => void suburbs.refetch()}
             >
               Retry
-            </button>
+            </SimsActionButton>
           </div>
         ) : (
-          <table className="tbl">
+          <SimsRecordsTable className="tbl">
             <thead>
               <tr>
                 <th>Suburb</th>
@@ -254,9 +260,9 @@ export default function SuburbsSettingsPage() {
                 <SuburbRow key={suburb.id} suburb={suburb} />
               ))}
             </tbody>
-          </table>
+          </SimsRecordsTable>
         )}
-      </div>
+      </SimsSurface>
     </div>
   );
 }
@@ -338,56 +344,56 @@ function SuburbRow({ suburb }: { suburb: ManagedSuburb }) {
         <div className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
           {editing ? (
             <>
-              <button
+              <SimsActionButton
                 className="btn btn-primary btn-sm"
                 type="button"
                 onClick={save}
                 disabled={update.isPending || !name.trim()}
               >
                 {update.isPending ? "Saving…" : "Save"}
-              </button>
-              <button
+              </SimsActionButton>
+              <SimsActionButton
                 className="btn btn-ghost btn-sm"
                 type="button"
                 onClick={() => setEditing(false)}
               >
                 Cancel
-              </button>
+              </SimsActionButton>
             </>
           ) : confirmDelete ? (
             <>
-              <button
+              <SimsActionButton
                 className="btn btn-danger btn-sm"
                 type="button"
                 onClick={deleteSuburb}
                 disabled={remove.isPending}
               >
                 {remove.isPending ? "Removing…" : "Confirm remove"}
-              </button>
-              <button
+              </SimsActionButton>
+              <SimsActionButton
                 className="btn btn-ghost btn-sm"
                 type="button"
                 onClick={() => setConfirmDelete(false)}
               >
                 Keep
-              </button>
+              </SimsActionButton>
             </>
           ) : (
             <>
-              <button
+              <SimsActionButton
                 className="btn btn-ghost btn-sm"
                 type="button"
                 onClick={() => setEditing(true)}
               >
                 Edit
-              </button>
-              <button
+              </SimsActionButton>
+              <SimsActionButton
                 className="btn btn-ghost btn-sm"
                 type="button"
                 onClick={() => setConfirmDelete(true)}
               >
                 Remove
-              </button>
+              </SimsActionButton>
             </>
           )}
         </div>

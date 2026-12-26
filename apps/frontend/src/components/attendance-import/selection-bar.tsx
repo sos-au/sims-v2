@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { TriangleAlert } from "lucide-react";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
@@ -156,7 +157,7 @@ function AssignConfirm({
         </p>
       ))}
       <div className="import-assign__buttons">
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-primary"
           disabled={assign.isPending || waiting === 0}
@@ -167,10 +168,14 @@ function AssignConfirm({
           {assign.isPending
             ? "Matching…"
             : matchButtonText(waiting, chosen.display_name)}
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={onClose}>
+        </SimsActionButton>
+        <SimsActionButton
+          type="button"
+          className="btn btn-ghost"
+          onClick={onClose}
+        >
           Cancel
-        </button>
+        </SimsActionButton>
       </div>
       {problem && (
         <InlineFeedback
@@ -240,7 +245,7 @@ function ActionButton({
   onClick: () => void;
 }) {
   return (
-    <button
+    <SimsActionButton
       type="button"
       className="btn btn-ghost"
       disabled={disabled}
@@ -248,7 +253,7 @@ function ActionButton({
       onClick={onClick}
     >
       {label}
-    </button>
+    </SimsActionButton>
   );
 }
 

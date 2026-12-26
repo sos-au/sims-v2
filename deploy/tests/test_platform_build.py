@@ -31,26 +31,27 @@ class PlatformBuildTests(unittest.TestCase):
             os_release = Path(directory) / "os-release"
             marker = Path(directory) / "executed"
             os_release.write_text(
-                f'ID="rocky"\nRUN="touch {marker}"\n', encoding="utf-8"
+                f'ID="debian"\nRUN="touch {marker}"\n', encoding="utf-8"
             )
             result = self._run_shell(
                 """
 source "$SIMS_TEST_SCRIPT"
 detect_host_os "$SIMS_OS_RELEASE"
-printf '%s|%s\n' "$SIMS_HOST_OS" "$SIMS_HOST_OS_NAME"
+printf '%s\n' "$SIMS_HOST_OS_NAME"
 """,
                 env={"SIMS_OS_RELEASE": str(os_release)},
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout.strip(), "rocky|Rocky Linux")
+            self.assertEqual(result.stdout.strip(), "Debian")
             self.assertFalse(marker.exists())
 
     def test_unsupported_host_os_is_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            os_release = Path(directory) / "os-release"
-            os_release.write_text("ID=fedora\n", encoding="utf-8")
-            result = self._run_shell(
-                """
+        for host_os in ("fedora", "rocky"):
+            with self.subTest(host_os=host_os), tempfile.TemporaryDirectory() as directory:
+                os_release = Path(directory) / "os-release"
+                os_release.write_text(f"ID={host_os}\n", encoding="utf-8")
+                result = self._run_shell(
+                    """
 source "$SIMS_TEST_SCRIPT"
 trap - ERR
 set +e
@@ -59,18 +60,22 @@ status=$?
 printf 'status=%s\n' "$status"
 exit 0
 """,
-                env={"SIMS_OS_RELEASE": str(os_release)},
-            )
-            self.assertIn("status=1", result.stdout)
-            self.assertIn("unsupported host operating system ID: fedora", result.stderr)
+                    env={"SIMS_OS_RELEASE": str(os_release)},
+                )
+                self.assertIn("status=1", result.stdout)
+                self.assertIn(
+                    f"unsupported host operating system ID: {host_os}; "
+                    "the only supported ID is debian",
+                    result.stderr,
+                )
 
-    def test_debian_build_uses_existing_compose_build_path(self) -> None:
+    def test_build_images_uses_compose_build(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             call_log = Path(directory) / "calls"
             result = self._run_shell(
                 """
 source "$SIMS_TEST_SCRIPT"
-load_config() { SIMS_HOST_OS=debian; SIMS_HOST_OS_NAME=Debian; }
+load_config() { :; }
 prepare_paths() { :; }
 compose() {
     printf 'compose %s\n' "$*" >> "$SIMS_CALL_LOG"
@@ -92,76 +97,6 @@ build_images
                 call_log.read_text(encoding="utf-8").strip(),
                 "compose build --pull --quiet",
             )
-            self.assertNotIn("buildx bake", call_log.read_text(encoding="utf-8"))
-
-    def test_rocky_build_uses_buildx_entitlements(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            call_log = Path(directory) / "calls"
-            result = self._run_shell(
-                """
-source "$SIMS_TEST_SCRIPT"
-load_config() { SIMS_HOST_OS=rocky; SIMS_HOST_OS_NAME='Rocky Linux'; }
-prepare_paths() { :; }
-compose() {
-    printf 'compose %s\n' "$*" >> "$SIMS_CALL_LOG"
-    [[ "$*" = 'build --pull --print' ]] && printf 'target "default" {}\n'
-}
-docker() {
-    if [[ "$1" = buildx ]]; then
-        printf 'docker %s pwd=%s\n' "$*" "$PWD" >> "$SIMS_CALL_LOG"
-        return 0
-    fi
-    [[ "$1" = image && "$2" = inspect ]] || return 1
-    printf 'sha256:test\n'
-}
-SIMS_CADDY_IMAGE=caddy
-SIMS_MDNS_IMAGE=mdns
-SIMS_FRONTEND_IMAGE=frontend
-SIMS_BACKEND_IMAGE=backend
-cd "$TMPDIR"
-build_images
-""",
-                env={
-                    "SIMS_CALL_LOG": str(call_log),
-                    "TMPDIR": directory,
-                },
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            calls = call_log.read_text(encoding="utf-8")
-            self.assertIn("compose build --pull --print", calls)
-            self.assertIn("--load", calls)
-            self.assertIn("--allow network.host", calls)
-            self.assertIn(f"--allow fs.read={ROOT}", calls)
-            self.assertIn("--pull --progress quiet", calls)
-            self.assertIn(f"pwd={ROOT}", calls)
-
-    def test_rocky_build_cleans_bake_file_after_build_failure(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            result = self._run_shell(
-                """
-source "$SIMS_TEST_SCRIPT"
-trap - ERR
-load_config() { SIMS_HOST_OS=rocky; SIMS_HOST_OS_NAME='Rocky Linux'; }
-prepare_paths() { :; }
-compose() { printf 'target "default" {}\n'; }
-docker() {
-    [[ "$1" = buildx ]] && return 1
-    return 1
-}
-SIMS_CADDY_IMAGE=caddy
-SIMS_MDNS_IMAGE=mdns
-SIMS_FRONTEND_IMAGE=frontend
-SIMS_BACKEND_IMAGE=backend
-set +e
-build_images
-status=$?
-printf 'status=%s\n' "$status"
-exit 0
-""",
-                env={"TMPDIR": directory},
-            )
-            self.assertIn("status=1", result.stdout)
-            self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_example_backup_limit_is_25_gibibytes(self) -> None:
         values = {

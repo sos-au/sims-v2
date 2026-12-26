@@ -3,6 +3,15 @@ import type { components } from "../../../../packages/api-contracts/openapi-type
 type ApiSchema<Name extends keyof components["schemas"]> =
   components["schemas"][Name];
 
+export type PrashadEvent = ApiSchema<"SessionInfo">;
+export type PrashadArea = ApiSchema<"PrashadArea">;
+export type PrashadPerson = ApiSchema<"Attendee">;
+export type PrashadRoster = ApiSchema<"PrashadRoster">;
+export type PrashadPass = ApiSchema<"PrashadPass">;
+export type PrashadGuest = ApiSchema<"FamilyGuest">;
+export type PrashadSevadar = ApiSchema<"PrashadSevadar">;
+export type PrashadAction = ApiSchema<"RegistrationAction">["action"];
+
 export type RotationAction = ApiSchema<"ProposalAction">;
 export type ProposalStatus = ApiSchema<"ProposalStatus">;
 export type SevaRole = ApiSchema<"SevaRole">;

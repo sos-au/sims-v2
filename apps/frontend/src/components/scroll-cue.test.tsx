@@ -62,6 +62,41 @@ describe("ScrollCue", () => {
     expect(cue).not.toHaveAttribute("data-more-end");
   });
 
+  it("lets the keyboard reach a named table that scrolls", () => {
+    render(
+      <ScrollCue label="Slots">
+        <table aria-label="Cards" />
+      </ScrollCue>,
+    );
+    const region = screen.getByRole("table", { name: "Cards" })
+      .parentElement as HTMLElement;
+    expect(region).not.toHaveAttribute("tabindex");
+    sizeRegion(region, 640);
+
+    act(() => {
+      fireEvent.scroll(region);
+    });
+
+    expect(screen.getByRole("region", { name: "Slots" })).toBe(region);
+    expect(region).toHaveAttribute("tabindex", "0");
+
+    sizeRegion(region, 360);
+    act(() => {
+      fireEvent.scroll(region);
+    });
+    expect(region).not.toHaveAttribute("tabindex");
+  });
+
+  it("adds no tab stop without a label", () => {
+    const { region } = renderCue();
+    sizeRegion(region, 640);
+    act(() => {
+      fireEvent.scroll(region);
+    });
+    expect(region).not.toHaveAttribute("tabindex");
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
   it("shows no cue when everything fits", () => {
     const { region, cue } = renderCue();
     sizeRegion(region, 360);

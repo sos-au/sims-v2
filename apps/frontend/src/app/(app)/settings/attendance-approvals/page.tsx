@@ -1,5 +1,6 @@
 "use client";
 
+import { SectionSurface as SimsSectionSurface } from "@/components/ui/material-controls";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -208,7 +209,7 @@ export default function AttendanceApprovalsSettingsPage() {
           </p>
         </div>
       </div>
-      <section className="settings-detail-card card card-pad max-w-[760px]">
+      <SimsSectionSurface className="settings-detail-card card card-pad max-w-[760px]">
         {!canView ? (
           <p role="alert" className="settings-help m-0">
             You cannot view the approval limits because your role does not
@@ -224,7 +225,7 @@ export default function AttendanceApprovalsSettingsPage() {
         ) : (
           <ReadOnly values={settings.data} />
         )}
-      </section>
+      </SimsSectionSurface>
     </div>
   );
 }

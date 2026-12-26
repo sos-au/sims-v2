@@ -1,8 +1,11 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type Ref } from "react";
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
+import { useEffect, useId, useMemo, useRef, useState, type Ref } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Icon } from "@/components/icon";
+import { InlineFeedback } from "@/components/feedback/inline-feedback";
+import { allocationDemand, demandStatus } from "./allocation-demand";
 import type { TourAllocationWorkspace } from "@/lib/api-types";
 import {
   tourRolesForHost,
@@ -10,6 +13,8 @@ import {
   type TourHost,
 } from "@/lib/tour-allocation";
 import styles from "./placement-editor.module.css";
+import { allocationAreaPath, allocationSubAreaName } from "./area-path";
+import { computeAreaGenderProjection } from "./team-breakdown";
 
 type Placement = TourAllocationWorkspace["assignments"][number];
 type Target = TourAllocationWorkspace["targets"][number];
@@ -18,40 +23,40 @@ function places(n: number) {
   return `${n} ${n === 1 ? "place" : "places"}`;
 }
 
-// The feed separates levels with " / "; a slash inside an area name is literal.
 function areaChoice(
   t: Target,
   occupied: Set<string>,
   count: number,
   currentId?: string,
 ) {
-  const parts = t.label
-    .split(" / ")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .filter((part, i, path) => i === 0 || part !== path[i - 1]);
   const free = t.required_count - t.assigned_count;
   const keeping = currentId === t.id;
-  // When editing in place, the current assignment already occupies one place.
-  const remaining = free - (count - (keeping ? 1 : 0));
+  const { remaining, warning } = allocationDemand(t, keeping ? 0 : count);
   const alreadyAssigned = occupied.has(t.id);
-  const usable = !alreadyAssigned && remaining >= 0;
-  const now = free > 0 ? `${places(free)} left` : "Full";
+  const now = demandStatus(free);
   const status = alreadyAssigned
     ? count === 1
       ? "Already assigned"
       : "Already assigned to someone selected"
-    : keeping && usable
+    : keeping
       ? `Current allocation · ${now} (unchanged)`
       : remaining < 0
         ? `${now} · needs ${places(count)} · over by ${-remaining}`
         : `${now} · ${places(remaining)} left after allocation`;
+  const path = allocationAreaPath(t.label);
+  const shortName = allocationSubAreaName(t.label, t.sub_area_name);
   return {
     id: t.id,
-    path: parts.join(" / ") || t.label,
-    name: parts.at(-1) || t.label,
-    parent: parts.slice(0, -1).join(" / "),
-    usable,
+    ...path,
+    shortName,
+    shortParent:
+      path.path === shortName
+        ? ""
+        : path.path.endsWith(" / " + shortName)
+          ? path.path.slice(0, -(shortName.length + 3))
+          : path.parent,
+    usable: !alreadyAssigned,
+    warning: alreadyAssigned ? null : warning,
     status,
   };
 }
@@ -73,6 +78,11 @@ export function PlacementForm({
   personName,
   headingRef,
   current,
+  initialTargetId,
+  inline = false,
+  initialRole,
+  openAreaOnMount = false,
+  teamPreview,
   placements,
   pending,
   saveDisabled = false,
@@ -86,6 +96,18 @@ export function PlacementForm({
   personName?: string;
   headingRef?: Ref<HTMLHeadingElement>;
   current?: Placement;
+  initialTargetId?: string;
+  inline?: boolean;
+  initialRole?: TourAllocationRole;
+  openAreaOnMount?: boolean;
+  teamPreview?: {
+    assignments: TourAllocationWorkspace["assignments"];
+    candidateById: ReadonlyMap<
+      string,
+      TourAllocationWorkspace["candidates"][number]
+    >;
+    pickedSubmissionIds: readonly string[];
+  };
   placements: Placement[];
   pending: boolean;
   saveDisabled?: boolean;
@@ -97,16 +119,26 @@ export function PlacementForm({
   onCancel: () => void;
 }) {
   const uid = useId();
-  const [{ target, notes }, update] = useState({
-    target: current?.target_id ?? "",
+  const [{ target: chosenTarget, notes }, update] = useState({
+    target: undefined as string | undefined,
     notes: current?.notes ?? "",
   });
+  const target = chosenTarget ?? current?.target_id ?? initialTargetId ?? "";
   const [noteOpen, setNoteOpen] = useState(Boolean(notes));
   const [role, setRole] = useState<TourAllocationRole>(
-    current?.role ?? "SEVADAR",
+    initialRole ?? current?.role ?? "SEVADAR",
   );
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(openAreaOnMount);
+  const areaInput = useRef<HTMLInputElement>(null);
+  const roleSelect = useRef<HTMLSelectElement>(null);
   const noteInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (inline) {
+      const control = initialRole && !openAreaOnMount ? roleSelect : areaInput;
+      control.current?.focus({ preventScroll: true });
+      if (openAreaOnMount) areaInput.current?.select();
+    }
+  }, [inline, initialRole, openAreaOnMount]);
   const options = useMemo(() => {
     const occupied = new Set(placements.map((p) => p.target_id));
     return targets
@@ -114,6 +146,7 @@ export function PlacementForm({
       .sort(
         (a, b) =>
           Number(b.usable) - Number(a.usable) ||
+          Number(!!a.warning) - Number(!!b.warning) ||
           a.name.localeCompare(b.name) ||
           a.path.localeCompare(b.path),
       );
@@ -121,10 +154,26 @@ export function PlacementForm({
   const selected = options.find((t) => t.id === target) ?? null;
   const canSave =
     !pending && !saveDisabled && !pickerOpen && !!selected?.usable;
+  const projection = useMemo(
+    () =>
+      !current &&
+      canSave &&
+      teamPreview &&
+      count > 0 &&
+      teamPreview.pickedSubmissionIds.length === count
+        ? computeAreaGenderProjection(
+            teamPreview.assignments,
+            teamPreview.candidateById,
+            target,
+            teamPreview.pickedSubmissionIds,
+          )
+        : null,
+    [current, canSave, teamPreview, count, target],
+  );
 
   return (
     <form
-      className={styles.panel}
+      className={inline ? styles.inlinePanel : styles.panel}
       aria-labelledby={uid + "-heading"}
       aria-describedby={hiddenCount !== undefined ? uid + "-scope" : undefined}
       onSubmit={(e) => {
@@ -136,7 +185,8 @@ export function PlacementForm({
         if (
           e.key === "Enter" &&
           e.target instanceof HTMLElement &&
-          e.target.getAttribute("role") === "combobox"
+          (e.target.getAttribute("role") === "combobox" ||
+            (inline && e.target instanceof HTMLInputElement))
         ) {
           e.preventDefault();
         }
@@ -184,7 +234,7 @@ export function PlacementForm({
           disabled={pending}
           autoHighlight
           filter={filterArea}
-          itemToStringLabel={(area) => area.path}
+          itemToStringLabel={(area) => (inline ? area.shortName : area.path)}
           itemToStringValue={(area) => area.id}
           isItemEqualToValue={(a, b) => a.id === b.id}
           open={pickerOpen}
@@ -196,6 +246,7 @@ export function PlacementForm({
         >
           <Combobox.InputGroup className={styles.inputGroup}>
             <Combobox.Input
+              ref={areaInput}
               id={uid + "-area"}
               aria-label="Seva area"
               aria-describedby={
@@ -216,7 +267,11 @@ export function PlacementForm({
             <Combobox.Positioner
               sideOffset={4}
               align="start"
-              className={styles.positioner}
+              className={
+                inline
+                  ? `${styles.positioner} ${styles.inlinePositioner}`
+                  : styles.positioner
+              }
             >
               <Combobox.Popup className={styles.popup}>
                 <Combobox.Empty className={styles.noResults}>
@@ -231,8 +286,12 @@ export function PlacementForm({
                       className={styles.option}
                     >
                       <span className={styles.optionName}>
-                        <strong>{area.name}</strong>
-                        {area.parent && <small>{area.parent}</small>}
+                        <strong>{inline ? area.shortName : area.name}</strong>
+                        {(inline ? area.shortParent : area.parent) && (
+                          <small>
+                            {inline ? area.shortParent : area.parent}
+                          </small>
+                        )}
                       </span>
                       <span className={styles.capacity}>{area.status}</span>
                     </Combobox.Item>
@@ -242,20 +301,54 @@ export function PlacementForm({
             </Combobox.Positioner>
           </Combobox.Portal>
         </Combobox.Root>
-        {selected && !pickerOpen && (
-          <small
-            id={uid + "-capacity"}
-            role="status"
-            className={styles.selectedStatus}
+        {selected &&
+          !pickerOpen &&
+          (selected.warning ? (
+            <InlineFeedback
+              id={uid + "-capacity"}
+              variant="warning"
+              description={selected.warning}
+            />
+          ) : (
+            <small
+              id={uid + "-capacity"}
+              role="status"
+              className={styles.selectedStatus}
+            >
+              {selected.status}
+            </small>
+          ))}
+        {projection && (
+          <section
+            className={styles.projection}
+            aria-label="Projected area team"
+            aria-live="polite"
           >
-            {selected.status}
-          </small>
+            <strong>Area team if saved</strong>
+            <span>Now → after allocation</span>
+            <dl>
+              {(
+                [
+                  ["Female", "female"],
+                  ["Male", "male"],
+                  ["Unknown", "unknownGender"],
+                ] as const
+              ).map(([label, key]) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>
+                    {projection.before[key]} → {projection.after[key]}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         )}
         {!options.some((t) => t.usable) && (
           <p className={styles.empty} role="status">
             {count === 1
-              ? "No other area has a place available for this person."
-              : "No area has available places for everyone selected. Try a smaller selection."}
+              ? "This person already has an allocation in every area."
+              : "Every area already has someone from this selection. Try a smaller selection."}
           </p>
         )}
       </div>
@@ -265,6 +358,7 @@ export function PlacementForm({
         </label>
         <select
           id={uid + "-role"}
+          ref={roleSelect}
           value={role}
           disabled={pending}
           onChange={(e) => setRole(e.target.value as TourAllocationRole)}
@@ -285,39 +379,43 @@ export function PlacementForm({
             value={notes}
             disabled={pending}
             maxLength={500}
-            onChange={(e) => update({ target, notes: e.target.value })}
+            onChange={(e) =>
+              update((previous) => ({ ...previous, notes: e.target.value }))
+            }
           />
         </label>
       )}
       <div className={styles.actions}>
         {!noteOpen && (
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             disabled={pending}
             onClick={() => {
               setNoteOpen(true);
-              requestAnimationFrame(() => noteInput.current?.focus());
+              requestAnimationFrame(() =>
+                noteInput.current?.focus({ preventScroll: inline }),
+              );
             }}
           >
             Add note
-          </button>
+          </SimsActionButton>
         )}
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost btn-sm"
           disabled={pending}
           onClick={onCancel}
         >
           Cancel
-        </button>
-        <button
+        </SimsActionButton>
+        <SimsActionButton
           type="submit"
           className="btn btn-primary btn-sm"
           disabled={!canSave}
         >
           {pending ? "Saving…" : current ? "Save changes" : "Assign seva"}
-        </button>
+        </SimsActionButton>
       </div>
     </form>
   );

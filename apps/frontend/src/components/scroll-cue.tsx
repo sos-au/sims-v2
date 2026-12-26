@@ -19,7 +19,17 @@ function readEdges(node: HTMLElement): Edges {
   };
 }
 
-export function ScrollCue({ children }: { children: React.ReactNode }) {
+/**
+ * With a `label`, a table that scrolls becomes a named region the keyboard can
+ * reach, so arrow keys move it; a table that fits adds no tab stop.
+ */
+export function ScrollCue({
+  children,
+  label,
+}: {
+  children: React.ReactNode;
+  label?: string;
+}) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [edges, setEdges] = React.useState<Edges>({ start: false, end: false });
 
@@ -44,13 +54,20 @@ export function ScrollCue({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const reachable = Boolean(label) && (edges.start || edges.end);
   return (
     <div
       className="scroll-cue"
       data-more-start={edges.start ? "true" : undefined}
       data-more-end={edges.end ? "true" : undefined}
     >
-      <div ref={ref} className="scroll-cue__viewport">
+      <div
+        ref={ref}
+        className="scroll-cue__viewport"
+        role={reachable ? "region" : undefined}
+        aria-label={reachable ? label : undefined}
+        tabIndex={reachable ? 0 : undefined}
+      >
         {children}
       </div>
     </div>

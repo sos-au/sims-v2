@@ -103,6 +103,12 @@ class DeploymentConfigurationTests(unittest.TestCase):
             "SECRET_KEY: ${SIMS_SECRET_KEY:?Set SIMS_SECRET_KEY}", self.compose
         )
 
+    def test_only_backend_receives_application_secret(self) -> None:
+        # The secret now protects only the saved Tour EOI feed key.
+        backend = self.compose.split("\n  backend:\n", 1)[1].split("\n  migrate:\n", 1)[0]
+        self.assertEqual(self.compose.count("${SIMS_SECRET_KEY"), 1)
+        self.assertIn("      SECRET_KEY: ${SIMS_SECRET_KEY:?Set SIMS_SECRET_KEY}\n", backend)
+
     def test_avahi_privilege_drop_capabilities_are_available(self) -> None:
         mdns = self.compose.split("  legacy-mdns:\n", 1)[1].split("  frontend:\n", 1)[0]
         for capability in ("NET_RAW", "SETUID", "SETGID", "SETPCAP"):

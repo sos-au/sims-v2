@@ -64,6 +64,12 @@ from app.models.phone_tree import (  # noqa: F401
     PhoneTreeUpload,
 )
 from app.models.qr_credential import QrCredential  # noqa: F401
+from app.models.reports_dashboard import (  # noqa: F401
+    Dashboard,
+    DashboardCard,
+    DashboardTab,
+    SavedQuery,
+)
 from app.models.rotation import (  # noqa: F401
     RotationCycle,
     RotationLeadFeedback,
@@ -95,6 +101,7 @@ from app.models.tour_eoi import (  # noqa: F401
     TourEoiSyncRun,
 )
 from app.models.tour_eoi_settings import TourEoiFeedSettings  # noqa: F401
+from app.models.tour_prashad import PrashadRegistration, PrashadReport, PrashadSession  # noqa: F401
 from app.models.user import (  # noqa: F401
     AuthSession,
     IdentityAccount,

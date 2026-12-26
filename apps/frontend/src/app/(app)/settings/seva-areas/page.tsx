@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  FormSurface as SimsFormSurface,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
@@ -12,7 +17,8 @@ import {
   useUpdateSevaArea,
 } from "@/lib/areas-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
-import type { EventTypeOption, SevaAreaNode } from "@/lib/api-types";
+import type { SevaAreaNode } from "@/lib/api-types";
+import { groupCategoriesByEventType } from "./sections";
 
 const inputStyle: React.CSSProperties = {
   height: 32,
@@ -24,45 +30,6 @@ const inputStyle: React.CSSProperties = {
   color: "var(--ink)",
 };
 const MAX_DEPTH = 2;
-
-export interface EventTypeSection {
-  eventTypeId: string;
-  label: string;
-  categories: SevaAreaNode[];
-}
-
-export function groupCategoriesByEventType(
-  tree: SevaAreaNode[],
-  eventTypes: EventTypeOption[],
-): EventTypeSection[] {
-  const nameById = new Map(eventTypes.map((et) => [et.id, et.name]));
-  const byType = new Map<string, SevaAreaNode[]>();
-  for (const node of tree) {
-    byType.set(node.event_type_id, [
-      ...(byType.get(node.event_type_id) ?? []),
-      node,
-    ]);
-  }
-  const sections: EventTypeSection[] = [];
-  const seen = new Set<string>();
-  for (const et of eventTypes) {
-    const categories = byType.get(et.id);
-    if (categories?.length) {
-      sections.push({ eventTypeId: et.id, label: et.name, categories });
-      seen.add(et.id);
-    }
-  }
-  for (const [eventTypeId, categories] of byType) {
-    if (!seen.has(eventTypeId) && categories.length) {
-      sections.push({
-        eventTypeId,
-        label: nameById.get(eventTypeId) ?? "Unknown event type",
-        categories,
-      });
-    }
-  }
-  return sections;
-}
 
 export default function SevaAreasPage() {
   const { centre, centres, centreId } = useCentre();
@@ -100,7 +67,7 @@ export default function SevaAreasPage() {
   if (meLoading) return null;
   if (!canManage || !centreId) {
     return (
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ maxWidth: 520, margin: "40px auto", textAlign: "center" }}
       >
@@ -114,7 +81,7 @@ export default function SevaAreasPage() {
         <p className="faint" style={{ marginTop: 6 }}>
           You need catalogue management access for the selected centre.
         </p>
-      </div>
+      </SimsSurface>
     );
   }
 
@@ -161,7 +128,7 @@ export default function SevaAreasPage() {
           </p>
         </div>
       </div>
-      <form
+      <SimsFormSurface
         onSubmit={handleCreateCategory}
         className="card card-pad task8-catalogue-create"
         style={{
@@ -197,15 +164,15 @@ export default function SevaAreasPage() {
             ))}
           </select>
         </label>
-        <button
+        <SimsActionButton
           className="btn btn-primary"
           type="submit"
           disabled={create.isPending}
           style={{ height: 38, justifySelf: "start" }}
         >
           {create.isPending ? "Adding…" : "Add category"}
-        </button>
-      </form>
+        </SimsActionButton>
+      </SimsFormSurface>
       {createError && (
         <InlineFeedback
           variant="error"
@@ -325,7 +292,7 @@ function SevaAreaNodeRow({
     );
   }
   return (
-    <div
+    <SimsSurface
       className={`card task8-catalogue-row${node.is_active ? "" : " is-inactive"}`}
       style={{ padding: "10px 14px", opacity: node.is_active ? 1 : 0.55 }}
     >
@@ -342,7 +309,7 @@ function SevaAreaNodeRow({
           style={{ gap: 8, alignItems: "center", minWidth: 0, flex: 1 }}
         >
           {hasChildren ? (
-            <button
+            <SimsActionButton
               className="btn btn-ghost btn-sm"
               onClick={() => setExpanded((v) => !v)}
               aria-label={expanded ? "Collapse" : "Expand"}
@@ -351,7 +318,7 @@ function SevaAreaNodeRow({
                 name={expanded ? "chevDown" : "chevRight"}
                 style={{ width: 14, height: 14 }}
               />
-            </button>
+            </SimsActionButton>
           ) : (
             <span style={{ width: 22 }} />
           )}
@@ -363,9 +330,12 @@ function SevaAreaNodeRow({
                 value={nameDraft}
                 onChange={(e) => setNameDraft(e.target.value)}
               />
-              <button className="btn btn-primary btn-sm" type="submit">
+              <SimsActionButton
+                className="btn btn-primary btn-sm"
+                type="submit"
+              >
                 Save
-              </button>
+              </SimsActionButton>
             </form>
           ) : (
             <span style={{ fontWeight: node.depth === 0 ? 700 : 600 }}>
@@ -378,7 +348,7 @@ function SevaAreaNodeRow({
           className="row task8-catalogue-actions"
           style={{ gap: 6, flexShrink: 0 }}
         >
-          <button
+          <SimsActionButton
             className="btn btn-ghost btn-sm"
             type="button"
             onClick={() => update.mutate({ reorder: "up" })}
@@ -386,8 +356,8 @@ function SevaAreaNodeRow({
             aria-label="Move up"
           >
             ↑
-          </button>
-          <button
+          </SimsActionButton>
+          <SimsActionButton
             className="btn btn-ghost btn-sm"
             type="button"
             onClick={() => update.mutate({ reorder: "down" })}
@@ -395,7 +365,7 @@ function SevaAreaNodeRow({
             aria-label="Move down"
           >
             ↓
-          </button>
+          </SimsActionButton>
           <select
             aria-label={`Parent for ${node.name}`}
             style={{ ...inputStyle, maxWidth: 180 }}
@@ -425,7 +395,7 @@ function SevaAreaNodeRow({
             ))}
           </select>
           {canAddChild && (
-            <button
+            <SimsActionButton
               className="btn btn-ghost btn-sm"
               type="button"
               onClick={() => {
@@ -434,9 +404,9 @@ function SevaAreaNodeRow({
               }}
             >
               <Icon name="plus" style={{ width: 13, height: 13 }} /> Add
-            </button>
+            </SimsActionButton>
           )}
-          <button
+          <SimsActionButton
             className="btn btn-ghost btn-sm"
             type="button"
             onClick={() => {
@@ -445,8 +415,8 @@ function SevaAreaNodeRow({
             }}
           >
             Edit
-          </button>
-          <button
+          </SimsActionButton>
+          <SimsActionButton
             className="btn btn-ghost btn-sm"
             type="button"
             onClick={() =>
@@ -467,7 +437,7 @@ function SevaAreaNodeRow({
             disabled={update.isPending}
           >
             {node.is_active ? "Deactivate" : "Reactivate"}
-          </button>
+          </SimsActionButton>
         </div>
       </div>
       {actionError && (
@@ -490,13 +460,13 @@ function SevaAreaNodeRow({
             value={childName}
             onChange={(e) => setChildName(e.target.value)}
           />
-          <button
+          <SimsActionButton
             className="btn btn-primary btn-sm"
             type="submit"
             disabled={create.isPending}
           >
             Add
-          </button>
+          </SimsActionButton>
         </form>
       )}
       {expanded && hasChildren && (
@@ -514,6 +484,6 @@ function SevaAreaNodeRow({
           ))}
         </div>
       )}
-    </div>
+    </SimsSurface>
   );
 }

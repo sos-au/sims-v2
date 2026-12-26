@@ -22,6 +22,8 @@ type Props = {
   action?: InlineFeedbackAction;
   onDismiss?: () => void;
   fieldErrors?: Record<string, string>;
+  /** Overrides the variant role, for a warning that changes with each edit. */
+  role?: "alert" | "status";
 };
 
 const variantConfig = {
@@ -40,8 +42,10 @@ export function InlineFeedback({
   action,
   onDismiss,
   fieldErrors,
+  role: roleOverride,
 }: Props) {
-  const { Icon, role } = variantConfig[variant];
+  const { Icon, role: variantRole } = variantConfig[variant];
+  const role = roleOverride ?? variantRole;
   const fieldEntries = Object.entries(fieldErrors ?? {});
 
   return (

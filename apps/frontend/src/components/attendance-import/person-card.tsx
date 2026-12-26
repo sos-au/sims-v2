@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionButton as SimsActionButton } from "@/components/ui/material-controls";
 import * as React from "react";
 import { ChevronDown, TriangleAlert } from "lucide-react";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
@@ -536,14 +537,14 @@ function ContractorActions({
   return (
     <>
       {canMatch && (
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost"
           disabled={pending}
           onClick={moveToReview}
         >
           Not a contractor: move to review
-        </button>
+        </SimsActionButton>
       )}
       <DeleteDialog
         rows={person.rows}
@@ -586,18 +587,22 @@ function OtherActions({
     <>
       <div className="import-person__other">
         {canMatch && (
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost"
             aria-expanded={finding}
             onClick={() => setFinding((open) => !open)}
           >
             Find someone else
-          </button>
+          </SimsActionButton>
         )}
-        <button type="button" className="btn btn-ghost" onClick={onSkip}>
+        <SimsActionButton
+          type="button"
+          className="btn btn-ghost"
+          onClick={onSkip}
+        >
           Skip for now
-        </button>
+        </SimsActionButton>
         <DeleteDialog
           rows={person.rows}
           personName={typedName(person)}
@@ -758,7 +763,7 @@ function MatchButton({
 }) {
   return (
     <div className="import-person__primary">
-      <button
+      <SimsActionButton
         type="submit"
         className="btn btn-primary import-match-button"
         disabled={!chosen || pending}
@@ -766,7 +771,7 @@ function MatchButton({
         {pending
           ? "Matching…"
           : matchButtonText(count, chosen?.display_name ?? null)}
-      </button>
+      </SimsActionButton>
       {chosen && chosen.status !== "Active" && (
         <p className="import-person__notice">
           <TriangleAlert aria-hidden="true" />

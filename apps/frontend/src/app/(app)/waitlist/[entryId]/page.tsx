@@ -5,6 +5,10 @@
  * straight to sangat profile. Shows waitlist/sangat summary, an
  * assigned-caller picker, a contact-attempt logger, and a contact-log timeline.
  */
+import {
+  ActionButton as SimsActionButton,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -90,7 +94,10 @@ export default function WaitlistDetailPage() {
             <Icon name="chevLeft" style={{ width: 15, height: 15 }} /> Waitlist
           </Link>
         </div>
-        <div className="empty card card-pad" style={{ padding: "60px 30px" }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ padding: "60px 30px" }}
+        >
           <span className="faint">
             {isError
               ? "Waitlist entry not found."
@@ -98,7 +105,7 @@ export default function WaitlistDetailPage() {
                 ? "Loading…"
                 : "Waitlist entry not found."}
           </span>
-        </div>
+        </SimsSurface>
       </div>
     );
   }
@@ -133,7 +140,7 @@ export default function WaitlistDetailPage() {
       </div>
 
       {/* header band */}
-      <div
+      <SimsSurface
         className="card wl-detail-header"
         style={{ overflow: "hidden", marginBottom: 20 }}
       >
@@ -218,12 +225,11 @@ export default function WaitlistDetailPage() {
                 w.sangat_human_ref &&
                 w.waitlist_type_code && (
                   <Link
-                    className="btn btn-sm"
+                    className="btn btn-sm wl-detail-action"
                     href={auditLogHref(
                       "waitlist_entry",
                       `${w.sangat_human_ref}/${w.waitlist_type_code}`,
                     )}
-                    style={{ color: "white", background: "oklch(0 0 0 / 0.2)" }}
                   >
                     <Icon name="history" style={{ width: 15, height: 15 }} />{" "}
                     History
@@ -250,28 +256,28 @@ export default function WaitlistDetailPage() {
                 </Link>
               )}
               {!closed ? (
-                <button
+                <SimsActionButton
                   onClick={() => setStatusAction("remove")}
                   disabled={update.isPending}
                   className="btn btn-sm wl-detail-danger"
                 >
                   <Icon name="x" style={{ width: 15, height: 15 }} /> Remove
                   from waitlist
-                </button>
+                </SimsActionButton>
               ) : (
-                <button
+                <SimsActionButton
                   onClick={() => setStatusAction("restore")}
                   disabled={update.isPending}
                   className="btn btn-sm wl-detail-restore"
                 >
                   <Icon name="check" style={{ width: 15, height: 15 }} />{" "}
                   Restore to waitlist
-                </button>
+                </SimsActionButton>
               )}
             </div>
           </div>
         </div>
-      </div>
+      </SimsSurface>
 
       {/* summary grid — editable inline */}
       <EditableSummary w={w} />
@@ -322,7 +328,7 @@ function KV({
   good?: boolean;
 }) {
   return (
-    <div className="card card-pad" style={{ padding: "11px 14px" }}>
+    <SimsSurface className="card card-pad" style={{ padding: "11px 14px" }}>
       <div
         className="faint"
         style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase" }}
@@ -344,7 +350,7 @@ function KV({
           {value}
         </span>
       </div>
-    </div>
+    </SimsSurface>
   );
 }
 
@@ -371,7 +377,7 @@ function EditCell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="card card-pad" style={{ padding: "11px 14px" }}>
+    <SimsSurface className="card card-pad" style={{ padding: "11px 14px" }}>
       <div
         className="faint"
         style={{
@@ -384,7 +390,7 @@ function EditCell({
         {label}
       </div>
       {children}
-    </div>
+    </SimsSurface>
   );
 }
 
@@ -586,7 +592,7 @@ function LogAttempt({ entryId }: { entryId: string }) {
   return (
     <div style={{ marginBottom: 18 }}>
       <SectionTitle>Log a contact attempt</SectionTitle>
-      <div className="card card-pad" style={{ padding: 14 }}>
+      <SimsSurface className="card card-pad" style={{ padding: 14 }}>
         <div className="seg" style={{ marginBottom: 10 }}>
           {METHODS.map((m) => (
             <button
@@ -609,16 +615,16 @@ function LogAttempt({ entryId }: { entryId: string }) {
           className="row"
           style={{ justifyContent: "flex-end", marginTop: 10 }}
         >
-          <button
+          <SimsActionButton
             className="btn btn-primary btn-sm"
             onClick={submit}
             disabled={log.isPending}
           >
             <Icon name="plus" style={{ width: 15, height: 15 }} />{" "}
             {log.isPending ? "Adding…" : "Add to log"}
-          </button>
+          </SimsActionButton>
         </div>
-      </div>
+      </SimsSurface>
     </div>
   );
 }
@@ -630,12 +636,12 @@ function ContactLog({ attempts }: { attempts: ContactAttempt[] }) {
         Contact log <span className="faint">({attempts.length})</span>
       </SectionTitle>
       {attempts.length === 0 ? (
-        <div className="card card-pad">
+        <SimsSurface className="card card-pad">
           <p className="faint" style={{ fontSize: 13, margin: 0 }}>
             No contact attempts logged yet. Use the form to record the first
             one.
           </p>
-        </div>
+        </SimsSurface>
       ) : (
         <div style={{ position: "relative", paddingLeft: 24 }}>
           <div
@@ -662,7 +668,10 @@ function ContactLog({ attempts }: { attempts: ContactAttempt[] }) {
                   border: "2px solid var(--indigo)",
                 }}
               />
-              <div className="card card-pad" style={{ padding: "11px 14px" }}>
+              <SimsSurface
+                className="card card-pad"
+                style={{ padding: "11px 14px" }}
+              >
                 <div
                   className="row"
                   style={{ justifyContent: "space-between", marginBottom: 4 }}
@@ -699,7 +708,7 @@ function ContactLog({ attempts }: { attempts: ContactAttempt[] }) {
                     No note recorded.
                   </p>
                 )}
-              </div>
+              </SimsSurface>
             </div>
           ))}
         </div>

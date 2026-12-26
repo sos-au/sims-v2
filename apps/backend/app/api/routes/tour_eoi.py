@@ -109,7 +109,7 @@ _MAX_AGE = 120
 _ATTENDANCE_PERIOD_MONTHS = {"12m": 12, "6m": 6, "1m": 1}
 # ISO weekday (Monday = 1 … Sunday = 7) of the centre-local business day.
 _ISO_WEEKDAY = {"saturday": 6, "sunday": 7}
-_GENDER_CODES = {GenderEnum.MALE.value: "M", GenderEnum.FEMALE.value: "F"}
+_GENDER_CODES: dict[str, GenderFilter] = {GenderEnum.MALE.value: "M", GenderEnum.FEMALE.value: "F"}
 # Attendance Register is admin noise; Pool is a real Property team and is listed.
 EXCLUDED_SEVA_AREA_NAMES = {"attendance register"}
 TOUR_EOI_SEVA_CATEGORIES = ("Satsang", "Property")
@@ -552,7 +552,7 @@ def _age(birth_year: int | None, this_year: int) -> int | None:
     return None if birth_year is None else this_year - birth_year
 
 
-def _gender(value: str | None) -> str | None:
+def _gender(value: str | None) -> GenderFilter | None:
     return _GENDER_CODES.get(value or "")
 
 
@@ -697,6 +697,7 @@ def _last_tour_history_by_sevadar(
     latest: dict[str, tuple[Any, ...]] = {}
     areas_by_event: dict[tuple[str, str], set[str | None]] = {}
     areas_by_year: dict[str, dict[tuple[int, str], str | None]] = {}
+    sub_areas: dict[tuple[str, int, str], dict[str, str]] = defaultdict(dict)
     for (
         sevadar_id,
         area_id,
@@ -720,12 +721,15 @@ def _last_tour_history_by_sevadar(
         area_name = " ".join(path.area.split()) if path and path.area else ""
         areas_by_event.setdefault((sevadar_id, event_id), set()).add(area_name or None)
         if before_tour and tour and 1 <= before_tour.year - tour.year <= 2:
-            # Fold repeated shifts, sub-areas and spelling variants, but retain
-            # an area once in *each* year served, across all Master Tour events.
+            # One row per area and year, retaining distinct sub-areas across shifts.
             key = (tour.year, _name_key(area_name))
             yearly = areas_by_year.setdefault(sevadar_id, {})
             if key not in yearly or area_name < (yearly[key] or ""):
                 yearly[key] = area_name or None
+            if path and path.sub_area and (leaf := " ".join(path.sub_area.split())):
+                leaves = sub_areas[sevadar_id, *key]
+                leaf_key = _name_key(leaf)
+                leaves[leaf_key] = min(leaf, leaves.get(leaf_key, leaf))
         # An undated assignment can belong to a known prior event, but must
         # not by itself identify an undated tour as prior to the selected one.
         if planning_as_of is not None and tour is None:
@@ -771,7 +775,11 @@ def _last_tour_history_by_sevadar(
             ),
             areas=areas,
             prior_year_areas=[
-                TourSevaHistoryEntry(year=year, area=yearly[year, key])
+                TourSevaHistoryEntry(
+                    year=year,
+                    area=yearly[year, key],
+                    sub_areas=sorted(sub_areas[sevadar_id, year, key].values(), key=_name_key),
+                )
                 for year, key in sorted(yearly, key=lambda k: (-k[0], not k[1], k[1]))
             ],
         )

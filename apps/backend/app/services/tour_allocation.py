@@ -20,12 +20,12 @@ from app.core.config import Settings
 from app.core.time import centre_today, utc_now
 from app.core.tour_eoi_identity import identity_digest_v1, verified_reference_hash
 from app.models.centre import Centre
-from app.models.sangat import Sangat, SangatStatus
+from app.models.sangat import Sangat
 from app.models.seva_area import MASTER_TOUR_EVENT_TYPE_CODE, Event, EventType
 from app.models.seva_demand import SevaDemand
-from app.models.sevadar import Sevadar, SevadarStatus
+from app.models.sevadar import Sevadar
 from app.models.tour_allocation import (
-    STANDARD_TOUR_ROLES,
+    TOUR_ROLES_BY_HOST,
     TourAllocation,
     TourAllocationCandidate,
     TourAllocationContact,
@@ -51,6 +51,7 @@ from app.services.tour_allocation_candidates import (
     unique_host_centre_code,
 )
 from app.services.tour_allocation_identity import draft_guard, effective_person
+from app.services.tour_eoi_availability_dates import enrich_candidate_dates
 from app.services.tour_eoi_settings import effective_settings
 
 
@@ -342,23 +343,15 @@ def _locked_contacts(db: Session, ids: list[str]) -> dict[str, TourAllocationCon
     # locking reads above. Recheck the confirmed profile at the point a draft is written.
     confirmed = {c.confirmed_sevadar_id for c in contacts.values() if c.confirmed_sevadar_id}
     if confirmed:
-        active = set(
-            db.exec(
-                select(Sevadar.id)
-                .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
-                .join(Centre, col(Centre.id) == col(Sangat.centre_id))
-                .where(
-                    col(Sevadar.id).in_(confirmed),
-                    Sevadar.status == SevadarStatus.ACTIVE,
-                    Sangat.status == SangatStatus.ACTIVE,
-                    col(Centre.is_active).is_(True),
-                )
-                .order_by(Sevadar.id)
-                .with_for_update()
-            )
+        query = (
+            select(Sevadar.id)
+            .join(Sangat, col(Sangat.id) == col(Sevadar.sangat_id))
+            .join(Centre, col(Centre.id) == col(Sangat.centre_id))
+            .where(col(Sevadar.id).in_(confirmed), col(Centre.is_active).is_(True))
         )
-        if active != confirmed:
-            raise HTTPException(409, "A confirmed SIMS profile is no longer active.")
+        eligible = set(db.exec(query.order_by(Sevadar.id).with_for_update()))
+        if eligible != confirmed:
+            raise HTTPException(409, "A confirmed SIMS profile is no longer eligible.")
     return contacts
 
 
@@ -537,6 +530,7 @@ def workspace(
     event_id: str | None,
     *,
     access: EffectiveAccess,
+    include_availability_dates: bool = False,
 ) -> TourAllocationWorkspace:
     config = effective_settings(db)
     metadata = setup(db, destination, access, config)
@@ -556,7 +550,8 @@ def workspace(
     if event_id is None:
         return result
     archived = {e.id for e in metadata.events if e.archived}
-    if access and event_id not in archived and (event := db.get(Event, event_id)):
+    event = db.get(Event, event_id) if event_id not in archived else None
+    if event is not None:
         result.can_review_availability = access.can_plan_tour_for(
             event.centre_id
         ) and "reports.allocation.export" in access.permissions_for(event.centre_id)
@@ -568,6 +563,8 @@ def workspace(
     people.sort(key=lambda p: (p.display_name.casefold(), p.submission_id))
     if event_id not in archived:
         result.candidates = people
+        if include_availability_dates and event is not None:
+            result.availability_dates = enrich_candidate_dates(db, people, event, config)
     planned = db.execute(
         sa_select(
             TourAllocation,
@@ -594,21 +591,26 @@ def workspace(
     counts = Counter(row[0].target_id for row in planned)
     demand = db.exec(select(SevaDemand).where(SevaDemand.event_id == event_id)).all()
     area_cache = seva_demand._load_area_cache(db, {d.seva_area_id for d in demand})
-    labels = {}
+    target_names: dict[str, tuple[str, str | None]] = {}
     for d in demand:
         path = seva_demand.to_read(db, d, "", area_cache)
         parts = [path.category_name, path.area_name]
         if path.sub_area_id != path.area_id:
             parts.append(path.sub_area_name)
         label = " / ".join(p for p in parts if p)
-        labels[d.id] = label
+        # A leaf's own name can contain " / ". Keep it alongside the breadcrumb
+        # even for retired targets, which are still referenced by saved plans.
+        sub_area_name = path.sub_area_name or path.area_name or path.category_name
+        target_names[d.id] = (label, sub_area_name)
         if d.deleted_at is None:
             result.targets.append(
                 TourAllocationTarget(
                     id=d.id,
                     label=label,
+                    sub_area_name=sub_area_name,
                     required_count=d.required_count,
                     assigned_count=counts[d.id],
+                    notes=(d.notes or "").strip() or None,
                 )
             )
     result.targets.sort(key=lambda t: (t.label.casefold(), t.id))
@@ -647,6 +649,7 @@ def workspace(
         fallback = f"Former applicant (EOI {plan.submission_id[-8:]})"
         if profile_readable and home_id == plan.source_centre_id:
             fallback = " ".join(part for part in (first, last) if part) or fallback
+        target_label, sub_area_name = target_names[plan.target_id]
         draft = TourAllocationRead(
             id=plan.id,
             submission_id=plan.submission_id,
@@ -665,7 +668,8 @@ def workspace(
             ),
             eligible=eligible,
             target_id=plan.target_id,
-            target_label=labels[plan.target_id],
+            target_label=target_label,
+            sub_area_name=sub_area_name,
             role=plan.role,
             notes=plan.notes,
             version=plan.version,
@@ -725,9 +729,8 @@ def mutation(
         raise
 
 
-def _capacity(
-    db: Session, event: Event, target_id: str, *, needed: int, exclude: str | None = None
-) -> str:
+def _target_area(db: Session, event: Event, target_id: str) -> str:
+    """Demand is a planning target, not a limit on EOI placements."""
     target = db.exec(
         select(SevaDemand)
         .where(
@@ -738,22 +741,19 @@ def _capacity(
         .with_for_update()
     ).first()
     if target is None:
-        raise HTTPException(404, "Capacity target not found for this event.")
+        raise HTTPException(
+            404, "This area has no demand for this event. Reload the page and choose another area."
+        )
     leaf = seva_demand._require_assignable_leaf(db, target.seva_area_id)
     seva_demand._assert_event_area_compatible(event, leaf, db)
-    stmt = select(TourAllocation.id).where(TourAllocation.target_id == target.id)
-    if exclude:
-        stmt = stmt.where(TourAllocation.id != exclude)
-    # A locking read sees the preceding writer's commit under MySQL REPEATABLE READ.
-    filled = len(db.exec(stmt.with_for_update()).all())
-    if filled + needed > target.required_count:
-        raise HTTPException(409, "Not enough capacity remaining in this area.")
     return target.seva_area_id
 
 
 def _validate_role(destination: Destination, role: TourAllocationRole) -> None:
-    if destination != "sydney" and role not in STANDARD_TOUR_ROLES:
-        raise HTTPException(422, "This seva role is only available for Sydney EOI allocations.")
+    if role not in TOUR_ROLES_BY_HOST[destination]:
+        raise HTTPException(
+            422, f"This seva role is not available for {destination.title()} EOI allocations."
+        )
 
 
 def add(
@@ -771,7 +771,7 @@ def add(
     _validate_role(destination, role)
     if len(set(ids)) != len(ids):
         raise HTTPException(422, "Select each EOI only once.")
-    area_id = _capacity(db, event, target_id, needed=len(ids))
+    area_id = _target_area(db, event, target_id)
     pool = {
         p.submission_id: p
         for p in candidates(
@@ -897,7 +897,7 @@ def revise(
     ):
         raise HTTPException(409, "This assignment's original EOI is no longer eligible.")
     person = people[0]
-    area_id = _capacity(db, event, target_id, needed=1, exclude=plan.id)
+    area_id = _target_area(db, event, target_id)
     _check_slot(
         _event_drafts(db, event.id),
         plan.submission_id,

@@ -8,6 +8,12 @@
  * (create/edit/soft-delete demand), just enriched with each row's reported
  * Allocated/Variance/Status from the same report data source.
  */
+import {
+  ActionButton as SimsActionButton,
+  FormSurface as SimsFormSurface,
+  RecordsTable as SimsRecordsTable,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import Link from "next/link";
 import { feedback } from "@/lib/feedback";
@@ -337,20 +343,20 @@ export default function AllocationDemandPage() {
           </p>
         </div>
         <Can permission="seva_demand.write">
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-primary"
             onClick={() => setShowAddDemand((v) => !v)}
           >
             <Icon name="plus" style={{ width: 15, height: 15 }} />
             {showAddDemand ? "Close" : "Add allocation demand"}
-          </button>
+          </SimsActionButton>
         </Can>
       </div>
 
       {showAddDemand && (
         <Can permission="seva_demand.write">
-          <form
+          <SimsFormSurface
             onSubmit={onCreateDemand}
             className="card card-pad"
             style={{
@@ -449,7 +455,7 @@ export default function AllocationDemandPage() {
                 onChange={(e) => setDemandNotes(e.target.value)}
               />
             </Field>
-            <button
+            <SimsActionButton
               type="submit"
               className="btn btn-primary"
               disabled={
@@ -461,12 +467,15 @@ export default function AllocationDemandPage() {
               style={{ height: 38 }}
             >
               {createDemand.isPending ? "Saving…" : "+ Add"}
-            </button>
-          </form>
+            </SimsActionButton>
+          </SimsFormSurface>
         </Can>
       )}
 
-      <div className="card card-pad list-toolbar" style={{ marginBottom: 16 }}>
+      <SimsSurface
+        className="card card-pad list-toolbar"
+        style={{ marginBottom: 16 }}
+      >
         <div className="searchbar list-toolbar-search">
           <Icon name="search" />
           <input
@@ -522,40 +531,45 @@ export default function AllocationDemandPage() {
             </option>
           ))}
         </select>
-        <button
+        <SimsActionButton
           type="button"
           className="btn btn-ghost btn-sm"
           onClick={clearAllFilters}
         >
           Clear All
-        </button>
+        </SimsActionButton>
         {!demandList.isLoading && !demandList.isError && (
           <span className="muted list-toolbar-results">
             {rows.length.toLocaleString()} results
           </span>
         )}
-      </div>
+      </SimsSurface>
 
       {demandList.isError && (
-        <div className="empty card card-pad" style={{ marginBottom: 16 }}>
+        <SimsSurface
+          className="empty card card-pad"
+          style={{ marginBottom: 16 }}
+        >
           Could not load demand rows. Please retry.{" "}
-          <button
+          <SimsActionButton
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => demandList.refetch()}
           >
             Retry
-          </button>
-        </div>
+          </SimsActionButton>
+        </SimsSurface>
       )}
 
       {demandList.isLoading && (
-        <div className="empty card card-pad">Loading demand…</div>
+        <SimsSurface className="empty card card-pad">
+          Loading demand…
+        </SimsSurface>
       )}
       {!demandList.isLoading && !demandList.isError && rows.length === 0 && (
-        <div className="empty card card-pad">
+        <SimsSurface className="empty card card-pad">
           No allocation demand matches these filters.
-        </div>
+        </SimsSurface>
       )}
 
       {showRows &&
@@ -566,13 +580,13 @@ export default function AllocationDemandPage() {
         ) : report.isError ? (
           <p role="alert">
             Could not load allocation counts.{" "}
-            <button
+            <SimsActionButton
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => void report.refetch()}
             >
               Retry report
-            </button>
+            </SimsActionButton>
           </p>
         ) : report.isLoading ? (
           <p role="status">Loading allocation counts…</p>
@@ -582,8 +596,8 @@ export default function AllocationDemandPage() {
           </p>
         ) : null)}
       {showRows && (
-        <div className="card" style={{ overflow: "auto" }}>
-          <table className="tbl">
+        <SimsSurface className="card" style={{ overflow: "auto" }}>
+          <SimsRecordsTable className="tbl">
             <thead>
               <tr>
                 <th>Event</th>
@@ -642,7 +656,7 @@ export default function AllocationDemandPage() {
                     </td>
                     <td>
                       {gap && canOpenPeople ? (
-                        <button
+                        <SimsActionButton
                           type="button"
                           className="btn btn-ghost btn-sm"
                           aria-haspopup="dialog"
@@ -659,7 +673,7 @@ export default function AllocationDemandPage() {
                             {eventName}
                           </span>
                           <span aria-hidden="true">Review</span>
-                        </button>
+                        </SimsActionButton>
                       ) : gap ? (
                         <AllocatedCount row={gap} />
                       ) : (
@@ -698,21 +712,21 @@ export default function AllocationDemandPage() {
                           </span>
                         ) : editing ? (
                           <div className="row" style={{ gap: 6 }}>
-                            <button
+                            <SimsActionButton
                               type="button"
                               className="btn btn-primary btn-sm"
                               disabled={updateDemand.isPending}
                               onClick={() => onSaveEdit(d.id)}
                             >
                               Save
-                            </button>
-                            <button
+                            </SimsActionButton>
+                            <SimsActionButton
                               type="button"
                               className="btn btn-ghost btn-sm"
                               onClick={cancelEdit}
                             >
                               Cancel
-                            </button>
+                            </SimsActionButton>
                           </div>
                         ) : (
                           <div className="row" style={{ gap: 4 }}>
@@ -749,8 +763,8 @@ export default function AllocationDemandPage() {
                 );
               })}
             </tbody>
-          </table>
-        </div>
+          </SimsRecordsTable>
+        </SimsSurface>
       )}
       {reviewedRow &&
         reviewedGap?.can_view_people &&

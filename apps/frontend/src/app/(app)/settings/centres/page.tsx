@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  ActionButton as SimsActionButton,
+  FormSurface as SimsFormSurface,
+  RecordsTable as SimsRecordsTable,
+  SectionSurface as SimsSectionSurface,
+  Surface as SimsSurface,
+} from "@/components/ui/material-controls";
 import * as React from "react";
 import { feedback } from "@/lib/feedback";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
@@ -189,7 +196,7 @@ export default function CentresPage() {
 
   if (!canOpen) {
     return (
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ maxWidth: 560, margin: "40px auto" }}
       >
@@ -198,13 +205,13 @@ export default function CentresPage() {
           You need <code>centre.read</code> or <code>centre.write</code> to view
           centre settings.
         </p>
-      </div>
+      </SimsSurface>
     );
   }
 
   if (centresError) {
     return (
-      <div
+      <SimsSurface
         className="card card-pad"
         style={{ maxWidth: 560, margin: "40px auto" }}
       >
@@ -212,15 +219,15 @@ export default function CentresPage() {
         <p role="alert" className="faint" style={{ marginTop: 8 }}>
           Could not load centres. Try again.
         </p>
-        <button
+        <SimsActionButton
           className="btn btn-primary"
           type="button"
           style={{ marginTop: 18 }}
           onClick={() => void refetchCentres()}
         >
           Retry
-        </button>
-      </div>
+        </SimsActionButton>
+      </SimsSurface>
     );
   }
 
@@ -358,18 +365,18 @@ export default function CentresPage() {
           </p>
         </div>
         {canWrite && (
-          <button
+          <SimsActionButton
             className="btn btn-primary"
             type="button"
             onClick={startCreate}
           >
             Add centre
-          </button>
+          </SimsActionButton>
         )}
       </div>
 
       {canWrite && (
-        <form
+        <SimsFormSurface
           className="card card-pad field-sheet-form"
           onSubmit={saveCentre}
           aria-label={isEditing ? "Edit centre" : "Create centre"}
@@ -388,13 +395,13 @@ export default function CentresPage() {
               </p>
             </div>
             {isEditing && (
-              <button
+              <SimsActionButton
                 className="btn btn-ghost"
                 type="button"
                 onClick={cancelEditing}
               >
                 Cancel
-              </button>
+              </SimsActionButton>
             )}
           </div>
 
@@ -553,7 +560,7 @@ export default function CentresPage() {
             />
           )}
           <div className="row" style={{ marginTop: 16, gap: 8 }}>
-            <button
+            <SimsActionButton
               className="btn btn-primary"
               type="submit"
               disabled={isSaving}
@@ -563,21 +570,21 @@ export default function CentresPage() {
                 : isEditing
                   ? "Save centre"
                   : "Create centre"}
-            </button>
+            </SimsActionButton>
             {!isEditing && (
-              <button
+              <SimsActionButton
                 className="btn btn-ghost"
                 type="button"
                 onClick={cancelEditing}
               >
                 Clear
-              </button>
+              </SimsActionButton>
             )}
           </div>
-        </form>
+        </SimsFormSurface>
       )}
 
-      <section
+      <SimsSectionSurface
         className="card card-pad"
         aria-labelledby="active-centres-heading"
       >
@@ -596,7 +603,7 @@ export default function CentresPage() {
           </p>
         ) : (
           <div style={{ overflowX: "auto", marginTop: 14 }}>
-            <table className="tbl" style={{ minWidth: 720 }}>
+            <SimsRecordsTable className="tbl" style={{ minWidth: 720 }}>
               <thead>
                 <tr>
                   <th>Centre</th>
@@ -641,22 +648,22 @@ export default function CentresPage() {
                               className="row"
                               style={{ justifyContent: "flex-end", gap: 8 }}
                             >
-                              <button
+                              <SimsActionButton
                                 className="btn btn-ghost"
                                 type="button"
                                 aria-label={`Edit ${centre.name}`}
                                 onClick={() => startEditing(centre)}
                               >
                                 Edit
-                              </button>
-                              <button
+                              </SimsActionButton>
+                              <SimsActionButton
                                 className="btn btn-ghost"
                                 type="button"
                                 onClick={() => setDeactivateTarget(centre)}
                                 disabled={deactivateCentre.isPending}
                               >
                                 Deactivate
-                              </button>
+                              </SimsActionButton>
                             </div>
                           ) : (
                             <span className="faint">Read only</span>
@@ -667,10 +674,10 @@ export default function CentresPage() {
                   );
                 })}
               </tbody>
-            </table>
+            </SimsRecordsTable>
           </div>
         )}
-      </section>
+      </SimsSectionSurface>
       <ReasonDialog
         open={deactivateTarget !== null}
         onOpenChange={(open) => {

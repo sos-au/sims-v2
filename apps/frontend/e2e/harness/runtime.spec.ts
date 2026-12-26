@@ -108,6 +108,51 @@ harness.describe("generic browser runtime harness", () => {
   );
 
   harness(
+    "a tall scan photo leaves Check in fully visible",
+    async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 568 });
+      const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
+        data: { username, password },
+      });
+      expect(login.ok()).toBe(true);
+      await page.addInitScript(
+        (token) => {
+          window.sessionStorage.setItem("sims.csrfToken", token);
+        },
+        (await login.json()).csrf_token,
+      );
+
+      await page.route("**/api/v1/qr-credentials/preview", (route) =>
+        route.fulfill({
+          json: {
+            person: {
+              display_name: "Demo Sevadar",
+              photo_url: "/api/v1/files/portrait",
+            },
+            attendance_status: "NONE",
+            person_status: "Active",
+            gates: [],
+            can_check_in: true,
+          },
+        }),
+      );
+      await page.route("**/api/v1/files/portrait*", (route) =>
+        route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="6000"/>',
+        }),
+      );
+      await page.goto("/check-in?token=opaque-token");
+      const photo = page.getByRole("img", { name: "Sevadar photo" });
+      await expect(photo).toHaveJSProperty("naturalHeight", 6000);
+      await expect(photo).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.getByRole("button", { name: "Check in", exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+    },
+  );
+
+  harness(
     "seeded runtime serves primary shell and Sangat data",
     async ({ page }) => {
       const login = await page.request.post(`${apiUrl}/api/v1/auth/login`, {
@@ -158,7 +203,9 @@ harness.describe("generic browser runtime harness", () => {
         exact: true,
       });
       await expect(switchCentreLabel).toBeVisible();
-      await page.locator(".content").click({ position: { x: 12, y: 110 } });
+      await page
+        .locator(".MuiMenu-root .MuiBackdrop-root")
+        .click({ position: { x: 4, y: 4 } });
       await expect(switchCentreLabel).toBeHidden();
       await expect(
         page.getByRole("link", { name: "Add Sangat Person" }),
@@ -614,7 +661,7 @@ harness.describe("generic browser runtime harness", () => {
 
       await page.goto("/reports");
       await expect(
-        page.getByRole("heading", { name: "Reports" }),
+        page.getByRole("heading", { name: "Reports", exact: true }),
       ).toBeVisible();
       await expect(page.locator(".section-register")).toBeVisible();
       await expect(page.locator(".section-register-row").first()).toBeVisible();

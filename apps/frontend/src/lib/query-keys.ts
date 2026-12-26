@@ -423,7 +423,20 @@ export const queryKeys = {
   checkInRulesAll: ["check-in-rules"] as const,
   checkInRules: (centreId: string | null | undefined) =>
     ["check-in-rules", centreId] as const,
+  todaysCount: {
+    all: ["todays-count"] as const,
+    counts: () => ["todays-count", "counts"] as const,
+    breakdown: (slotMinutes: number) =>
+      ["todays-count", "breakdown", slotMinutes] as const,
+  },
 
+  reportsDashboard: {
+    queries: ["reports-dashboard-queries"] as const,
+    query: (id: string | undefined) => ["reports-dashboard-query", id] as const,
+    dashboards: ["reports-dashboard-dashboards"] as const,
+    dashboard: (id: string | undefined) => ["reports-dashboard", id] as const,
+    schema: ["reports-dashboard-schema"] as const,
+  },
   tourEoi: {
     all: ["tour-eoi"] as const,
     startedAllocations: ["tour-eoi", "started-allocations"] as const,

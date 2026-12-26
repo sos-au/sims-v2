@@ -1,5 +1,6 @@
 "use client";
 
+import { SectionSurface as SimsSectionSurface } from "@/components/ui/material-controls";
 import { InlineFeedback } from "@/components/feedback/inline-feedback";
 import { GuardedActions, type GuardedAction } from "./guarded-actions";
 import { PlaceholderReasonField } from "./placeholder-photo-picker";
@@ -126,7 +127,7 @@ export function PrintBar({
   });
 
   return (
-    <section
+    <SimsSectionSurface
       className="card card-pad id-card-print-bar"
       aria-label="Selected cards"
     >
@@ -156,6 +157,6 @@ export function PrintBar({
           description={`The Badgy package password is ${printing.password}. Keep it to open the package.`}
         />
       )}
-    </section>
+    </SimsSectionSurface>
   );
 }

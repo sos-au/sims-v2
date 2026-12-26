@@ -13,13 +13,23 @@ from app.core.sqlite import (
     is_sqlite_url,
 )
 
+# The SQLite pool has no cap of its own (see max_overflow below), so the server
+# caps open connections instead: uvicorn answers 503 at once when this many
+# connections are open.
+SERVER_CONCURRENCY_LIMIT = 200
+
 
 def create_configured_engine(db_url: str, *, echo: bool = False) -> Engine:
     kwargs: dict[str, object] = {
         "echo": echo,
         "connect_args": engine_connect_args(db_url),
     }
-    if not is_sqlite_url(db_url):
+    if is_sqlite_url(db_url):
+        # A request keeps its connection between worker-thread steps. With a
+        # capped pool, waiting requests can hold every worker thread, so the
+        # requests that own a connection cannot finish and the app stalls.
+        kwargs.update(max_overflow=-1)
+    else:
         kwargs.update(pool_pre_ping=True, pool_recycle=3600)
     configured_engine = create_engine(db_url, **kwargs)
     if is_sqlite_url(db_url):
@@ -27,7 +37,7 @@ def create_configured_engine(db_url: str, *, echo: bool = False) -> Engine:
     return configured_engine
 
 
-engine = create_configured_engine(settings.DB_URL, echo=settings.APP_ENV == "development")
+engine = create_configured_engine(settings.DB_URL)
 
 
 def create_db_and_tables() -> None:

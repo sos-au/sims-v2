@@ -166,7 +166,6 @@ def test_session_cookie_is_secure_when_every_page_origin_is_https(
     monkeypatch.setenv("APP_ENV", app_env)
     if app_env == "production":
         monkeypatch.setenv("PUBLIC_APP_ORIGIN", "https://sims-mel.sosau.org")
-        monkeypatch.setenv("SECRET_KEY", "x" * 64)
     state_config = tmp_path / "sims-config.env"
     state_config.write_text(f"ALLOWED_ORIGINS={allowed_origins}\n")
 

@@ -1,4 +1,8 @@
 import * as React from "react";
+import MaterialCard from "@mui/material/Card";
+import MaterialCardContent from "@mui/material/CardContent";
+import MaterialCardActions from "@mui/material/CardActions";
+import Typography from "@mui/material/Typography";
 
 import { cn } from "@/lib/utils";
 
@@ -8,7 +12,8 @@ function Card({
   ...props
 }: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
   return (
-    <div
+    <MaterialCard
+      variant="outlined"
       data-slot="card"
       data-size={size}
       className={cn(
@@ -35,7 +40,9 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
 
 function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div
+    <Typography
+      component="div"
+      variant="subtitle1"
       data-slot="card-title"
       className={cn(
         "font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm",
@@ -48,7 +55,10 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
 
 function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div
+    <Typography
+      component="div"
+      variant="body2"
+      color="text.secondary"
       data-slot="card-description"
       className={cn("text-sm text-muted-foreground", className)}
       {...props}
@@ -71,7 +81,7 @@ function CardAction({ className, ...props }: React.ComponentProps<"div">) {
 
 function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div
+    <MaterialCardContent
       data-slot="card-content"
       className={cn("px-(--card-spacing)", className)}
       {...props}
@@ -81,7 +91,7 @@ function CardContent({ className, ...props }: React.ComponentProps<"div">) {
 
 function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div
+    <MaterialCardActions
       data-slot="card-footer"
       className={cn(
         "flex items-center rounded-b-xl border-t bg-muted/50 p-(--card-spacing)",

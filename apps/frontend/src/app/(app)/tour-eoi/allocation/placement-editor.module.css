@@ -96,6 +96,10 @@
   width: var(--anchor-width);
   max-width: var(--available-width);
 }
+.inlinePositioner {
+  /* The menu is portalled: give capacity and group names room even in a narrow column. */
+  width: max(23rem, var(--anchor-width));
+}
 .popup {
   background: var(--field-surface, var(--surface));
   color: var(--ink);
@@ -155,6 +159,32 @@
 .selectedStatus {
   display: block;
   margin-top: 0.2rem;
+}
+.projection {
+  margin-top: 0.4rem;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+.projection strong {
+  margin-inline-end: 0.5rem;
+  color: var(--ink);
+}
+.projection dl,
+.projection dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.85rem;
+  margin: 0;
+}
+.projection dl > div {
+  gap: 0.3rem;
+}
+.projection dd {
+  margin: 0;
+  color: var(--indigo-700);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .noResults:not(:empty) {
   padding: 0.6rem 0.75rem;
@@ -222,4 +252,41 @@
   .role select {
     min-height: 2.75rem;
   }
+}
+
+/* The single-applicant editor floats beside the row, outside table layout. */
+.inlinePanel {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.45rem 0.5rem;
+  min-inline-size: 0;
+  font-size: 0.875rem;
+}
+.inlinePanel .picker {
+  flex: 2 1 9rem;
+}
+.inlinePanel .role {
+  flex: 1 1 7rem;
+}
+.inlinePanel .input,
+.inlinePanel .role select {
+  min-height: 2rem;
+  padding: 0.3rem 0.45rem;
+}
+.inlinePanel .trigger {
+  min-width: 1.75rem;
+}
+.inlinePanel .note,
+.inlinePanel .title,
+.inlinePanel .actions {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.inlinePanel .actions {
+  justify-content: flex-start;
+}
+.inlinePanel .label {
+  margin-bottom: 0.1rem;
 }

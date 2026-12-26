@@ -66,7 +66,6 @@ PERMISSIONS: dict[str, str] = {
     "attendance.read": "View sevadar attendance",
     "attendance.qr": "Check sevadars in and out by scanning their QR code",
     "attendance.manual": "Record sevadar attendance by hand",
-    "attendance.import": "Import attendance files and publish matched rows",
     "attendance.edit": "Correct existing attendance records",
     "attendance.approve": "Approve or reject manual attendance that needs review",
     "attendance.delete": "Delete attendance records",
@@ -76,6 +75,12 @@ PERMISSIONS: dict[str, str] = {
     "attendance_import.match": "Match, undo and rematch imported attendance rows",
     "attendance_import.delete": "Delete and restore imported attendance rows",
     "attendance_import.bulk": "Use bulk actions on imported attendance rows",
+    "temporary_profile.read": "View temporary profiles and their temporary cards",
+    "temporary_profile.write": (
+        "View, create and manage temporary profiles and their temporary cards"
+    ),
+    "temporary_profile.manual": "Record temporary profile attendance by hand",
+    "todays_count.breakdown": "View today's count breakdown",
     "rotation.read": "View rotation cycles and proposals",
     "rotation.write": "Manage rotation cycles and proposals",
     "rotation.delete": "Delete rotation data",
@@ -120,6 +125,15 @@ PERMISSIONS: dict[str, str] = {
     "reports.attendance.export": "Export the sevadar attendance report CSV",
     "reports.seva.read": "View the seva assignment report with certificate columns",
     "reports.seva.export": "Export the seva assignment report CSV",
+    "reports.dashboard.read": "View custom dashboards",
+    "reports.dashboard.write": "Create and edit custom dashboards, their tabs and cards",
+    "reports.dashboard.delete": "Delete custom dashboards",
+    "reports.custom_report.read": "View custom reports and run them",
+    "reports.custom_report.write": (
+        "Create and edit custom reports, including writing and running their SQL"
+    ),
+    "reports.custom_report.delete": "Delete custom reports",
+    "reports.custom_report.export": "Export a custom report's results",
     "id_cards.read": "View the physical ID-card register",
     "id_cards.write": "Mark ID cards printed and record handover",
     "id_cards.print.pdf": "Print ID cards as PDF",
@@ -145,14 +159,30 @@ PERMISSIONS: dict[str, str] = {
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(PERMISSIONS)
 # Read codes that VIEWER and NATIONAL_VIEWER must not inherit from the blanket
-# ``.read`` rule. Comms previews and import rows expose phone numbers.
-_RESTRICTED_READ_PERMISSIONS: frozenset[str] = frozenset({"comms.read", "attendance_import.read"})
+# ``.read`` rule. Comms previews, import rows and temporary profiles expose
+# phone numbers. Custom reports run saved SQL over the whole database, not one
+# centre's rows.
+_RESTRICTED_READ_PERMISSIONS: frozenset[str] = frozenset(
+    {
+        "comms.read",
+        "attendance_import.read",
+        "reports.custom_report.read",
+        "temporary_profile.read",
+    }
+)
 READ_PERMISSIONS: frozenset[str] = frozenset(
     p for p in PERMISSIONS if p.endswith(".read") and p not in _RESTRICTED_READ_PERMISSIONS
 )
 # Event Type management is national configuration; Seva Area management is
-# scoped to the parent centre catalogue.
-NATIONAL_ONLY_PERMISSIONS: frozenset[str] = frozenset({"event_type.manage"})
+# scoped to the parent centre catalogue. Custom report SQL is not limited to a
+# centre, so writing or deleting it is national only.
+NATIONAL_ONLY_PERMISSIONS: frozenset[str] = frozenset(
+    {"event_type.manage", "reports.custom_report.write", "reports.custom_report.delete"}
+)
+# Granted together on any national role, these make it a national tour planner.
+NATIONAL_TOUR_PLANNER_PERMISSIONS: frozenset[str] = frozenset(
+    {"tour_eoi.read", "tour_eoi.allocate", "tour.manage"}
+)
 # Modules that CENTRE_ADMIN gets full read+write over (everything except deletes).
 _CENTRE_ADMIN_MODULES = {
     "centre",
@@ -172,6 +202,7 @@ _CENTRE_ADMIN_MODULES = {
     "check_in_policy",
     "id_cards",
     "comms",
+    "temporary_profile",
 }
 
 
@@ -183,8 +214,11 @@ def permission_module(code: str) -> str:
 _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     p
     for p in PERMISSIONS
-    if p.endswith((".read", ".write")) and permission_module(p) in _CENTRE_ADMIN_MODULES
+    if p.endswith((".read", ".write"))
+    and permission_module(p) in _CENTRE_ADMIN_MODULES
+    and p not in NATIONAL_ONLY_PERMISSIONS
 ) | {
+    "reports.dashboard.delete",
     "role.read",
     "role.assign",
     "audit.read",
@@ -192,6 +226,7 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "suburb.manage",
     "certificate_type.manage",
     "check_in_policy.manage",
+    "todays_count.breakdown",
     "reports.allocation.export",
     "reports.compliance.export",
     "reports.induction.export",
@@ -209,7 +244,6 @@ _CENTRE_ADMIN_PERMS: frozenset[str] = frozenset(
     "attendance.delete",
     "attendance.qr",
     "attendance.manual",
-    "attendance.import",
     "attendance.edit",
     "attendance.approve",
     "rotation.export",
