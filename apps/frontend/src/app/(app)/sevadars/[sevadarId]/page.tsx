@@ -64,6 +64,7 @@ import {
 import {
   ATTENDANCE_CORRECT_ACTION_LABEL,
   ATTENDANCE_VOID_ACTION_LABEL,
+  attendanceMethodBadge,
   attendanceSessionText,
   visibleSevaArea,
 } from "@/lib/attendance-labels";
@@ -1567,16 +1568,6 @@ function fmtDuration(min: number | null | undefined): string | null {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
-const ATT_BADGE: Record<
-  AttendanceRecord["source"],
-  { kind: "ok" | "indigo" | "gray"; label: string }
-> = {
-  MANUAL: { kind: "ok", label: "Manual" },
-  QR: { kind: "indigo", label: "QR" },
-  LEGACY: { kind: "gray", label: "Imported" },
-  IMPORT: { kind: "gray", label: "Imported" },
-};
-
 function AttStat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <SimsSurface
@@ -1667,7 +1658,7 @@ function AttendanceRow({
   const [startTime, setStartTime] = React.useState(startParts.time);
   const [endDate, setEndDate] = React.useState(endParts.date);
   const [endTime, setEndTime] = React.useState(endParts.time);
-  const badge = ATT_BADGE[record.source];
+  const badge = attendanceMethodBadge(record.capture_method);
   const dur = fmtDuration(record.duration_minutes);
   const area = visibleSevaArea(record.seva_area);
   const comment = record.manual_reason?.trim() || null;
@@ -1752,8 +1743,24 @@ function AttendanceRow({
         }}
       >
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}>
-            {formatDisplayDate(record.start_time) ?? "—"}
+          <div
+            className="row"
+            style={{
+              gap: 8,
+              rowGap: 4,
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            <div
+              style={{ fontWeight: 700, fontSize: 13.5, color: "var(--ink)" }}
+            >
+              {formatDisplayDate(record.start_time) ?? "—"}
+            </div>
+            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+              <Badge kind={badge.kind}>{badge.label}</Badge>
+              {record.back_dated && <BackDatedBadge />}
+            </div>
           </div>
           <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>
             {attendanceSessionText(record.start_time, record.end_time, dur)}
@@ -1768,33 +1775,33 @@ function AttendanceRow({
             </div>
           )}
         </div>
-        <div
-          className="row sevadar-attendance-record-actions"
-          style={{ gap: 6, flexShrink: 0 }}
-        >
-          {canCorrect && mode === "none" && (
-            <SimsActionButton
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => setMode("correct")}
-              disabled={busy}
-            >
-              {ATTENDANCE_CORRECT_ACTION_LABEL}
-            </SimsActionButton>
-          )}
-          {canVoid && mode === "none" && (
-            <SimsActionButton
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => setMode("void")}
-              disabled={busy}
-            >
-              {ATTENDANCE_VOID_ACTION_LABEL}
-            </SimsActionButton>
-          )}
-          {record.back_dated && <BackDatedBadge />}
-          <Badge kind={badge.kind}>{badge.label}</Badge>
-        </div>
+        {(canCorrect || canVoid) && mode === "none" && (
+          <div
+            className="row sevadar-attendance-record-actions"
+            style={{ gap: 6, flexShrink: 0 }}
+          >
+            {canCorrect && (
+              <SimsActionButton
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setMode("correct")}
+                disabled={busy}
+              >
+                {ATTENDANCE_CORRECT_ACTION_LABEL}
+              </SimsActionButton>
+            )}
+            {canVoid && (
+              <SimsActionButton
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setMode("void")}
+                disabled={busy}
+              >
+                {ATTENDANCE_VOID_ACTION_LABEL}
+              </SimsActionButton>
+            )}
+          </div>
+        )}
       </div>
 
       {mode !== "none" && (

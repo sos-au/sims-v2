@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { attendanceSessionText, visibleSevaArea } from "./attendance-labels";
+import {
+  attendanceMethodBadge,
+  attendanceSessionText,
+  visibleSevaArea,
+} from "./attendance-labels";
 
 const MEL = "Australia/Melbourne";
 
@@ -80,5 +84,26 @@ describe("visibleSevaArea", () => {
   it("hides blank names", () => {
     expect(visibleSevaArea("")).toBeNull();
     expect(visibleSevaArea(null)).toBeNull();
+  });
+});
+
+describe("attendanceMethodBadge", () => {
+  it("names how each row was recorded in the owner's words", () => {
+    expect(attendanceMethodBadge("CARD_SCAN")).toEqual({
+      kind: "ok",
+      label: "ID Card/QR Code",
+    });
+    expect(attendanceMethodBadge("MANUAL_ENTRY")).toEqual({
+      kind: "indigo",
+      label: "Manual attendance",
+    });
+    expect(attendanceMethodBadge("IMPORT")).toEqual({
+      kind: "gray",
+      label: "CSV import",
+    });
+    expect(attendanceMethodBadge("LEGACY_INITIAL")).toEqual({
+      kind: "gray",
+      label: "Legacy - initial migration",
+    });
   });
 });
