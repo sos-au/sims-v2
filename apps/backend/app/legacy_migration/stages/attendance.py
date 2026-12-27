@@ -42,6 +42,8 @@ _ATTENDANCE_TABLE = "attandancemgmt_attendance"
 _SANGAT_TABLE = "attandancemgmt_sangat_attendance"
 _SEVA_TABLE = "sevamgmt_seva"
 _EVENT_TABLE = "sevamgmt_event"
+_IMPORT_RUN_TABLE = "configmgmt_dataimport"
+_INITIAL_MIGRATION_USER = "initial_migration"
 _MAX_SOURCE_ROWS = 200_000
 _MAX_TARGET_INTEGER = 2**63 - 1
 _STATE_TIMEZONES = {
@@ -170,6 +172,47 @@ def _load_events(source: sqlite3.Connection, *, batch_size: int) -> _SourceLooku
     return _SourceLookup(source, _EVENT_TABLE)
 
 
+ImportRuns = Mapping[str, tuple[tuple[datetime, datetime], ...]]
+
+
+def _load_import_runs(source: sqlite3.Connection, *, batch_size: int) -> ImportRuns:
+    """Each v1 user's recorded import runs, from start to end."""
+    runs: dict[str, list[tuple[datetime, datetime]]] = {}
+    for row in _rows(source, _IMPORT_RUN_TABLE, batch_size=batch_size):
+        try:
+            began = _utc_timestamp(row["created_dttm"])
+            ended = _utc_timestamp(row["updated_dttm"])
+        except AttendanceMappingError as error:
+            raise MappingError(f"{_IMPORT_RUN_TABLE} row {row['id']}: {error}") from error
+        if began is None or ended is None:
+            continue
+        runs.setdefault(str(row["created_by"]), []).append((began, ended))
+    return {user: tuple(windows) for user, windows in runs.items()}
+
+
+def _legacy_capture_method(
+    values: Mapping[str, Any], import_runs: ImportRuns
+) -> AttendanceCaptureMethod:
+    """How v1 recorded a row. v1 stored no method, so this reads what each v1 path left.
+
+    A QR check-in kept the clock time with fractional seconds. The v1 file import
+    saved rows under the uploader while the run was open. v1's own initial
+    migration script saved rows as initial_migration. Every other row was typed in.
+    """
+    start = _clean_timestamp(values.get("start_time"))
+    if start is not None and "." in start:
+        return AttendanceCaptureMethod.CARD_SCAN
+    creator = str(values.get("created_by"))
+    created = _utc_timestamp(values.get("created_dttm"))
+    if created is not None and any(
+        began <= created <= ended for began, ended in import_runs.get(creator, ())
+    ):
+        return AttendanceCaptureMethod.IMPORT
+    if creator == _INITIAL_MIGRATION_USER:
+        return AttendanceCaptureMethod.LEGACY_INITIAL
+    return AttendanceCaptureMethod.MANUAL_ENTRY
+
+
 def _load_target_centres(session: Session) -> dict[str, Centre]:
     return {str(centre.id): centre for centre in session.exec(select(Centre)).all()}
 
@@ -187,6 +230,8 @@ def _attendance_target_values(
     centre: Centre,
     area_id: str | None,
     timezone: ZoneInfo,
+    *,
+    import_runs: ImportRuns,
 ) -> dict[str, Any]:
     mapped = dict(_field_contract(context.mapping_bundle, _ATTENDANCE_TABLE, source_row))
     scheduled = _utc_timestamp(source_row.get("scheduled_time"))
@@ -208,7 +253,7 @@ def _attendance_target_values(
             "event_end_time": end,
             "business_day": start.astimezone(timezone).date() if start is not None else None,
             "source": AttendanceSource.LEGACY,
-            "capture_method": AttendanceCaptureMethod.IMPORT,
+            "capture_method": _legacy_capture_method(source_row, import_runs),
             "provenance_confidence": AttendanceProvenanceConfidence.UNKNOWN,
             "recorded_at": updated,
             "import_batch_id": f"{context.source_system}:attendance",
@@ -424,6 +469,7 @@ def migrate_attendance(
         sevas = _load_sevas(source, batch_size=batch_size)
         events = _load_events(source, batch_size=batch_size)
         register_area_ids = attendance_register_area_ids(source, batch_size=batch_size)
+        import_runs = _load_import_runs(source, batch_size=batch_size)
         pending_attendance: list[tuple[SourceRef, str]] = []
         with session.begin():
             centres = _load_target_centres(session)
@@ -496,7 +542,13 @@ def migrate_attendance(
                     effective_seva["centre_id"] = effective_centre_id
                     effective_seva["assigned_team_id"] = effective_area_id
                     target_values = _attendance_target_values(
-                        context, values, effective_seva, centre, area_id, timezone
+                        context,
+                        values,
+                        effective_seva,
+                        centre,
+                        area_id,
+                        timezone,
+                        import_runs=import_runs,
                     )
                     session.add(SevadarAttendance(**target_values))
                     pending_attendance.append((ref, target_values["id"]))
@@ -759,6 +811,7 @@ def reconcile_attendance(
     sevas = _load_sevas(source, batch_size=batch_size)
     events = _load_events(source, batch_size=batch_size)
     register_area_ids = attendance_register_area_ids(source, batch_size=batch_size)
+    import_runs = _load_import_runs(source, batch_size=batch_size)
     centres = {str(row.id): row for row in session.exec(select(Centre)).all()}
     seen_recon_sangat_keys: set[tuple[str, date]] = set()
     timezone_cache: dict[str, ZoneInfo] = {}
@@ -815,6 +868,7 @@ def reconcile_attendance(
                     area_id,
                     source_system,
                     timezone,
+                    import_runs=import_runs,
                 )
                 yield values["id"], projection
             except AttendanceMappingError, MappingError, TypeError, ValueError:
@@ -941,6 +995,8 @@ def _attendance_projection(
     area_id: str | None,
     source_system: str,
     timezone: ZoneInfo | None = None,
+    *,
+    import_runs: ImportRuns,
 ) -> dict[str, Any]:
     timezone = timezone or ZoneInfo(centre.timezone)
     start = _utc_timestamp(values.get("start_time"))
@@ -962,7 +1018,7 @@ def _attendance_projection(
         "event_end_time": end,
         "end_time": end,
         "source": AttendanceSource.LEGACY,
-        "capture_method": AttendanceCaptureMethod.IMPORT,
+        "capture_method": _legacy_capture_method(values, import_runs),
         "provenance_confidence": AttendanceProvenanceConfidence.UNKNOWN,
         "recorded_at": _audit_timestamp(values.get("updated_dttm")),
         "card_reference": None,

@@ -23,6 +23,7 @@ from app.legacy_migration.stages.attendance import (
     _attendance_projection,
     _attendance_target_values,
     _effective_seva_scope,
+    _legacy_capture_method,
     _load_target_centres,
     _reconcile_projection,
     _sangat_count,
@@ -35,7 +36,7 @@ from app.legacy_migration.stages.attendance import (
 )
 from app.legacy_migration.stages.reference import _centre_state_timezone
 from app.legacy_migration.types import MigrationIssue, RunStatus, SourceRef, issue_id_for
-from app.models.attendance import SevadarAttendance
+from app.models.attendance import AttendanceCaptureMethod, SevadarAttendance
 from app.models.centre import Centre
 from app.models.sangat_attendance import SangatAttendance
 from app.models.sevadar import Sevadar
@@ -94,6 +95,7 @@ def test_integer_audit_actors_normalise_in_both_projections() -> None:
         centre,
         None,
         "legacy-django",
+        import_runs={},
     )
     sangat = _sangat_projection(
         {
@@ -233,6 +235,7 @@ def test_reversed_attendance_window_is_kept() -> None:
         SimpleNamespace(timezone="Australia/Melbourne"),
         None,
         "legacy-django",
+        import_runs={},
     )
     assert projection["start_time"] == datetime(2024, 1, 2, 4, 30, tzinfo=UTC)
     assert projection["end_time"] == datetime(2024, 1, 2, 4, 0, tzinfo=UTC)
@@ -260,6 +263,7 @@ def test_valid_attendance_target_values_include_audit_timestamps(tmp_path) -> No
         SimpleNamespace(timezone="Australia/Melbourne"),
         None,
         ZoneInfo("Australia/Melbourne"),
+        import_runs={},
     )
     assert result["created_at"] == datetime(2024, 1, 1, tzinfo=UTC)
 
@@ -387,6 +391,10 @@ def _attendance_source(row_count: int = 1) -> sqlite3.Connection:
         );
         CREATE TABLE configmgmt_address (
             address_id INTEGER PRIMARY KEY, state_id TEXT
+        );
+        CREATE TABLE configmgmt_dataimport (
+            id INTEGER PRIMARY KEY, created_by TEXT, created_dttm TEXT,
+            updated_by TEXT, updated_dttm TEXT
         )"""
     )
     source.executemany(
@@ -685,6 +693,123 @@ def test_v1_rows_reconcile_as_they_are(tmp_path: Path) -> None:
     assert reconciliation["sevadar_source_rows"] == 4
 
 
+_UPLOAD_RUN = ("uploader", "2026-04-01 10:00:00", "2026-04-01 10:10:00.250000")
+
+
+def _v1_recorded_rows(rows: list[tuple[str, str, str]]) -> sqlite3.Connection:
+    """v1 rows as (created_by, start_time, created_dttm), with one upload run."""
+    source = _attendance_source(row_count=0)
+    source.execute("INSERT INTO sevamgmt_seva VALUES (999, 600, 8, NULL)")
+    source.execute("INSERT INTO configmgmt_centre VALUES (8, 80)")
+    source.execute("INSERT INTO configmgmt_address VALUES (80, 'VIC')")
+    source.execute(
+        "INSERT INTO configmgmt_dataimport VALUES (1, ?, ?, ?, ?)",
+        (_UPLOAD_RUN[0], _UPLOAD_RUN[1], _UPLOAD_RUN[0], _UPLOAD_RUN[2]),
+    )
+    source.executemany(
+        "INSERT INTO attandancemgmt_attendance VALUES (?, ?, ?, NULL, ?, NULL, ?, ?, 999)",
+        [
+            (index, creator, creator, start, created, created)
+            for index, (creator, start, created) in enumerate(rows, start=1)
+        ],
+    )
+    return source
+
+
+_RECORDED_ROWS = [
+    ("operator", "2026-04-05 02:30:00.123456", "2026-04-05 02:30:00.123456"),
+    ("uploader", "2026-04-05 03:00:00", "2026-04-01 10:05:00"),
+    ("uploader", "2026-04-05 03:00:00", "2026-04-01 10:00:00"),
+    ("uploader", "2026-04-05 03:00:00", "2026-04-01 10:10:00.250000"),
+    ("initial_migration", "2019-01-05 03:00:00", "2020-07-08 01:00:00"),
+    ("operator", "2026-04-05 04:00:00", "2026-04-05 04:01:00"),
+    ("operator", "2026-04-05 04:00:00", "2026-04-01 10:05:00"),
+    ("uploader", "2026-04-05 04:00:00", "2026-04-01 10:10:01"),
+]
+_RECORDED_METHODS = [
+    AttendanceCaptureMethod.CARD_SCAN,
+    AttendanceCaptureMethod.IMPORT,
+    AttendanceCaptureMethod.IMPORT,
+    AttendanceCaptureMethod.IMPORT,
+    AttendanceCaptureMethod.LEGACY_INITIAL,
+    AttendanceCaptureMethod.MANUAL_ENTRY,
+    AttendanceCaptureMethod.MANUAL_ENTRY,
+    AttendanceCaptureMethod.MANUAL_ENTRY,
+]
+
+
+def test_v1_rows_keep_how_v1_recorded_them(tmp_path: Path) -> None:
+    source = _v1_recorded_rows(_RECORDED_ROWS)
+    result, issues, added = _import_v1(tmp_path, source)
+    source.close()
+    assert result.status is RunStatus.SUCCEEDED
+    assert issues == []
+    assert [row.capture_method for row in added] == _RECORDED_METHODS
+    assert {row.source.value for row in added} == {"LEGACY"}
+
+
+_RUN_WINDOW = (datetime(2026, 4, 1, 10, 0, tzinfo=UTC), datetime(2026, 4, 1, 10, 10, tzinfo=UTC))
+
+
+@pytest.mark.parametrize(
+    ("creator", "start_time", "expected"),
+    [
+        pytest.param(
+            "uploader",
+            "2026-04-01 10:05:00.123456",
+            AttendanceCaptureMethod.CARD_SCAN,
+            id="scan-inside-upload-run",
+        ),
+        pytest.param(
+            "initial_migration",
+            "2026-04-01 10:05:00",
+            AttendanceCaptureMethod.IMPORT,
+            id="initial-migration-inside-its-upload-run",
+        ),
+        pytest.param("uploader", None, AttendanceCaptureMethod.IMPORT, id="no-start-in-run"),
+        pytest.param("operator", None, AttendanceCaptureMethod.MANUAL_ENTRY, id="no-start-typed"),
+    ],
+)
+def test_v1_capture_rule_takes_the_first_match(
+    creator: str, start_time: str | None, expected: AttendanceCaptureMethod
+) -> None:
+    values = {
+        "created_by": creator,
+        "start_time": start_time,
+        "created_dttm": "2026-04-01 10:05:00",
+    }
+    runs = {"uploader": (_RUN_WINDOW,), "initial_migration": (_RUN_WINDOW,)}
+    assert _legacy_capture_method(values, runs) is expected
+
+
+def test_v1_capture_methods_pass_the_final_check(tmp_path: Path) -> None:
+    source = _v1_recorded_rows(_RECORDED_ROWS)
+    result, _, added = _import_v1(tmp_path, source)
+    engine = create_engine("sqlite://")
+    SQLModel.metadata.create_all(
+        engine,
+        tables=[Centre.__table__, SevadarAttendance.__table__, SangatAttendance.__table__],
+    )
+    centre_id = str(source_to_target_id("legacy-django", "configmgmt_centre", 8))
+    with Session(engine) as session:
+        session.add(Centre(id=centre_id, name="Test centre", code="TC"))
+        session.add_all(added)
+        session.commit()
+        reconciliation = reconcile_attendance(source, session, batch_size=1)
+        changed = session.get(SevadarAttendance, added[1].id)
+        assert changed is not None
+        changed.capture_method = AttendanceCaptureMethod.MANUAL_ENTRY
+        session.add(changed)
+        session.commit()
+        after_change = reconcile_attendance(source, session, batch_size=1)
+    engine.dispose()
+    source.close()
+    assert result.status is RunStatus.SUCCEEDED
+    assert reconciliation["ok"] is True
+    assert reconciliation["sevadar_source_rows"] == len(_RECORDED_ROWS)
+    assert after_change["ok"] is False
+
+
 def test_earlier_attendance_fold_decision_is_accepted_and_ignored(tmp_path: Path) -> None:
     fixture = build_legacy_database(tmp_path / "source")
     media = build_media_manifest(fixture.media_root)
@@ -746,3 +871,13 @@ def test_check_ins_on_the_attendance_register_keep_no_area(tmp_path: Path) -> No
     assert issues == []
     assert [row.seva_area_id for row in added] == [None, None]
     assert {row.logical_event_key for row in added} == {"legacy-django:sevamgmt_seva:999"}
+
+
+def test_malformed_v1_import_run_time_names_the_import_table(tmp_path: Path) -> None:
+    source = _v1_recorded_rows(_RECORDED_ROWS[:1])
+    source.execute("UPDATE configmgmt_dataimport SET updated_dttm = 'not a time'")
+    result, _, added = _import_v1(tmp_path, source)
+    source.close()
+    assert result.status is RunStatus.FAILED
+    assert "configmgmt_dataimport row 1" in (result.error or "")
+    assert added == []
