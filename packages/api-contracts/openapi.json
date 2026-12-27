@@ -547,7 +547,8 @@
         "enum": [
           "CARD_SCAN",
           "MANUAL_ENTRY",
-          "IMPORT"
+          "IMPORT",
+          "LEGACY_INITIAL"
         ],
         "title": "AttendanceCaptureMethod",
         "type": "string"

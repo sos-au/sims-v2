@@ -5186,7 +5186,7 @@ export interface components {
          * AttendanceCaptureMethod
          * @enum {string}
          */
-        AttendanceCaptureMethod: "CARD_SCAN" | "MANUAL_ENTRY" | "IMPORT";
+        AttendanceCaptureMethod: "CARD_SCAN" | "MANUAL_ENTRY" | "IMPORT" | "LEGACY_INITIAL";
         /**
          * AttendanceCorrectRequest
          * @description Supersede an attendance row with corrected times.
