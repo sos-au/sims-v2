@@ -61,7 +61,7 @@ def test_filter_text_drops_a_repeated_centre_and_words_codes(session: Session) -
     assert parts == ["Centre: Melbourne", "Status: Waiting", "Transport mode: Public transport"]
 
 
-def test_register_card_reference_shows_the_card_id(
+def test_register_shows_the_card_id_and_the_attendance_method(
     authz_client, session: Session, configure_database_centre
 ) -> None:
     centre: Centre = _make_centre(session, "CRD")
@@ -124,10 +124,10 @@ def test_register_card_reference_shows_the_card_id(
         for r in rows[rows.index(header) + 1 :]
         if r
     }
-    assert by_name["Scanned"]["Card Reference"] == scanned.card_id
-    assert by_name["Scanned"]["Source"] == "QR code"
-    assert by_name["Scanned"]["Capture Method"] == "ID Card/QR Code"
-    assert by_name["Manual"]["Card Reference"] == "Manual entry"
-    assert by_name["Manual"]["Capture Method"] == "Manual attendance"
-    assert by_name["Unlinked"]["Card Reference"] == ""
+    assert "Card Reference" not in header
+    assert "Source" not in header
+    assert by_name["Scanned"]["Card ID"] == scanned.card_id
+    assert by_name["Scanned"]["Attendance Method"] == "ID Card/QR Code"
+    assert by_name["Manual"]["Attendance Method"] == "Manual attendance"
+    assert by_name["Unlinked"]["Attendance Method"] == "ID Card/QR Code"
     assert "Unavailable" not in response.text
