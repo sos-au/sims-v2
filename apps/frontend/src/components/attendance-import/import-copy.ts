@@ -29,7 +29,7 @@ export const NO_ACCESS_TEXT =
 export const NO_HOME_CENTRE_TEXT =
   "Attendance import is not available: this database's centre is not set. Ask the system administrator to set it.";
 export const NO_SUGGESTIONS_TEXT =
-  "No suggestions. Use “Find someone else” to search all sevadars by name or mobile.";
+  "No suggestions. Use “Find a sevadar” to search all sevadars by name or mobile.";
 export const NOT_SUPPLIED = "Not supplied";
 export const NO_CONTACT = "No mobile or email";
 export const SEARCH_MORE_TEXT =

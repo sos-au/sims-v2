@@ -301,13 +301,55 @@ describe("PersonCard", () => {
     expect(screen.getByText("Rajesh Kumar")).toBeInTheDocument();
   });
 
-  it("explains a person with no suggestion", () => {
+  it("offers Find a sevadar and no match button with no suggestion", () => {
     renderCard(makePerson({ candidates: [] }));
     expect(
       screen.getByText(
-        "No suggestions. Use “Find someone else” to search all sevadars by name or mobile.",
+        "No suggestions. Use “Find a sevadar” to search all sevadars by name or mobile.",
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Match/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Find a sevadar" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Find someone else" }),
+    ).toBeNull();
+  });
+
+  it("shows the match button once a sevadar is found", async () => {
+    searchResults = [
+      {
+        target_id: "s-9",
+        human_ref: "SVD-MEL-000009",
+        display_name: "Rohan Mehta",
+        status: "Active",
+        mobile: null,
+        email: null,
+        signals: [],
+        profile_viewable: true,
+      },
+    ];
+    renderCard(makePerson({ candidates: [] }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Find a sevadar" }),
+    );
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Rohan",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /^SVD-MEL-000009 · Rohan Mehta/ }),
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Match all 47 check-ins to Rohan Mehta",
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Find someone else" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Find a sevadar" })).toBeNull();
   });
 
   it("lists every check-in with its status and warnings in words", async () => {
