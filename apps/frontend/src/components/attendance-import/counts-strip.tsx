@@ -12,6 +12,9 @@ type Props = {
   onOpenTable: (filter: CountFilter) => void;
   /** Operators get the likely-contractor guided view; without it "Show" opens the table. */
   onShowContractors?: () => void;
+  /** The screen lists likely contractors only, so the button hides them again. */
+  contractorsShown: boolean;
+  onHideContractors: () => void;
 };
 
 const EVERYTHING: CountFilter = { status: null, likely_contractor: "all" };
@@ -46,9 +49,19 @@ export function CountsStrip({
   summary,
   onOpenTable,
   onShowContractors,
+  contractorsShown,
+  onHideContractors,
 }: Props) {
   if (!summary) return null;
   const parts = summaryParts(summary);
+  const contractor = contractorsShown
+    ? { ...parts.contractor, rest: " (shown)" }
+    : parts.contractor;
+  const showOrHide = () => {
+    if (contractorsShown) onHideContractors();
+    else if (onShowContractors) onShowContractors();
+    else onOpenTable(CONTRACTORS);
+  };
   const line = (part: SummaryPart, filter: CountFilter) => (
     <Count part={part} filter={filter} onOpenTable={onOpenTable} />
   );
@@ -67,16 +80,14 @@ export function CountsStrip({
           {line(parts.already, { status: "already", likely_contractor: "all" })}
         </li>
         <li>
-          {line(parts.contractor, CONTRACTORS)}
+          {line(contractor, CONTRACTORS)}
           <span aria-hidden="true">·</span>
           <button
             type="button"
             className="import-link-button"
-            onClick={() =>
-              onShowContractors ? onShowContractors() : onOpenTable(CONTRACTORS)
-            }
+            onClick={showOrHide}
           >
-            Show
+            {contractorsShown ? "Hide" : "Show"}
           </button>
         </li>
         <li>

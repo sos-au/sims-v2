@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AttendanceImportPage from "./page";
@@ -239,7 +239,51 @@ describe("database centre", () => {
   });
 });
 
+function countsStrip() {
+  return within(
+    screen.getByRole("region", { name: "Check-ins in this centre" }),
+  );
+}
+
+function chosen(label: string) {
+  return (screen.getByLabelText(label) as HTMLSelectElement).value;
+}
+
 describe("read-only view", () => {
+  it("Show lists likely contractors only; Hide hides them and keeps the other filters", async () => {
+    perms = new Set(["attendance_import.read"]);
+    summary = SUMMARY;
+    render(<AttendanceImportPage />);
+    await userEvent.click(countsStrip().getByRole("button", { name: "Show" }));
+    expect(chosen("Likely contractor")).toBe("only");
+    expect(
+      countsStrip().getByRole("button", {
+        name: "Likely contractor: 2 check-ins (shown)",
+      }),
+    ).toBeInTheDocument();
+    await userEvent.click(countsStrip().getByRole("button", { name: "Hide" }));
+    expect(chosen("Likely contractor")).toBe("hide");
+    expect(chosen("Status")).toBe("review");
+    expect(
+      countsStrip().getByRole("button", { name: "Show" }),
+    ).toBeInTheDocument();
+  });
+
+  it("the strip button follows the Likely contractor filter", async () => {
+    perms = new Set(["attendance_import.read"]);
+    summary = SUMMARY;
+    render(<AttendanceImportPage />);
+    const filter = screen.getByLabelText("Likely contractor");
+    await userEvent.selectOptions(filter, "only");
+    expect(
+      countsStrip().getByRole("button", { name: "Hide" }),
+    ).toBeInTheDocument();
+    await userEvent.selectOptions(filter, "all");
+    expect(
+      countsStrip().getByRole("button", { name: "Show" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows the summary and the people table, never the guided card", () => {
     perms = new Set(["attendance_import.read"]);
     people = { items: [person("pk-1", "Rajes")], total: 1, truncated: false };
@@ -326,6 +370,29 @@ describe("operator views", () => {
       screen.getByRole("button", { name: "Back to review" }),
     );
     expect(screen.queryByText("Showing likely contractors.")).toBeNull();
+  });
+
+  it("Hide in the counts strip goes back to the review list", async () => {
+    perms = new Set([
+      "attendance_import.read",
+      "attendance_import.match",
+      "attendance_import.delete",
+    ]);
+    people = { items: [person("pk-1", "Tom", 1)], total: 1, truncated: false };
+    summary = SUMMARY;
+    render(<AttendanceImportPage />);
+    await userEvent.click(countsStrip().getByRole("button", { name: "Show" }));
+    expect(screen.getByText("Showing likely contractors.")).toBeInTheDocument();
+    await userEvent.click(countsStrip().getByRole("button", { name: "Hide" }));
+    expect(screen.queryByText("Showing likely contractors.")).toBeNull();
+    expect(
+      countsStrip().getByRole("button", {
+        name: "Likely contractor: 2 check-ins (hidden)",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      countsStrip().getByRole("button", { name: "Show" }),
+    ).toBeInTheDocument();
   });
 
   it("Open puts the chosen person first in the guided view", async () => {

@@ -128,8 +128,9 @@ function useMainView(operator: boolean) {
     setOpened(person);
     setMoved(true);
   };
+  const mode = operator ? chosen : ("table" as Mode);
   return {
-    mode: operator ? chosen : ("table" as Mode),
+    mode,
     filters,
     setFilters,
     tableKey,
@@ -142,6 +143,13 @@ function useMainView(operator: boolean) {
       go("table");
     },
     go,
+    contractorsShown:
+      mode === "contractor" ||
+      (mode === "table" && filters.likely_contractor === "only"),
+    hideContractors: () => {
+      if (mode === "contractor") go("guided");
+      else setFilters({ ...filters, likely_contractor: "hide" });
+    },
   };
 }
 
@@ -166,6 +174,8 @@ function ImportScreen() {
         summary={summary.data}
         onOpenTable={view.openTable}
         onShowContractors={operator ? () => view.go("contractor") : undefined}
+        contractorsShown={view.contractorsShown}
+        onHideContractors={view.hideContractors}
       />
       <LastActionBar notice={notice} onUndone={showResult} />
       {operator && (
