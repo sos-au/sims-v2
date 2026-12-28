@@ -9,6 +9,7 @@ score. Bulk accept lives in attendance_import_bulk.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -251,13 +252,21 @@ def load_stats(
     return LoadedStats(stats, truncated)
 
 
-def order_key(stat: PersonStat) -> tuple[int, float, int, str]:
-    """Clear people first, then other suggestions by score, then none; bigger people first."""
+CONTACT_SIGNALS = frozenset({"mobile_exact", "email_exact"})
+
+
+def _match_group(stat: PersonStat) -> int:
     if stat.clear:
-        return (0, 0.0, -stat.row_count, stat.person_key)
-    if stat.candidates:
-        return (1, -stat.candidates[0].score, -stat.row_count, stat.person_key)
-    return (2, 0.0, -stat.row_count, stat.person_key)
+        return 0
+    if any(CONTACT_SIGNALS & set(c.signals) for c in stat.candidates):
+        return 1
+    return 2 if stat.candidates else 3
+
+
+def order_key(stat: PersonStat) -> tuple[int, float, int, str]:
+    """Clear match, then same mobile or email, then name only, then none; newest check-in first."""
+    newest = -stat.last_event_time.timestamp() if stat.last_event_time else math.inf
+    return (_match_group(stat), newest, -stat.row_count, stat.person_key)
 
 
 def ordered_people(stats: dict[str, PersonStat], *, review: bool) -> list[PersonStat]:
