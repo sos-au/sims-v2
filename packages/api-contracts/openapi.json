@@ -25893,6 +25893,40 @@
               ],
               "title": "Person Key"
             }
+          },
+          {
+            "in": "query",
+            "name": "event_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event To"
+            }
           }
         ],
         "responses": {

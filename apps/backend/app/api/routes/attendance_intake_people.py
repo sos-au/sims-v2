@@ -88,6 +88,8 @@ def get_people(
     limit: int = Query(default=20, ge=1, le=50),
     offset: int = Query(default=0, ge=0, le=people.PERSON_CAP),
     person_key: str | None = Query(default=None, max_length=64),
+    event_from: datetime | None = None,
+    event_to: datetime | None = None,
 ) -> PeoplePage:
     centre_id = import_centre_id(db)
     assert_centre_permission(access, "attendance_import.read", centre_id)
@@ -99,6 +101,8 @@ def get_people(
         limit=limit,
         offset=offset,
         person_key=person_key,
+        event_from=event_from,
+        event_to=event_to,
         access=access,
     )
 

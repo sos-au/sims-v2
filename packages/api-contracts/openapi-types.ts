@@ -12987,6 +12987,8 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 person_key?: string | null;
+                event_from?: string | null;
+                event_to?: string | null;
             };
             header?: never;
             path?: never;

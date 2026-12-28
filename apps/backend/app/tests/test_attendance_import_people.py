@@ -1234,6 +1234,90 @@ def test_people_person_key_returns_that_person_in_any_view(session: Session) -> 
     assert (missing.total, missing.items) == (0, [])
 
 
+def _dated_people(session: Session):
+    """Asha waits on days 0 and 5; Ravi on day 0; Neha waits on day 1 and was deleted on day 5."""
+    centre, actor = _world(session)
+    records = _upload(
+        session,
+        centre.id,
+        actor,
+        [
+            _row("a0", at=_day(0)),
+            _row("a5", at=_day(5)),
+            _row("r0", first="Ravi", last="Bedi", mobile="0411 000 001", at=_day(0)),
+            _row("n1", first="Neha", last="Grewal", mobile="0411 000 002", at=_day(1)),
+            _row("n5", first="Neha", last="Grewal", mobile="0411 000 002", at=_day(5)),
+        ],
+    )
+    by_ref = {record.source_row_reference: record for record in records}
+    deleted = by_ref["n5"]
+    delete_records(
+        session,
+        centre_id=centre.id,
+        rows=[RowRef(deleted.id, deleted.row_version)],
+        actor_id=actor,
+        reason_code="TEST_OR_JUNK",
+        reason_text=None,
+    )
+    session.commit()
+    return centre, by_ref
+
+
+def test_people_dates_keep_people_with_a_waiting_check_in_in_the_period(
+    session: Session,
+) -> None:
+    centre, _ = _dated_people(session)
+
+    def page(**dates):
+        return list_people(session, centre_id=centre.id, view="review", limit=50, **dates)
+
+    period = page(event_from=_day(4), event_to=_day(6))
+    from_only = page(event_from=_day(1))
+    to_only = page(event_to=_day(0))
+
+    assert (period.total, _names(period.items)) == (1, ["Asha"])
+    assert period.items[0].row_count == 2 and len(period.items[0].rows) == 2
+    assert sorted(_names(from_only.items), key=str) == ["Asha", "Neha"]
+    assert sorted(_names(to_only.items), key=str) == ["Asha", "Ravi"]
+
+
+def test_people_person_key_ignores_the_dates(session: Session) -> None:
+    centre, by_ref = _dated_people(session)
+    ravi = by_ref["r0"]
+
+    found = list_people(
+        session,
+        centre_id=centre.id,
+        view="review",
+        person_key=ravi.person_key or ravi.id,
+        event_from=_day(4),
+        event_to=_day(6),
+    )
+
+    assert _names(found.items) == ["Ravi"]
+
+
+@pytest.mark.authorisation_unit
+def test_people_route_passes_the_check_in_dates(authz_client, session: Session) -> None:
+    centre, _ = _dated_people(session)
+    operator = _route_user(
+        session,
+        "people-dates-operator",
+        {"attendance_import.read", "attendance_import.match"},
+        centre.id,
+    )
+    authz_client.set_user(operator)
+
+    response = authz_client.get(
+        f"{API}/attendance-intake/people",
+        params={"event_from": "2024-03-09T00:00:00", "event_to": "2024-03-11T00:00:00"},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["total"], [item["first_name"] for item in body["items"]]) == (1, ["Asha"])
+
+
 @pytest.mark.authorisation_unit
 def test_people_route_filters_by_person_key(authz_client, session: Session) -> None:
     centre, actor = _world(session)

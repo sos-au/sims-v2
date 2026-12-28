@@ -476,6 +476,19 @@ def person_page(
     ]
 
 
+def _keys_in_period(
+    db: Session, centre_id: str, event_from: datetime | None, event_to: datetime | None
+) -> set[str]:
+    """People with at least one check-in waiting for review in the period."""
+    bounds: list[Any] = []
+    if event_from is not None:
+        bounds.append(col(Record.event_time) >= event_from)
+    if event_to is not None:
+        bounds.append(col(Record.event_time) <= event_to)
+    statement = sa_select(PERSON_KEY).where(*_queue_rows(centre_id), *bounds).distinct()
+    return {key for (key,) in db.execute(statement)}
+
+
 def list_people(
     db: Session,
     *,
@@ -484,6 +497,8 @@ def list_people(
     limit: int = 20,
     offset: int = 0,
     person_key: str | None = None,
+    event_from: datetime | None = None,
+    event_to: datetime | None = None,
     access: EffectiveAccess | None = None,
 ) -> PeoplePage:
     if person_key is not None:
@@ -492,6 +507,9 @@ def list_people(
         return PeoplePage(items=person_page(db, centre_id, found, access), total=len(found))
     loaded = load_stats(db, centre_id=centre_id)
     ordered = ordered_people(loaded.people, review=view == "review")
+    if event_from is not None or event_to is not None:
+        wanted = _keys_in_period(db, centre_id, event_from, event_to)
+        ordered = [stat for stat in ordered if stat.person_key in wanted]
     page = ordered[offset : offset + limit]
     return PeoplePage(
         items=person_page(db, centre_id, page, access),
