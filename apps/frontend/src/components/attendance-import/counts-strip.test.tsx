@@ -40,13 +40,16 @@ const ONE: ImportSummary = {
   matched_profiles: 1,
 };
 
+// Likely contractors are not on screen.
+const HIDDEN = { contractorsShown: false, onHideContractors: vi.fn() };
+
 function button(name: string) {
   return screen.getByRole("button", { name });
 }
 
 describe("CountsStrip", () => {
   it("shows the owner's summary wording", () => {
-    render(<CountsStrip summary={summary} onOpenTable={vi.fn()} />);
+    render(<CountsStrip {...HIDDEN} summary={summary} onOpenTable={vi.fn()} />);
     for (const text of [
       "Check-ins: 16,865 from 3 files",
       "People: 5,900 (by name and mobile as typed)",
@@ -66,7 +69,7 @@ describe("CountsStrip", () => {
   });
 
   it("uses the singular for one", () => {
-    render(<CountsStrip summary={ONE} onOpenTable={vi.fn()} />);
+    render(<CountsStrip {...HIDDEN} summary={ONE} onOpenTable={vi.fn()} />);
     for (const text of [
       "Check-ins: 1 from 1 file",
       "People: 1 (by name and mobile as typed)",
@@ -83,7 +86,9 @@ describe("CountsStrip", () => {
 
   it("opens the people table filtered to each count", async () => {
     const onOpenTable = vi.fn();
-    render(<CountsStrip summary={summary} onOpenTable={onOpenTable} />);
+    render(
+      <CountsStrip {...HIDDEN} summary={summary} onOpenTable={onOpenTable} />,
+    );
     const expected: Array<[string, object]> = [
       [
         "Check-ins: 16,865 from 3 files",
@@ -124,6 +129,7 @@ describe("CountsStrip", () => {
     const onShow = vi.fn();
     render(
       <CountsStrip
+        {...HIDDEN}
         summary={summary}
         onOpenTable={onOpenTable}
         onShowContractors={onShow}
@@ -136,11 +142,36 @@ describe("CountsStrip", () => {
 
   it("Show opens the table of likely contractors for read-only users", async () => {
     const onOpenTable = vi.fn();
-    render(<CountsStrip summary={summary} onOpenTable={onOpenTable} />);
+    render(
+      <CountsStrip {...HIDDEN} summary={summary} onOpenTable={onOpenTable} />,
+    );
     await userEvent.click(button("Show"));
     expect(onOpenTable).toHaveBeenCalledWith({
       status: "review",
       likely_contractor: "only",
     });
+  });
+
+  it("reads (shown) and Hide while likely contractors show", async () => {
+    const onOpenTable = vi.fn();
+    const onShow = vi.fn();
+    const onHide = vi.fn();
+    render(
+      <CountsStrip
+        summary={summary}
+        onOpenTable={onOpenTable}
+        onShowContractors={onShow}
+        contractorsShown
+        onHideContractors={onHide}
+      />,
+    );
+    expect(
+      button("Likely contractor: 7,900 check-ins (shown)").parentElement,
+    ).toHaveTextContent("Likely contractor: 7,900 check-ins (shown)·Hide");
+    expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
+    await userEvent.click(button("Hide"));
+    expect(onHide).toHaveBeenCalledTimes(1);
+    expect(onShow).not.toHaveBeenCalled();
+    expect(onOpenTable).not.toHaveBeenCalled();
   });
 });

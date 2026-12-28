@@ -281,7 +281,7 @@ describe("PersonCard", () => {
     for (const name of [
       "Find someone else",
       "Skip for now",
-      "Not a sevadar: delete",
+      "Delete check-ins",
     ]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
@@ -296,18 +296,60 @@ describe("PersonCard", () => {
       screen.queryByRole("button", { name: "Find someone else" }),
     ).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Not a sevadar: delete" }),
+      screen.queryByRole("button", { name: "Delete check-ins" }),
     ).toBeNull();
     expect(screen.getByText("Rajesh Kumar")).toBeInTheDocument();
   });
 
-  it("explains a person with no suggestion", () => {
+  it("offers Find a sevadar and no match button with no suggestion", () => {
     renderCard(makePerson({ candidates: [] }));
     expect(
       screen.getByText(
-        "No suggestions. Use “Find someone else” to search all sevadars by name or mobile.",
+        "No suggestions. Use “Find a sevadar” to search all sevadars by name or mobile.",
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Match/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Find a sevadar" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Find someone else" }),
+    ).toBeNull();
+  });
+
+  it("shows the match button once a sevadar is found", async () => {
+    searchResults = [
+      {
+        target_id: "s-9",
+        human_ref: "SVD-MEL-000009",
+        display_name: "Rohan Mehta",
+        status: "Active",
+        mobile: null,
+        email: null,
+        signals: [],
+        profile_viewable: true,
+      },
+    ];
+    renderCard(makePerson({ candidates: [] }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Find a sevadar" }),
+    );
+    await userEvent.type(
+      screen.getByLabelText("Search all sevadars by name or mobile"),
+      "Rohan",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /^SVD-MEL-000009 · Rohan Mehta/ }),
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Match all 47 check-ins to Rohan Mehta",
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Find someone else" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Find a sevadar" })).toBeNull();
   });
 
   it("lists every check-in with its status and warnings in words", async () => {
@@ -735,14 +777,16 @@ describe("PersonCard in the likely-contractor view", () => {
     );
   }
 
-  it("adds the two contractor actions", () => {
+  it("adds the contractor action and keeps one delete button", () => {
     renderContractor();
     expect(
       screen.getByRole("button", { name: "Not a contractor: move to review" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Delete: contractor" }),
-    ).toBeInTheDocument();
+      screen
+        .getAllByRole("button", { name: /delete/i })
+        .map((button) => button.textContent),
+    ).toEqual(["Delete check-ins"]);
   });
 
   it("clears the tag on the person's check-ins", async () => {
@@ -756,12 +800,14 @@ describe("PersonCard in the likely-contractor view", () => {
     expect(body.record_ids[0]).toBe("r0");
   });
 
-  it("deletes with Contractor already chosen", async () => {
+  it("opens the delete dialog with no reason chosen", async () => {
     renderContractor();
     await userEvent.click(
-      screen.getByRole("button", { name: "Delete: contractor" }),
+      screen.getByRole("button", { name: "Delete check-ins" }),
     );
-    expect(screen.getByRole("radio", { name: "Contractor" })).toBeChecked();
+    const reasons = within(screen.getByRole("dialog")).getAllByRole("radio");
+    expect(reasons).toHaveLength(5);
+    for (const reason of reasons) expect(reason).not.toBeChecked();
   });
 
   it("hides each contractor action without its permission", () => {
@@ -773,7 +819,7 @@ describe("PersonCard in the likely-contractor view", () => {
       }),
     ).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Delete: contractor" }),
+      screen.getByRole("button", { name: "Delete check-ins" }),
     ).toBeInTheDocument();
   });
 
@@ -785,8 +831,8 @@ describe("PersonCard in the likely-contractor view", () => {
       }),
     ).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Delete: contractor" }),
-    ).toBeNull();
+      screen.getByRole("button", { name: "Delete check-ins" }),
+    ).toBeInTheDocument();
   });
 });
 

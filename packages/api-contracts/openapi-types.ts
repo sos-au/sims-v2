@@ -12987,6 +12987,8 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 person_key?: string | null;
+                event_from?: string | null;
+                event_to?: string | null;
             };
             header?: never;
             path?: never;
@@ -13024,6 +13026,7 @@ export interface operations {
                 visitor_status?: string | null;
                 event_from?: string | null;
                 event_to?: string | null;
+                sort?: "most" | "fewest" | "recent" | "oldest";
                 limit?: number;
                 offset?: number;
             };

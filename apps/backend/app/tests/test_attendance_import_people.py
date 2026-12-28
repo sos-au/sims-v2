@@ -146,49 +146,67 @@ def test_review_view_hides_all_tagged_persons_and_contractor_view_shows_them(
     assert contractor[0].tagged_count == 2
 
 
-def test_people_order_clear_first_then_score_then_size(session: Session) -> None:
+def test_people_order_groups_by_match_type_then_newest_check_in(session: Session) -> None:
     centre, actor = _world(session)
     _sevadar(session, centre.id, "Asha", "Singh", mobile="0400 000 001")
     _sevadar(session, centre.id, "Meera", "Kaur", mobile="0400 000 002")
     _sevadar(session, centre.id, "Ravi", "Bedi", mobile="0400 000 003")
     rows = [
-        # Clear (first name and mobile match), one check-in.
-        _row("1", first="Asha", last="Singh", mobile="0400 000 001"),
-        # Clear, three check-ins: before the other clear person.
+        # Clear, one check-in, the newest of the clear people.
+        _row("1", first="Asha", last="Singh", mobile="0400 000 001", at=_day(9)),
+        # Clear, three older check-ins.
         *[
             _row(f"2{n}", first="Meera", last="Kaur", mobile="0400 000 002", at=_day(n))
             for n in range(3)
         ],
-        # Name only (different mobile): a suggestion, not clear.
+        # Same mobile as Ravi Bedi, another first name: a contact suggestion, not clear.
+        _row("3", first="Rajiv", last="Bedi", mobile="0400 000 003", at=_day(1)),
+        # Name only, the stronger suggestion, older check-ins.
         *[
-            _row(f"3{n}", first="Ravi", last="Bedi", mobile="0411 111 111", at=_day(n))
+            _row(f"4{n}", first="Ravi", last="Bedi", mobile="0411 111 111", at=_day(n))
             for n in range(2)
         ],
-        # Weaker name-only suggestion with more check-ins.
+        # Name only, the weaker suggestion, a newer check-in.
+        _row("5", first="Ravi", last="Bedy", mobile="0422 222 222", at=_day(5)),
+        # No suggestion, many older check-ins.
         *[
-            _row(f"4{n}", first="Ravi", last="Bedy", mobile="0422 222 222", at=_day(n))
-            for n in range(5)
-        ],
-        # No suggestion, the most check-ins.
-        *[
-            _row(f"5{n}", first="Zed", last="Qux", mobile="0433 333 333", at=_day(n))
+            _row(f"6{n}", first="Zed", last="Qux", mobile="0433 333 333", at=_day(n))
             for n in range(6)
         ],
+        # No suggestion, one newer check-in.
+        _row("7", first="Yan", last="Quo", mobile="0444 444 444", at=_day(7)),
     ]
     _upload(session, centre.id, actor, rows)
 
     groups = _people(session, centre.id)
 
-    assert [(g.first_name, g.last_name, g.clear) for g in groups] == [
-        ("Meera", "Kaur", True),
-        ("Asha", "Singh", True),
-        ("Ravi", "Bedi", False),
-        ("Ravi", "Bedy", False),
-        ("Zed", "Qux", False),
+    assert [(g.first_name, g.last_name) for g in groups] == [
+        ("Asha", "Singh"),
+        ("Meera", "Kaur"),
+        ("Rajiv", "Bedi"),
+        ("Ravi", "Bedy"),
+        ("Ravi", "Bedi"),
+        ("Yan", "Quo"),
+        ("Zed", "Qux"),
     ]
-    assert groups[-1].candidates == []
-    assert groups[0].candidates[0].display_name == "Meera Kaur"
-    assert "mobile_exact" in groups[0].candidates[0].signals
+    assert [g.clear for g in groups[:3]] == [True, True, False]
+    assert "mobile_exact" in groups[2].candidates[0].signals
+    bedy, bedi = groups[3], groups[4]
+    for group in (bedy, bedi):
+        assert not {"mobile_exact", "email_exact"} & set(group.candidates[0].signals)
+    stats = people_service.load_stats(session, centre_id=centre.id).people
+    score = {key: stats[key].candidates[0].score for key in (bedy.person_key, bedi.person_key)}
+    assert score[bedy.person_key] < score[bedi.person_key]
+    assert groups[5].candidates == groups[6].candidates == []
+
+
+def test_order_key_puts_a_person_without_a_date_last_in_the_group() -> None:
+    dated = people_service.PersonStat("b", 1, 0, 0, _day(0), _day(0))
+    undated = people_service.PersonStat("a", 5, 0, 0, None, None)
+
+    ordered = sorted([undated, dated], key=people_service.order_key)
+
+    assert [stat.person_key for stat in ordered] == ["b", "a"]
 
 
 def test_person_with_a_warning_is_not_clear(session: Session) -> None:
@@ -402,6 +420,28 @@ def test_accept_clear_previews_and_matches_clear_people(session: Session, thresh
     action = session.get(AttendanceImportAction, result.action_id)
     assert action is not None and action.kind == "BULK_ACCEPT"
     assert [g.first_name for g in _people(session, centre.id)] == ["Ravi"]
+
+
+def test_accept_clear_lists_the_largest_people_first(session: Session, threshold: None) -> None:
+    centre, actor = _world(session)
+    _sevadar(session, centre.id, "Asha", "Singh", mobile="0400 000 001")
+    _sevadar(session, centre.id, "Meera", "Kaur", mobile="0400 000 002")
+    _upload(
+        session,
+        centre.id,
+        actor,
+        [
+            _row("1", first="Asha", last="Singh", mobile="0400 000 001", at=_day(9)),
+            *[
+                _row(f"2{n}", first="Meera", last="Kaur", mobile="0400 000 002", at=_day(n))
+                for n in range(3)
+            ],
+        ],
+    )
+
+    items = preview_accept_clear(session, centre_id=centre.id)
+
+    assert [(i.first_name, len(i.rows)) for i in items] == [("Meera", 3), ("Asha", 1)]
 
 
 def test_accept_clear_skips_item_whose_top_candidate_changed(
@@ -1023,6 +1063,74 @@ def test_people_table_order_and_paging(session: Session) -> None:
     assert (first.total, second.total) == (4, 4)
 
 
+def _sort_world(session: Session) -> str:
+    """Abe: days 0-1. Bea: day 3. Cal: days 0-2. Dot: day 2. Eve: one check-in with no time."""
+    centre, actor = _world(session)
+    people = {
+        "Abe Able": (0, 1),
+        "Bea Bell": (3,),
+        "Cal Cole": (0, 1, 2),
+        "Dot Day": (2,),
+    }
+    rows = [
+        _row(
+            f"{name}{n}",
+            first=name.split()[0],
+            last=name.split()[1],
+            mobile=f"0411 000 00{i}",
+            at=_day(n),
+        )
+        for i, (name, days) in enumerate(people.items())
+        for n in days
+    ]
+    undated = _row("eve", first="Eve", last="Eden", mobile="0411 000 009")
+    undated.event_time = None
+    _upload(session, centre.id, actor, [*rows, undated])
+    return centre.id
+
+
+def test_people_table_sorts_by_count_and_date(session: Session) -> None:
+    centre_id = _sort_world(session)
+
+    def names(**filters) -> list[str | None]:
+        return [i.first_name for i in _table(session, centre_id, **filters).items]
+
+    assert names() == ["Cal", "Abe", "Bea", "Dot", "Eve"]
+    assert names(sort="most") == ["Cal", "Abe", "Bea", "Dot", "Eve"]
+    assert names(sort="fewest") == ["Bea", "Dot", "Eve", "Abe", "Cal"]
+    assert names(sort="recent") == ["Bea", "Cal", "Dot", "Abe", "Eve"]
+    assert names(sort="oldest") == ["Abe", "Cal", "Dot", "Bea", "Eve"]
+
+
+def test_people_table_sort_uses_the_check_ins_in_the_period(session: Session) -> None:
+    centre_id = _sort_world(session)
+
+    def names(**filters) -> list[str | None]:
+        return [i.first_name for i in _table(session, centre_id, **filters).items]
+
+    # From day 2, Cal has one check-in, so he sorts with the other single check-ins.
+    assert names(sort="fewest", event_from=_day(2)) == ["Bea", "Cal", "Dot"]
+    # Up to day 1, Abe and Cal both end on day 1, so the last name decides.
+    assert names(sort="recent", event_to=_day(1)) == ["Abe", "Cal"]
+
+
+@pytest.mark.authorisation_unit
+def test_people_table_route_takes_a_sort_and_refuses_an_unknown_one(
+    authz_client, session: Session
+) -> None:
+    centre_id = _sort_world(session)
+    reader = _route_user(session, "table-sort-reader", {"attendance_import.read"}, centre_id)
+    authz_client.set_user(reader)
+    url = f"{API}/attendance-intake/people-table"
+
+    sorted_ = authz_client.get(url, params={"sort": "oldest"})
+    unknown = authz_client.get(url, params={"sort": "name"})
+
+    assert sorted_.status_code == 200, sorted_.text
+    assert [i["first_name"] for i in sorted_.json()["items"]][:2] == ["Abe", "Cal"]
+    assert unknown.status_code == 422
+
+
 @pytest.mark.authorisation_unit
 def test_people_table_needs_import_read(authz_client, session: Session) -> None:
     centre, _ = _world(session)
@@ -1192,6 +1300,90 @@ def test_people_person_key_returns_that_person_in_any_view(session: Session) -> 
     assert (found.total, [g.first_name for g in found.items]) == (1, ["Tom"])
     assert found.items[0].tagged_count == 2 and len(found.items[0].rows) == 2
     assert (missing.total, missing.items) == (0, [])
+
+
+def _dated_people(session: Session):
+    """Asha waits on days 0 and 5; Ravi on day 0; Neha waits on day 1 and was deleted on day 5."""
+    centre, actor = _world(session)
+    records = _upload(
+        session,
+        centre.id,
+        actor,
+        [
+            _row("a0", at=_day(0)),
+            _row("a5", at=_day(5)),
+            _row("r0", first="Ravi", last="Bedi", mobile="0411 000 001", at=_day(0)),
+            _row("n1", first="Neha", last="Grewal", mobile="0411 000 002", at=_day(1)),
+            _row("n5", first="Neha", last="Grewal", mobile="0411 000 002", at=_day(5)),
+        ],
+    )
+    by_ref = {record.source_row_reference: record for record in records}
+    deleted = by_ref["n5"]
+    delete_records(
+        session,
+        centre_id=centre.id,
+        rows=[RowRef(deleted.id, deleted.row_version)],
+        actor_id=actor,
+        reason_code="TEST_OR_JUNK",
+        reason_text=None,
+    )
+    session.commit()
+    return centre, by_ref
+
+
+def test_people_dates_keep_people_with_a_waiting_check_in_in_the_period(
+    session: Session,
+) -> None:
+    centre, _ = _dated_people(session)
+
+    def page(**dates):
+        return list_people(session, centre_id=centre.id, view="review", limit=50, **dates)
+
+    period = page(event_from=_day(4), event_to=_day(6))
+    from_only = page(event_from=_day(1))
+    to_only = page(event_to=_day(0))
+
+    assert (period.total, _names(period.items)) == (1, ["Asha"])
+    assert period.items[0].row_count == 2 and len(period.items[0].rows) == 2
+    assert sorted(_names(from_only.items), key=str) == ["Asha", "Neha"]
+    assert sorted(_names(to_only.items), key=str) == ["Asha", "Ravi"]
+
+
+def test_people_person_key_ignores_the_dates(session: Session) -> None:
+    centre, by_ref = _dated_people(session)
+    ravi = by_ref["r0"]
+
+    found = list_people(
+        session,
+        centre_id=centre.id,
+        view="review",
+        person_key=ravi.person_key or ravi.id,
+        event_from=_day(4),
+        event_to=_day(6),
+    )
+
+    assert _names(found.items) == ["Ravi"]
+
+
+@pytest.mark.authorisation_unit
+def test_people_route_passes_the_check_in_dates(authz_client, session: Session) -> None:
+    centre, _ = _dated_people(session)
+    operator = _route_user(
+        session,
+        "people-dates-operator",
+        {"attendance_import.read", "attendance_import.match"},
+        centre.id,
+    )
+    authz_client.set_user(operator)
+
+    response = authz_client.get(
+        f"{API}/attendance-intake/people",
+        params={"event_from": "2024-03-09T00:00:00", "event_to": "2024-03-11T00:00:00"},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["total"], [item["first_name"] for item in body["items"]]) == (1, ["Asha"])
 
 
 @pytest.mark.authorisation_unit

@@ -25,7 +25,6 @@ from app.services.attendance_import_actions import RowRef
 from app.services.attendance_import_people import (
     PersonStat,
     load_stats,
-    ordered_people,
     person_details,
     sevadar_reads,
     split_person_rows,
@@ -52,10 +51,18 @@ def _within_cap(people: Sequence[PersonStat]) -> list[PersonStat]:
     return chosen
 
 
+def _largest_first(stat: PersonStat) -> tuple[int, str]:
+    """The biggest people go first, so the row cap leaves out the smallest."""
+    return (-stat.row_count, stat.person_key)
+
+
 def preview_accept_clear(db: Session, *, centre_id: str) -> list[AcceptClearItem]:
     _require_threshold()
     stats = load_stats(db, centre_id=centre_id).people
-    ready = [stat for stat in ordered_people(stats, review=True) if stat.bulk_acceptable]
+    ready = sorted(
+        (stat for stat in stats.values() if stat.in_review and stat.bulk_acceptable),
+        key=_largest_first,
+    )
     chosen = _within_cap(ready)
     details = person_details(
         db, centre_id, [stat.person_key for stat in chosen], untagged_only=True

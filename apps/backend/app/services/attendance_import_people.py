@@ -9,7 +9,8 @@ score. Bulk accept lives in attendance_import_bulk.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator, Sequence
+import math
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
@@ -251,13 +252,21 @@ def load_stats(
     return LoadedStats(stats, truncated)
 
 
-def order_key(stat: PersonStat) -> tuple[int, float, int, str]:
-    """Clear people first, then other suggestions by score, then none; bigger people first."""
+CONTACT_SIGNALS = frozenset({"mobile_exact", "email_exact"})
+
+
+def _match_group(stat: PersonStat) -> int:
     if stat.clear:
-        return (0, 0.0, -stat.row_count, stat.person_key)
-    if stat.candidates:
-        return (1, -stat.candidates[0].score, -stat.row_count, stat.person_key)
-    return (2, 0.0, -stat.row_count, stat.person_key)
+        return 0
+    if any(CONTACT_SIGNALS & set(c.signals) for c in stat.candidates):
+        return 1
+    return 2 if stat.candidates else 3
+
+
+def order_key(stat: PersonStat) -> tuple[int, float, int, str]:
+    """Clear match, then same mobile or email, then name only, then none; newest check-in first."""
+    newest = -stat.last_event_time.timestamp() if stat.last_event_time else math.inf
+    return (_match_group(stat), newest, -stat.row_count, stat.person_key)
 
 
 def ordered_people(stats: dict[str, PersonStat], *, review: bool) -> list[PersonStat]:
@@ -467,6 +476,19 @@ def person_page(
     ]
 
 
+def _keys_in_period(
+    db: Session, centre_id: str, event_from: datetime | None, event_to: datetime | None
+) -> set[str]:
+    """People with at least one check-in waiting for review in the period."""
+    bounds: list[Any] = []
+    if event_from is not None:
+        bounds.append(col(Record.event_time) >= event_from)
+    if event_to is not None:
+        bounds.append(col(Record.event_time) <= event_to)
+    statement = sa_select(PERSON_KEY).where(*_queue_rows(centre_id), *bounds).distinct()
+    return {key for (key,) in db.execute(statement)}
+
+
 def list_people(
     db: Session,
     *,
@@ -475,6 +497,8 @@ def list_people(
     limit: int = 20,
     offset: int = 0,
     person_key: str | None = None,
+    event_from: datetime | None = None,
+    event_to: datetime | None = None,
     access: EffectiveAccess | None = None,
 ) -> PeoplePage:
     if person_key is not None:
@@ -483,6 +507,9 @@ def list_people(
         return PeoplePage(items=person_page(db, centre_id, found, access), total=len(found))
     loaded = load_stats(db, centre_id=centre_id)
     ordered = ordered_people(loaded.people, review=view == "review")
+    if event_from is not None or event_to is not None:
+        wanted = _keys_in_period(db, centre_id, event_from, event_to)
+        ordered = [stat for stat in ordered if stat.person_key in wanted]
     page = ordered[offset : offset + limit]
     return PeoplePage(
         items=person_page(db, centre_id, page, access),
@@ -584,6 +611,7 @@ def import_summary(db: Session, *, centre_id: str) -> ImportSummary:
 
 TableStatus = Literal["review", "matched", "already", "deleted", "invalid"]
 ContractorMode = Literal["hide", "only", "all"]
+TableSort = Literal["most", "fewest", "recent", "oldest"]
 MAX_MATCHED = 5
 STATUS_STATES: dict[str, tuple[IntakeRecordState, ...]] = {
     "review": tuple(QUEUE_STATES),
@@ -603,6 +631,7 @@ class PeopleFilters:
     visitor_status: str | None = None
     event_from: datetime | None = None
     event_to: datetime | None = None
+    sort: TableSort = "most"
 
 
 @dataclass
@@ -759,15 +788,29 @@ def _by_contractor(
     }
 
 
-def _table_order(item: tuple[str, _Tally]) -> tuple[int, str, str, str]:
-    key, tally = item
-    typed = tally.detail.typed
-    return (
-        -tally.row_count,
-        (typed.get("last_name") or "").casefold(),
-        (typed.get("first_name") or "").casefold(),
-        key,
-    )
+def _lead(tally: _Tally, sort: TableSort) -> float:
+    """The first sort value; a person with no check-in time goes last in the date orders."""
+    if sort == "most":
+        return -tally.row_count
+    if sort == "fewest":
+        return tally.row_count
+    if sort == "recent":
+        return -tally.last.timestamp() if tally.last else math.inf
+    return tally.first.timestamp() if tally.first else math.inf
+
+
+def _table_order(sort: TableSort) -> Callable[[tuple[str, _Tally]], tuple[float, str, str, str]]:
+    def order(item: tuple[str, _Tally]) -> tuple[float, str, str, str]:
+        key, tally = item
+        typed = tally.detail.typed
+        return (
+            _lead(tally, sort),
+            (typed.get("last_name") or "").casefold(),
+            (typed.get("first_name") or "").casefold(),
+            key,
+        )
+
+    return order
 
 
 def _top_matches(matched: dict[str, int]) -> list[tuple[str, int]]:
@@ -831,7 +874,7 @@ def people_table(
     tallies = _tally_rows(db, centre_id, filters)
     tallies = _by_contractor(db, centre_id, tallies, filters.likely_contractor)
     tallies = _by_search(tallies, filters.search)
-    ordered = sorted(tallies.items(), key=_table_order)
+    ordered = sorted(tallies.items(), key=_table_order(filters.sort))
     truncated = len(ordered) > PERSON_CAP
     ordered = ordered[:PERSON_CAP]
     page = ordered[offset : offset + limit]

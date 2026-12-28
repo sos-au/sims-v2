@@ -523,7 +523,7 @@ function useMoveToReview(
   return { moveToReview, problem, pending: tag.isPending };
 }
 
-/** "Not a contractor: move to review" (clears the tag) and "Delete: contractor". */
+/** "Not a contractor: move to review" clears the tag. */
 function ContractorActions({
   person,
   canMatch,
@@ -546,13 +546,6 @@ function ContractorActions({
           Not a contractor: move to review
         </SimsActionButton>
       )}
-      <DeleteDialog
-        rows={person.rows}
-        personName={typedName(person)}
-        label="Delete: contractor"
-        initialReason="CONTRACTOR"
-        onDone={onActed}
-      />
       {problem && (
         <InlineFeedback
           className="import-person__problem"
@@ -570,6 +563,7 @@ function OtherActions({
   canMatch,
   canViewProfile,
   contractor,
+  hasChoices,
   onSkip,
   onActed,
   onFound,
@@ -578,6 +572,8 @@ function OtherActions({
   canMatch: boolean;
   canViewProfile: boolean;
   contractor: boolean;
+  /** "Someone else" only makes sense beside a suggestion. */
+  hasChoices: boolean;
   onSkip: () => void;
   onActed: (result: ActionResult) => void;
   onFound: (sevadar: Candidate) => void;
@@ -593,7 +589,7 @@ function OtherActions({
             aria-expanded={finding}
             onClick={() => setFinding((open) => !open)}
           >
-            Find someone else
+            {hasChoices ? "Find someone else" : "Find a sevadar"}
           </SimsActionButton>
         )}
         <SimsActionButton
@@ -668,7 +664,7 @@ function DecideColumn({
           onChoose={setChosenId}
           onShowMore={showAll}
         />
-        {canMatch && (
+        {canMatch && choices.length > 0 && (
           <MatchButton
             count={person.row_count}
             chosen={chosen}
@@ -682,6 +678,7 @@ function DecideColumn({
         canMatch={canMatch}
         canViewProfile={canViewProfile}
         contractor={contractor}
+        hasChoices={choices.length > 0}
         onSkip={onSkip}
         onActed={onActed}
         onFound={pickFound}

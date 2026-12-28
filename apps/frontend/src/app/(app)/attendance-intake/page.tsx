@@ -13,6 +13,7 @@ import {
   EMPTY_QUEUE_TEXT,
   NO_ACCESS_TEXT,
   NO_HOME_CENTRE_TEXT,
+  NO_PEOPLE_IN_DATES_TEXT,
   type PersonGroup,
   newMatchesText,
   skippedText,
@@ -22,6 +23,8 @@ import {
   LastActionBar,
 } from "@/components/attendance-import/last-action-bar";
 import {
+  type CheckInDates,
+  DateRange,
   DEFAULT_TABLE_FILTERS,
   type TableFilters,
 } from "@/components/attendance-import/people-filters";
@@ -41,6 +44,7 @@ import {
 } from "@/lib/attendance-intake-api";
 import { useCurrentUser } from "@/lib/hooks/use-current-user";
 import { useImportCan } from "@/lib/hooks/use-import-can";
+import { toUtcNaiveDateTime } from "@/lib/utils";
 
 export default function AttendanceImportPage() {
   const { user, canInCentre, isLoading } = useCurrentUser();
@@ -119,6 +123,8 @@ function useMainView(operator: boolean) {
   const [filters, setFilters] = React.useState<TableFilters>(
     DEFAULT_TABLE_FILTERS,
   );
+  // The guided view keeps its own dates, apart from the list view filters.
+  const [dates, setDates] = React.useState<CheckInDates>({ from: "", to: "" });
   // A count opens a fresh table: new filters, first page, nothing ticked.
   const [tableKey, setTableKey] = React.useState(0);
   const [opened, setOpened] = React.useState<string | null>(null);
@@ -128,10 +134,17 @@ function useMainView(operator: boolean) {
     setOpened(person);
     setMoved(true);
   };
+  const mode = operator ? chosen : ("table" as Mode);
   return {
-    mode: operator ? chosen : ("table" as Mode),
+    mode,
     filters,
     setFilters,
+    dates,
+    // New dates are not a change of view: focus stays in the date box.
+    setDates: (next: CheckInDates) => {
+      setDates(next);
+      setMoved(false);
+    },
     tableKey,
     opened,
     moved,
@@ -142,6 +155,13 @@ function useMainView(operator: boolean) {
       go("table");
     },
     go,
+    contractorsShown:
+      mode === "contractor" ||
+      (mode === "table" && filters.likely_contractor === "only"),
+    hideContractors: () => {
+      if (mode === "contractor") go("guided");
+      else setFilters({ ...filters, likely_contractor: "hide" });
+    },
   };
 }
 
@@ -166,6 +186,8 @@ function ImportScreen() {
         summary={summary.data}
         onOpenTable={view.openTable}
         onShowContractors={operator ? () => view.go("contractor") : undefined}
+        contractorsShown={view.contractorsShown}
+        onHideContractors={view.hideContractors}
       />
       <LastActionBar notice={notice} onUndone={showResult} />
       {operator && (
@@ -203,8 +225,10 @@ function MainArea({
     );
   }
   const contractor = view.mode === "contractor";
+  const { from, to } = view.dates;
   return (
     <>
+      <GuidedDates dates={view.dates} onChange={view.setDates} />
       {contractor && (
         <p className="import-view-note">
           <span>{CONTRACTOR_VIEW_TEXT}</span>
@@ -218,8 +242,9 @@ function MainArea({
         </p>
       )}
       <GuidedReview
-        key={view.mode}
+        key={`${view.mode}|${from}|${to}`}
         view={contractor ? "contractor" : "review"}
+        dates={view.dates}
         openedKey={view.opened}
         onOpenedDone={view.closeOpened}
         autoFocus={view.moved}
@@ -227,6 +252,40 @@ function MainArea({
       />
     </>
   );
+}
+
+function GuidedDates({
+  dates,
+  onChange,
+}: {
+  dates: CheckInDates;
+  onChange: (dates: CheckInDates) => void;
+}) {
+  const id = React.useId();
+  return (
+    <form
+      className="import-filters import-guided-dates"
+      role="search"
+      aria-label="Filter people by check-in date"
+      onSubmit={(event) => event.preventDefault()}
+    >
+      <DateRange
+        id={id}
+        filters={dates}
+        set={(patch) => onChange({ ...dates, ...patch })}
+      />
+    </form>
+  );
+}
+
+/** The centre's days as the UTC bounds the server compares check-in times with. */
+function datesQuery({ from, to }: CheckInDates) {
+  const query: { event_from?: string; event_to?: string } = {};
+  const start = from && toUtcNaiveDateTime(from, undefined, false);
+  const end = to && toUtcNaiveDateTime(to, undefined, true);
+  if (start) query.event_from = start;
+  if (end) query.event_to = end;
+  return query;
 }
 
 /**
@@ -275,6 +334,8 @@ function pickPerson(
 
 type GuidedProps = {
   view: ImportPeopleView;
+  /** Only people with a waiting check-in in these dates come up. */
+  dates: CheckInDates;
   /** A person opened from the list view goes first, outside the queue order. */
   openedKey: string | null;
   onOpenedDone: () => void;
@@ -296,15 +357,16 @@ function useOpenedPerson(openedKey: string | null, onOpenedDone: () => void) {
 }
 
 /** Skip only reorders this session; matched and deleted people leave the queue on the server. */
-function useQueue(view: ImportPeopleView) {
+function useQueue(view: ImportPeopleView, dates: CheckInDates) {
   const [skipped, setSkipped] = React.useState<string[]>([]);
   const [decided, setDecided] = React.useState(0);
   // Skipped people sit at the front of the server order.
   const deepOffset =
     Math.floor(skipped.length / IMPORT_PEOPLE_PAGE_SIZE) *
     IMPORT_PEOPLE_PAGE_SIZE;
-  const first = useImportPeople(view, 0);
-  const deep = useImportPeople(view, deepOffset);
+  const query = datesQuery(dates);
+  const first = useImportPeople(view, 0, query);
+  const deep = useImportPeople(view, deepOffset, query);
   const pick = pickPerson([first.data?.items, deep.data?.items], skipped);
   const total = (first.data?.total ?? 0) + decided;
   return {
@@ -383,10 +445,10 @@ function CurrentCard({
 }
 
 function GuidedReview(props: GuidedProps) {
-  const { view, openedKey, onOpenedDone, autoFocus } = props;
+  const { view, dates, openedKey, onOpenedDone, autoFocus } = props;
   const heading = React.useRef<HTMLHeadingElement>(null);
   const empty = React.useRef<HTMLParagraphElement>(null);
-  const queue = useQueue(view);
+  const queue = useQueue(view, dates);
   const opened = useOpenedPerson(openedKey, onOpenedDone);
   const person = opened.person ?? queue.pick?.person ?? null;
   const loading = queue.first.isLoading || opened.loading;
@@ -402,7 +464,7 @@ function GuidedReview(props: GuidedProps) {
   if (!person) {
     return (
       <p ref={empty} tabIndex={-1} className="import-message import-empty">
-        {EMPTY_QUEUE_TEXT}
+        {dates.from || dates.to ? NO_PEOPLE_IN_DATES_TEXT : EMPTY_QUEUE_TEXT}
       </p>
     );
   }

@@ -372,6 +372,34 @@ describe("PeopleTable filters", () => {
     });
   });
 
+  it("sorts by most check-ins first and sends only another order", async () => {
+    render(<Harness />);
+    const sort = screen.getByLabelText("Sort by");
+    expect(
+      within(sort)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "Most check-ins first",
+      "Fewest check-ins first",
+      "Most recent check-in first",
+      "Oldest check-in first",
+    ]);
+    expect(sort).toHaveDisplayValue("Most check-ins first");
+    expect(lastFilters()).not.toHaveProperty("sort");
+    const sent: Record<string, string> = {
+      "Fewest check-ins first": "fewest",
+      "Most recent check-in first": "recent",
+      "Oldest check-in first": "oldest",
+    };
+    for (const [label, value] of Object.entries(sent)) {
+      await userEvent.selectOptions(sort, label);
+      expect(lastFilters().sort).toBe(value);
+    }
+    await userEvent.selectOptions(sort, "Most check-ins first");
+    expect(lastFilters()).not.toHaveProperty("sort");
+  });
+
   it("pages 25 people at a time", async () => {
     people = [raj()];
     total = 30;

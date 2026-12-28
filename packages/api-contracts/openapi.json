@@ -25893,6 +25893,40 @@
               ],
               "title": "Person Key"
             }
+          },
+          {
+            "in": "query",
+            "name": "event_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event To"
+            }
           }
         ],
         "responses": {
@@ -26048,6 +26082,22 @@
                 }
               ],
               "title": "Event To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "most",
+              "enum": [
+                "most",
+                "fewest",
+                "recent",
+                "oldest"
+              ],
+              "title": "Sort",
+              "type": "string"
             }
           },
           {

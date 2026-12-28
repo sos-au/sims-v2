@@ -12,6 +12,7 @@ export type TableStatus = NonNullable<ImportPeopleTableFilters["status"]>;
 export type ContractorMode = NonNullable<
   ImportPeopleTableFilters["likely_contractor"]
 >;
+export type TableSort = NonNullable<ImportPeopleTableFilters["sort"]>;
 
 /** What the operator chose on screen; `tableQuery` turns it into the API query. */
 export type TableFilters = {
@@ -22,6 +23,7 @@ export type TableFilters = {
   visitor_status: string;
   from: string;
   to: string;
+  sort: TableSort;
 };
 
 export const DEFAULT_TABLE_FILTERS: TableFilters = {
@@ -32,6 +34,7 @@ export const DEFAULT_TABLE_FILTERS: TableFilters = {
   visitor_status: "",
   from: "",
   to: "",
+  sort: "most",
 };
 
 const STATUS_OPTIONS: ReadonlyArray<[TableStatus | "", string]> = [
@@ -47,6 +50,13 @@ const CONTRACTOR_OPTIONS: ReadonlyArray<[ContractorMode, string]> = [
   ["hide", "Hide"],
   ["only", "Show only"],
   ["all", "Show all"],
+];
+
+const SORT_OPTIONS: ReadonlyArray<[TableSort, string]> = [
+  ["most", "Most check-ins first"],
+  ["fewest", "Fewest check-ins first"],
+  ["recent", "Most recent check-in first"],
+  ["oldest", "Oldest check-in first"],
 ];
 
 // Typing waits this long before the table asks the server again.
@@ -68,6 +78,7 @@ export function tableQuery(filters: TableFilters): ImportPeopleTableFilters {
   if (visitor) query.visitor_status = visitor;
   if (from) query.event_from = from;
   if (to) query.event_to = to;
+  if (filters.sort !== "most") query.sort = filters.sort;
   return query;
 }
 
@@ -97,18 +108,20 @@ type Props = {
 function Choice<T extends string>({
   id,
   label,
+  className,
   value,
   options,
   onChange,
 }: {
   id: string;
   label: string;
+  className?: string;
   value: T;
   options: ReadonlyArray<readonly [T, string]>;
   onChange: (value: T) => void;
 }) {
   return (
-    <label htmlFor={id}>
+    <label htmlFor={id} className={className}>
       <span>{label}</span>
       <select
         id={id}
@@ -172,14 +185,16 @@ function useFilterState({ filters, onChange }: Props) {
   return { set, search, visitor, files };
 }
 
-function DateRange({
+export type CheckInDates = Pick<TableFilters, "from" | "to">;
+
+export function DateRange({
   id,
   filters,
   set,
 }: {
   id: string;
-  filters: TableFilters;
-  set: (patch: Partial<TableFilters>) => void;
+  filters: CheckInDates;
+  set: (patch: Partial<CheckInDates>) => void;
 }) {
   return (
     <fieldset className="import-filters__dates">
@@ -258,6 +273,14 @@ export function PeopleFilters(props: Props) {
         onChange={visitor.setText}
       />
       <DateRange id={id} filters={filters} set={set} />
+      <Choice
+        id={`${id}-sort`}
+        label="Sort by"
+        className="import-filters__sort"
+        value={filters.sort}
+        options={SORT_OPTIONS}
+        onChange={(value) => set({ sort: value })}
+      />
     </form>
   );
 }
