@@ -25,9 +25,10 @@ CODE_FIELD_ENDINGS = ("_status", "_type", "_kind", "_code", "_mode", "_format")
 FIELD_VALUE_LABELS: dict[str, dict[str, str]] = {
     "source": {"QR": "QR code", "IMPORT": "Import", "LEGACY": "Earlier system"},
     "capture_method": {
-        "CARD_SCAN": "Card scan",
-        "MANUAL_ENTRY": "Manual entry",
-        "IMPORT": "Import",
+        "CARD_SCAN": "ID Card/QR Code",
+        "MANUAL_ENTRY": "Manual attendance",
+        "IMPORT": "CSV import",
+        "LEGACY_INITIAL": "Legacy - initial migration",
     },
     "status": {
         "OPTOUT": "Opted out",

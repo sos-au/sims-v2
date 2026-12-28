@@ -16,17 +16,13 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import text
-from sqlmodel import Session, select
+from sqlmodel import Session
 
-from app.core.sql import duration_minutes_expr
 from app.models.base import new_uuid
-from app.models.id_card import IdCard
-from app.models.sevadar import Sevadar
 from app.services import audit_service
 from app.services.code_labels import classification_text, plain_code
 from app.services.display_time import (
     database_time_zone,
-    export_date_or_blank,
     export_datetime_or_blank,
     export_generated,
 )
@@ -43,27 +39,15 @@ from app.services.identifiers import current_human_references, display_reference
 CLASSIFICATION = "TRANSIENT"
 STREAM_TTL = timedelta(minutes=15)
 _FORMULA_PREFIX = re.compile(r"^[\s\u200b\u200c\u200d\ufeff]*[=+\-@]")
-_INTERNAL_UUID_GLOBAL = re.compile(
-    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-    re.IGNORECASE,
-)
 CSV_COLUMNS = [
     "Sevadar ID",
-    "SIMS v1 Sevadar ID",
     "Card ID",
     "First Name",
     "Last Name",
-    "Centre",
-    "Seva Area",
-    "Business Day",
-    "Start",
-    "End",
-    "Status",
-    "Duration Minutes",
-    "Source",
-    "Capture Method",
-    "Card Reference",
-    "Manual Reason",
+    "Active Seva",
+    "Check-in Time",
+    "Check-out Time",
+    "Attendance Method",
 ]
 
 
@@ -76,56 +60,48 @@ def csv_neutralise(value: Any) -> str:
     return text_value
 
 
-MANUAL_ENTRY_TEXT = "Manual entry"
 _LOOKUP_CHUNK = 500
 
 
-def _scanned_card_ids(db: Session, references: set[str]) -> dict[str, str]:
-    """Card ID of the sevadar for each scanned code (code, then card row, then sevadar)."""
-    found: dict[str, str] = {}
-    codes = sorted(references)
-    for start in range(0, len(codes), _LOOKUP_CHUNK):
-        chunk = codes[start : start + _LOOKUP_CHUNK]
-        rows = db.exec(
-            select(IdCard.qr_credential_id, Sevadar.card_id)
-            .join(Sevadar, Sevadar.id == IdCard.sevadar_id)  # type: ignore[arg-type]
-            .where(IdCard.qr_credential_id.in_(chunk))  # type: ignore[union-attr]
-            .limit(_LOOKUP_CHUNK * 4)
+def _active_seva_text(db: Session, sevadar_ids: set[str]) -> dict[str, str]:
+    """Each sevadar's ACTIVE sevas, as "Event: Area / Sub-area (Role)" joined with "; "."""
+    labels: dict[str, set[str]] = {}
+    ids = sorted(sevadar_ids)
+    for start in range(0, len(ids), _LOOKUP_CHUNK):
+        keys = {f"s{i}": sid for i, sid in enumerate(ids[start : start + _LOOKUP_CHUNK])}
+        rows = db.execute(
+            text(
+                f"""
+                SELECT s.sevadar_id AS sevadar_id, s.role AS role, e.name AS event_name,
+                       leaf.name AS leaf_name, p1.name AS parent_name, p2.name AS grand_name
+                FROM seva s
+                JOIN event e ON e.id = s.event_id
+                JOIN seva_area leaf ON leaf.id = s.seva_area_id
+                LEFT JOIN seva_area p1 ON p1.id = leaf.parent_id
+                LEFT JOIN seva_area p2 ON p2.id = p1.parent_id
+                WHERE s.deleted_at IS NULL AND s.status = 'ACTIVE'
+                  AND s.sevadar_id IN ({", ".join(f":{key}" for key in keys)})
+                """
+            ),
+            keys,
         ).all()
-        for credential_id, card_id in rows:
-            if credential_id and card_id:
-                found[str(credential_id)] = str(card_id)
-    return found
-
-
-def _card_reference_text(
-    reference: str | None, capture_method: str | None, card_ids: dict[str, str]
-) -> str:
-    if reference is not None:
-        if _INTERNAL_UUID_GLOBAL.fullmatch(reference):
-            return card_ids.get(reference, "")
-        return reference
-    return MANUAL_ENTRY_TEXT if capture_method == "MANUAL_ENTRY" else ""
+        for r in rows:
+            path = " / ".join(name for name in (r.grand_name, r.parent_name, r.leaf_name) if name)
+            label = f"{r.event_name}: {path} ({plain_code('role', r.role)})"
+            labels.setdefault(r.sevadar_id, set()).add(label)
+    return {sevadar_id: "; ".join(sorted(found)) for sevadar_id, found in labels.items()}
 
 
 @dataclass(frozen=True)
 class AttendanceRegisterExportRow:
     sevadar_id: str
-    simsv1_sevadar_id: int | None
     card_id: str | None
     first_name: str | None
     last_name: str | None
-    centre_name: str
-    seva_area: str
-    business_day: str
-    start: str
-    end: str
-    status: str
-    duration_minutes: str
-    source: str
-    capture_method: str
-    card_reference: str | None
-    manual_reason: str | None
+    active_seva: str
+    check_in: str
+    check_out: str
+    attendance_method: str
 
 
 @dataclass(frozen=True)
@@ -238,7 +214,6 @@ def build_attendance_register_export_rows(
             + ")"
         )
         params["cat"] = category
-    duration = duration_minutes_expr("att.event_time", "att.event_end_time", db)
     wsql = " AND ".join(where)
 
     sql = f"""
@@ -248,21 +223,12 @@ def build_attendance_register_export_rows(
             sv.card_id AS card_id,
             m.first_name AS first_name,
             m.last_name AS last_name,
-            ctr.name AS centre_name,
-            COALESCE(a.name, '') AS seva_area,
-            att.business_day AS business_day,
             COALESCE(att.event_time, att.start_time) AS start_time,
             COALESCE(att.event_end_time, att.end_time) AS end_time,
-            {duration} AS dur,
-            att.source AS source,
-            att.capture_method AS capture_method,
-            att.card_reference AS card_reference,
-            att.manual_reason AS manual_reason
+            att.capture_method AS capture_method
         FROM sevadar_attendance att
         JOIN sevadar sv ON sv.id = att.sevadar_id
         JOIN sangat m ON m.id = sv.sangat_id
-        JOIN centre ctr ON ctr.id = m.centre_id
-        LEFT JOIN seva_area a ON a.id = att.seva_area_id
         WHERE {wsql}
         ORDER BY att.business_day DESC, att.event_time DESC, att.id
         LIMIT :lim
@@ -272,33 +238,20 @@ def build_attendance_register_export_rows(
         db, entity_type="sevadar", entity_uuids=[r.sevadar_id for r in raw_rows]
     )
     zone = database_time_zone(db)
-    card_ids = _scanned_card_ids(
-        db, {r.card_reference for r in raw_rows if r.card_reference is not None}
-    )
-    rows: list[AttendanceRegisterExportRow] = []
-    for r in raw_rows:
-        end = export_datetime_or_blank(r.end_time, zone)
-        rows.append(
-            AttendanceRegisterExportRow(
-                sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.simsv1_sevadar_id),
-                simsv1_sevadar_id=r.simsv1_sevadar_id,
-                card_id=r.card_id,
-                first_name=r.first_name,
-                last_name=r.last_name,
-                centre_name=r.centre_name or "",
-                seva_area=r.seva_area or "",
-                business_day=export_date_or_blank(r.business_day),
-                start=export_datetime_or_blank(r.start_time, zone),
-                end=end,
-                status=plain_code("status", "CLOSED" if end else "OPEN"),
-                duration_minutes=str(int(r.dur)) if r.dur is not None else "",
-                source=plain_code("source", r.source),
-                capture_method=plain_code("capture_method", r.capture_method),
-                card_reference=_card_reference_text(r.card_reference, r.capture_method, card_ids),
-                manual_reason=r.manual_reason,
-            )
+    active_sevas = _active_seva_text(db, {r.sevadar_id for r in raw_rows})
+    return [
+        AttendanceRegisterExportRow(
+            sevadar_id=display_reference(sevadar_refs.get(r.sevadar_id), r.simsv1_sevadar_id),
+            card_id=r.card_id,
+            first_name=r.first_name,
+            last_name=r.last_name,
+            active_seva=active_sevas.get(r.sevadar_id, ""),
+            check_in=export_datetime_or_blank(r.start_time, zone),
+            check_out=export_datetime_or_blank(r.end_time, zone),
+            attendance_method=plain_code("capture_method", r.capture_method),
         )
-    return rows
+        for r in raw_rows
+    ]
 
 
 def render_attendance_register_csv(
@@ -320,21 +273,13 @@ def render_attendance_register_csv(
         writer.writerow(
             [
                 csv_neutralise(row.sevadar_id),
-                csv_neutralise(row.simsv1_sevadar_id if row.simsv1_sevadar_id is not None else ""),
                 csv_neutralise(row.card_id),
                 csv_neutralise(row.first_name),
                 csv_neutralise(row.last_name),
-                csv_neutralise(row.centre_name),
-                csv_neutralise(row.seva_area),
-                csv_neutralise(row.business_day),
-                csv_neutralise(row.start),
-                csv_neutralise(row.end),
-                csv_neutralise(row.status),
-                csv_neutralise(row.duration_minutes),
-                csv_neutralise(row.source),
-                csv_neutralise(row.capture_method),
-                csv_neutralise(row.card_reference),
-                csv_neutralise(row.manual_reason),
+                csv_neutralise(row.active_seva),
+                csv_neutralise(row.check_in),
+                csv_neutralise(row.check_out),
+                csv_neutralise(row.attendance_method),
             ]
         )
     return buf.getvalue().encode("utf-8")
