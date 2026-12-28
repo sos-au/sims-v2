@@ -1063,6 +1063,74 @@ def test_people_table_order_and_paging(session: Session) -> None:
     assert (first.total, second.total) == (4, 4)
 
 
+def _sort_world(session: Session) -> str:
+    """Abe: days 0-1. Bea: day 3. Cal: days 0-2. Dot: day 2. Eve: one check-in with no time."""
+    centre, actor = _world(session)
+    people = {
+        "Abe Able": (0, 1),
+        "Bea Bell": (3,),
+        "Cal Cole": (0, 1, 2),
+        "Dot Day": (2,),
+    }
+    rows = [
+        _row(
+            f"{name}{n}",
+            first=name.split()[0],
+            last=name.split()[1],
+            mobile=f"0411 000 00{i}",
+            at=_day(n),
+        )
+        for i, (name, days) in enumerate(people.items())
+        for n in days
+    ]
+    undated = _row("eve", first="Eve", last="Eden", mobile="0411 000 009")
+    undated.event_time = None
+    _upload(session, centre.id, actor, [*rows, undated])
+    return centre.id
+
+
+def test_people_table_sorts_by_count_and_date(session: Session) -> None:
+    centre_id = _sort_world(session)
+
+    def names(**filters) -> list[str | None]:
+        return [i.first_name for i in _table(session, centre_id, **filters).items]
+
+    assert names() == ["Cal", "Abe", "Bea", "Dot", "Eve"]
+    assert names(sort="most") == ["Cal", "Abe", "Bea", "Dot", "Eve"]
+    assert names(sort="fewest") == ["Bea", "Dot", "Eve", "Abe", "Cal"]
+    assert names(sort="recent") == ["Bea", "Cal", "Dot", "Abe", "Eve"]
+    assert names(sort="oldest") == ["Abe", "Cal", "Dot", "Bea", "Eve"]
+
+
+def test_people_table_sort_uses_the_check_ins_in_the_period(session: Session) -> None:
+    centre_id = _sort_world(session)
+
+    def names(**filters) -> list[str | None]:
+        return [i.first_name for i in _table(session, centre_id, **filters).items]
+
+    # From day 2, Cal has one check-in, so he sorts with the other single check-ins.
+    assert names(sort="fewest", event_from=_day(2)) == ["Bea", "Cal", "Dot"]
+    # Up to day 1, Abe and Cal both end on day 1, so the last name decides.
+    assert names(sort="recent", event_to=_day(1)) == ["Abe", "Cal"]
+
+
+@pytest.mark.authorisation_unit
+def test_people_table_route_takes_a_sort_and_refuses_an_unknown_one(
+    authz_client, session: Session
+) -> None:
+    centre_id = _sort_world(session)
+    reader = _route_user(session, "table-sort-reader", {"attendance_import.read"}, centre_id)
+    authz_client.set_user(reader)
+    url = f"{API}/attendance-intake/people-table"
+
+    sorted_ = authz_client.get(url, params={"sort": "oldest"})
+    unknown = authz_client.get(url, params={"sort": "name"})
+
+    assert sorted_.status_code == 200, sorted_.text
+    assert [i["first_name"] for i in sorted_.json()["items"]][:2] == ["Abe", "Cal"]
+    assert unknown.status_code == 422
+
+
 @pytest.mark.authorisation_unit
 def test_people_table_needs_import_read(authz_client, session: Session) -> None:
     centre, _ = _world(session)

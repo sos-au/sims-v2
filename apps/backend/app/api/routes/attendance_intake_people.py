@@ -123,6 +123,7 @@ def get_people_table(
     visitor_status: str | None = Query(default=None, max_length=64),
     event_from: datetime | None = None,
     event_to: datetime | None = None,
+    sort: people.TableSort = "most",
     limit: int = Query(default=25, ge=1, le=50),
     offset: int = Query(default=0, ge=0, le=people.PERSON_CAP),
 ) -> PeopleTablePage:
@@ -136,6 +137,7 @@ def get_people_table(
         visitor_status=visitor_status,
         event_from=event_from,
         event_to=event_to,
+        sort=sort,
     )
     return people.people_table(db, centre_id=centre_id, filters=filters, limit=limit, offset=offset)
 
