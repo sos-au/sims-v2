@@ -281,7 +281,7 @@ describe("PersonCard", () => {
     for (const name of [
       "Find someone else",
       "Skip for now",
-      "Not a sevadar: delete",
+      "Delete check-ins",
     ]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
@@ -296,7 +296,7 @@ describe("PersonCard", () => {
       screen.queryByRole("button", { name: "Find someone else" }),
     ).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Not a sevadar: delete" }),
+      screen.queryByRole("button", { name: "Delete check-ins" }),
     ).toBeNull();
     expect(screen.getByText("Rajesh Kumar")).toBeInTheDocument();
   });
@@ -777,14 +777,16 @@ describe("PersonCard in the likely-contractor view", () => {
     );
   }
 
-  it("adds the two contractor actions", () => {
+  it("adds the contractor action and keeps one delete button", () => {
     renderContractor();
     expect(
       screen.getByRole("button", { name: "Not a contractor: move to review" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Delete: contractor" }),
-    ).toBeInTheDocument();
+      screen
+        .getAllByRole("button", { name: /delete/i })
+        .map((button) => button.textContent),
+    ).toEqual(["Delete check-ins"]);
   });
 
   it("clears the tag on the person's check-ins", async () => {
@@ -798,12 +800,14 @@ describe("PersonCard in the likely-contractor view", () => {
     expect(body.record_ids[0]).toBe("r0");
   });
 
-  it("deletes with Contractor already chosen", async () => {
+  it("opens the delete dialog with no reason chosen", async () => {
     renderContractor();
     await userEvent.click(
-      screen.getByRole("button", { name: "Delete: contractor" }),
+      screen.getByRole("button", { name: "Delete check-ins" }),
     );
-    expect(screen.getByRole("radio", { name: "Contractor" })).toBeChecked();
+    const reasons = within(screen.getByRole("dialog")).getAllByRole("radio");
+    expect(reasons).toHaveLength(5);
+    for (const reason of reasons) expect(reason).not.toBeChecked();
   });
 
   it("hides each contractor action without its permission", () => {
@@ -815,7 +819,7 @@ describe("PersonCard in the likely-contractor view", () => {
       }),
     ).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Delete: contractor" }),
+      screen.getByRole("button", { name: "Delete check-ins" }),
     ).toBeInTheDocument();
   });
 
@@ -827,8 +831,8 @@ describe("PersonCard in the likely-contractor view", () => {
       }),
     ).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Delete: contractor" }),
-    ).toBeNull();
+      screen.getByRole("button", { name: "Delete check-ins" }),
+    ).toBeInTheDocument();
   });
 });
 

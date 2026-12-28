@@ -523,7 +523,7 @@ function useMoveToReview(
   return { moveToReview, problem, pending: tag.isPending };
 }
 
-/** "Not a contractor: move to review" (clears the tag) and "Delete: contractor". */
+/** "Not a contractor: move to review" clears the tag. */
 function ContractorActions({
   person,
   canMatch,
@@ -546,13 +546,6 @@ function ContractorActions({
           Not a contractor: move to review
         </SimsActionButton>
       )}
-      <DeleteDialog
-        rows={person.rows}
-        personName={typedName(person)}
-        label="Delete: contractor"
-        initialReason="CONTRACTOR"
-        onDone={onActed}
-      />
       {problem && (
         <InlineFeedback
           className="import-person__problem"

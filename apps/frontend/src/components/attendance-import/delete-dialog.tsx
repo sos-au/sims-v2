@@ -37,7 +37,6 @@ type Props = {
   personName: string | null;
   onDone: (result: ActionResult) => void;
   label?: string;
-  initialReason?: DeleteReasonCode;
   /** A selection delete is a bulk action: it also needs the bulk permission. */
   bulk?: boolean;
   /** Matched check-ins in the selection: deleting them also voids their attendance. */
@@ -66,7 +65,7 @@ function DeleteHeader({ rows, personName, matched = 0 }: Props) {
 }
 
 export function DeleteDialog(props: Props) {
-  const { bulk = false, label = "Not a sevadar: delete" } = props;
+  const { bulk = false, label = "Delete check-ins" } = props;
   const can = useImportCan();
   const [open, setOpen] = React.useState(false);
   const allowed =
@@ -180,9 +179,7 @@ function useDeleteSubmit(
 
 function DeleteForm(props: Props & { close: () => void }) {
   const { rows, close } = props;
-  const [reason, setReason] = React.useState<DeleteReasonCode | null>(
-    props.initialReason ?? null,
-  );
+  const [reason, setReason] = React.useState<DeleteReasonCode | null>(null);
   const [other, setOther] = React.useState("");
   const { confirm, problem, setProblem, busy } = useDeleteSubmit(props, close);
   return (

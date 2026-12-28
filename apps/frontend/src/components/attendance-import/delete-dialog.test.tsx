@@ -38,7 +38,7 @@ function renderDialog() {
 
 async function open() {
   await userEvent.click(
-    screen.getByRole("button", { name: "Not a sevadar: delete" }),
+    screen.getByRole("button", { name: "Delete check-ins" }),
   );
 }
 
@@ -117,7 +117,7 @@ describe("DeleteDialog", () => {
     perms = new Set(["attendance_import.match"]);
     renderDialog();
     expect(
-      screen.queryByRole("button", { name: "Not a sevadar: delete" }),
+      screen.queryByRole("button", { name: "Delete check-ins" }),
     ).toBeNull();
   });
 });
