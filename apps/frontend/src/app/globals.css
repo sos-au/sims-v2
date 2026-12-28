@@ -3108,6 +3108,18 @@ label.import-choice[data-chosen="true"]:hover {
   margin-top: 10px;
 }
 
+/* Guided view: the check-in period sits on the page, not in a table sheet.
+   It filters the card, so it sits closer to the card than to the buttons. */
+.import-filters.import-guided-dates {
+  margin-top: 24px;
+  padding: 0;
+  border-bottom: 0;
+  background: none;
+}
+.import-guided-dates + :is(.import-person, .import-message, .import-view-note) {
+  margin-top: 12px;
+}
+
 /* People table: one sheet of filters, selection, rows and pages. */
 .import-table {
   margin-top: 18px;
@@ -3121,10 +3133,11 @@ label.import-choice[data-chosen="true"]:hover {
   outline: 3px solid var(--field-teal-dark);
   outline-offset: 3px;
 }
+/* Equal columns, so the date boxes line up under the row above. */
 .import-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  align-items: end;
   gap: 12px 14px;
   padding: 14px 18px 16px;
   border-bottom: 1px solid var(--field-rule);
@@ -3132,7 +3145,6 @@ label.import-choice[data-chosen="true"]:hover {
 }
 .import-filters label {
   display: grid;
-  flex: 1 1 9.5rem;
   gap: 4px;
   min-width: 0;
 }
@@ -3143,11 +3155,13 @@ label.import-choice[data-chosen="true"]:hover {
   font-weight: 600;
 }
 .import-filters__search {
-  display: flex;
-  flex: 2 1 16rem;
+  display: grid;
+}
+.import-filters__search,
+.import-filters__dates {
+  grid-column: span 2;
 }
 .import-filters__dates {
-  flex: 2 1 18rem;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -3158,14 +3172,14 @@ label.import-choice[data-chosen="true"]:hover {
   padding: 0;
 }
 .import-filters__date-pair {
-  display: flex;
-  gap: 8px;
-}
-.import-filters__date-pair label {
-  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
 }
 .import-filters :is(input, select) {
   width: 100%;
+  /* A date box keeps its own minimum width unless told it may shrink. */
+  min-width: 0;
   min-height: 42px;
   padding: 8px 10px;
   border: 1px solid var(--line-strong);
@@ -3516,12 +3530,11 @@ label.import-choice[data-chosen="true"]:hover {
     grid-template-columns: minmax(0, 1fr);
   }
   .import-filters {
+    grid-template-columns: minmax(0, 1fr);
     padding: 12px 14px 14px;
   }
-  .import-filters label,
-  .import-filters__search,
-  .import-filters__dates {
-    flex-basis: 100%;
+  .import-filters :is(.import-filters__search, .import-filters__dates) {
+    grid-column: auto;
   }
   /* Each check-in takes two lines, so the list fits without scrolling
      sideways; a hidden label before each value stands in for the header row. */

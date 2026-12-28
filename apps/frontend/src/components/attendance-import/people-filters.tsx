@@ -172,14 +172,16 @@ function useFilterState({ filters, onChange }: Props) {
   return { set, search, visitor, files };
 }
 
-function DateRange({
+export type CheckInDates = Pick<TableFilters, "from" | "to">;
+
+export function DateRange({
   id,
   filters,
   set,
 }: {
   id: string;
-  filters: TableFilters;
-  set: (patch: Partial<TableFilters>) => void;
+  filters: CheckInDates;
+  set: (patch: Partial<CheckInDates>) => void;
 }) {
   return (
     <fieldset className="import-filters__dates">

@@ -22,6 +22,8 @@ export type DeleteReasonCode =
 
 export const EMPTY_QUEUE_TEXT =
   "Nothing to review. All uploaded check-ins are matched, already in SIMS or deleted.";
+export const NO_PEOPLE_IN_DATES_TEXT =
+  "No one in this list has a check-in in these dates. Change or clear the dates to see other people.";
 export const NO_ACCESS_TEXT =
   "You cannot open Attendance Import because your role does not include the attendance import queue. Ask a national administrator if you need it.";
 export const NO_HOME_CENTRE_TEXT =

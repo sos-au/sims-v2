@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AttendanceImportPage from "./page";
@@ -13,6 +19,7 @@ let summary: unknown = undefined;
 const matchMutate = vi.fn();
 const previewMutate = vi.fn();
 const peopleViews: string[] = [];
+const peopleDates: unknown[] = [];
 const contactReads: string[] = [];
 
 // The top-bar centre is another centre; the page must never read it.
@@ -38,8 +45,9 @@ const { idle } = vi.hoisted(() => ({
 
 vi.mock("@/lib/attendance-intake-api", () => ({
   useImportSummary: () => ({ data: summary, isLoading: false }),
-  useImportPeople: (view: string) => {
+  useImportPeople: (view: string, _offset: number, dates: unknown = {}) => {
     peopleViews.push(view);
+    peopleDates.push(dates);
     return { data: people, isLoading: false, isError: false };
   },
   useImportPerson: (key: string | null) => {
@@ -167,6 +175,7 @@ afterEach(() => {
   records = [];
   summary = undefined;
   peopleViews.length = 0;
+  peopleDates.length = 0;
   contactReads.length = 0;
   matchMutate.mockReset();
   previewMutate.mockReset();
@@ -425,6 +434,100 @@ describe("operator views", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Meena")).toBeInTheDocument();
     expect(screen.queryByText("Rajes")).toBeNull();
+  });
+});
+
+const OPERATOR = ["attendance_import.read", "attendance_import.match"];
+
+function guidedDates() {
+  return within(
+    screen.getByRole("search", { name: "Filter people by check-in date" }),
+  );
+}
+
+function setGuidedDates(from: string, to: string) {
+  fireEvent.change(guidedDates().getByLabelText("From"), {
+    target: { value: from },
+  });
+  fireEvent.change(guidedDates().getByLabelText("To"), {
+    target: { value: to },
+  });
+}
+
+describe("guided check-in dates", () => {
+  it("asks for the people with a check-in in the period, as Melbourne days in UTC", () => {
+    perms = new Set(OPERATOR);
+    people = { items: [person("pk-1", "Rajes")], total: 1, truncated: false };
+    render(<AttendanceImportPage />);
+    expect(
+      guidedDates().getByRole("group", { name: "Check-in dates" }),
+    ).toBeInTheDocument();
+    expect(peopleDates[0]).toEqual({});
+    setGuidedDates("2026-12-14", "2026-12-20");
+    expect(peopleDates[peopleDates.length - 1]).toEqual({
+      event_from: "2026-12-13T13:00:00",
+      event_to: "2026-12-20T12:59:59",
+    });
+  });
+
+  it("says so when no one has a check-in in the dates", () => {
+    perms = new Set(OPERATOR);
+    render(<AttendanceImportPage />);
+    setGuidedDates("2027-01-01", "2027-01-07");
+    expect(
+      screen.getByText(
+        "No one in this list has a check-in in these dates. Change or clear the dates to see other people.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("starts again from the first person when the dates change", async () => {
+    perms = new Set(OPERATOR);
+    people = {
+      items: [person("pk-1", "Rajes"), person("pk-2", "Meena")],
+      total: 2,
+      truncated: false,
+    };
+    render(<AttendanceImportPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(screen.getByText("Person 2 of 2")).toBeInTheDocument();
+    setGuidedDates("2026-12-14", "2026-12-20");
+    expect(screen.getByText("Person 1 of 2")).toBeInTheDocument();
+  });
+
+  it("keeps the dates for likely contractors, apart from the list view's dates", async () => {
+    perms = new Set([...OPERATOR, "attendance_import.delete"]);
+    people = { items: [person("pk-1", "Tom", 1)], total: 1, truncated: false };
+    summary = SUMMARY;
+    render(<AttendanceImportPage />);
+    setGuidedDates("2026-12-14", "2026-12-20");
+    await userEvent.click(countsStrip().getByRole("button", { name: "Show" }));
+    expect(peopleViews[peopleViews.length - 1]).toBe("contractor");
+    expect(peopleDates[peopleDates.length - 1]).toEqual({
+      event_from: "2026-12-13T13:00:00",
+      event_to: "2026-12-20T12:59:59",
+    });
+    expect(
+      (guidedDates().getByLabelText("From") as HTMLInputElement).value,
+    ).toBe("2026-12-14");
+    await userEvent.click(screen.getByRole("button", { name: "List view" }));
+    const sheet = within(screen.getByRole("search", { name: "Filter people" }));
+    expect((sheet.getByLabelText("From") as HTMLInputElement).value).toBe("");
+  });
+
+  it("keeps focus in the date box after a change of view", async () => {
+    perms = new Set([...OPERATOR, "attendance_import.delete"]);
+    people = { items: [person("pk-1", "Rajes")], total: 1, truncated: false };
+    summary = SUMMARY;
+    render(<AttendanceImportPage />);
+    await userEvent.click(countsStrip().getByRole("button", { name: "Show" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Back to review" }),
+    );
+    const from = guidedDates().getByLabelText("From");
+    from.focus();
+    fireEvent.change(from, { target: { value: "2026-12-14" } });
+    expect(guidedDates().getByLabelText("From")).toHaveFocus();
   });
 });
 

@@ -87,9 +87,13 @@ export function useImportSummary() {
   });
 }
 
-export function useImportPeople(view: ImportPeopleView, offset: number) {
+export function useImportPeople(
+  view: ImportPeopleView,
+  offset: number,
+  dates: { event_from?: string; event_to?: string } = {},
+) {
   return useQuery({
-    queryKey: queryKeys.attendanceIntake.people(view, offset),
+    queryKey: [...queryKeys.attendanceIntake.people(view, offset), dates],
     staleTime: CACHE_POLICY.operational,
     queryFn: async () => {
       const { data } = await api.get<PeoplePage>(`${BASE}/people`, {
@@ -97,6 +101,7 @@ export function useImportPeople(view: ImportPeopleView, offset: number) {
           view,
           limit: IMPORT_PEOPLE_PAGE_SIZE,
           offset,
+          ...dates,
         },
       });
       return data;
