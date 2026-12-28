@@ -3133,7 +3133,7 @@ label.import-choice[data-chosen="true"]:hover {
   outline: 3px solid var(--field-teal-dark);
   outline-offset: 3px;
 }
-/* Equal columns, so the date boxes line up under the row above. */
+/* Equal columns, so the date boxes and the sort line up under the row above. */
 .import-filters {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
@@ -3158,7 +3158,8 @@ label.import-choice[data-chosen="true"]:hover {
   display: grid;
 }
 .import-filters__search,
-.import-filters__dates {
+.import-filters__dates,
+.import-filters__sort {
   grid-column: span 2;
 }
 .import-filters__dates {
@@ -3533,7 +3534,12 @@ label.import-choice[data-chosen="true"]:hover {
     grid-template-columns: minmax(0, 1fr);
     padding: 12px 14px 14px;
   }
-  .import-filters :is(.import-filters__search, .import-filters__dates) {
+  .import-filters
+    :is(
+      .import-filters__search,
+      .import-filters__dates,
+      .import-filters__sort
+    ) {
     grid-column: auto;
   }
   /* Each check-in takes two lines, so the list fits without scrolling
