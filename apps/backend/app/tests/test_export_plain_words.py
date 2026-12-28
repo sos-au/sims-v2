@@ -25,8 +25,10 @@ pytestmark = [pytest.mark.unit]
 def test_plain_code_words_for_attendance_and_waitlist_codes() -> None:
     assert plain_code("source", "QR") == "QR code"
     assert plain_code("source", AttendanceSource.MANUAL) == "Manual"
-    assert plain_code("capture_method", "CARD_SCAN") == "Card scan"
-    assert plain_code("capture_method", AttendanceCaptureMethod.MANUAL_ENTRY) == "Manual entry"
+    assert plain_code("capture_method", "CARD_SCAN") == "ID Card/QR Code"
+    assert plain_code("capture_method", AttendanceCaptureMethod.MANUAL_ENTRY) == "Manual attendance"
+    assert plain_code("capture_method", "IMPORT") == "CSV import"
+    assert plain_code("capture_method", "LEGACY_INITIAL") == "Legacy - initial migration"
     assert plain_code("transport_mode", "PUBLIC") == "Public transport"
     assert plain_code("transport_mode", "OWN_CAR") == "Own car"
     assert plain_code("status", "OPEN") == "Open"
@@ -41,6 +43,7 @@ def test_plain_code_words_for_attendance_and_waitlist_codes() -> None:
 def test_activity_log_and_exports_share_the_code_rules() -> None:
     zone = UTC
     assert display_value(None, "source", "QR", zone) == "QR code"
+    assert display_value(None, "capture_method", "IMPORT", zone) == "CSV import"
     assert display_value(None, "status", "OPTOUT", zone) == "Opted out"
     assert display_value(None, "transport_mode", "PUBLIC", zone) == "Public transport"
 
@@ -58,7 +61,7 @@ def test_filter_text_drops_a_repeated_centre_and_words_codes(session: Session) -
     assert parts == ["Centre: Melbourne", "Status: Waiting", "Transport mode: Public transport"]
 
 
-def test_register_card_reference_shows_the_card_id(
+def test_register_shows_the_card_id_and_the_attendance_method(
     authz_client, session: Session, configure_database_centre
 ) -> None:
     centre: Centre = _make_centre(session, "CRD")
@@ -121,10 +124,10 @@ def test_register_card_reference_shows_the_card_id(
         for r in rows[rows.index(header) + 1 :]
         if r
     }
-    assert by_name["Scanned"]["Card Reference"] == scanned.card_id
-    assert by_name["Scanned"]["Source"] == "QR code"
-    assert by_name["Scanned"]["Capture Method"] == "Card scan"
-    assert by_name["Manual"]["Card Reference"] == "Manual entry"
-    assert by_name["Manual"]["Capture Method"] == "Manual entry"
-    assert by_name["Unlinked"]["Card Reference"] == ""
+    assert "Card Reference" not in header
+    assert "Source" not in header
+    assert by_name["Scanned"]["Card ID"] == scanned.card_id
+    assert by_name["Scanned"]["Attendance Method"] == "ID Card/QR Code"
+    assert by_name["Manual"]["Attendance Method"] == "Manual attendance"
+    assert by_name["Unlinked"]["Attendance Method"] == "ID Card/QR Code"
     assert "Unavailable" not in response.text

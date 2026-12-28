@@ -6,6 +6,7 @@ Owner: Lead developer
 Approvers: Security, Attendance Operations, QA, Product
 Accepted: 2026-07-29 user approval with Spec 00 and Plans 16/17/18.
 Related: Decisions 022 and 024
+Amended: 2026-12-23 (capture methods for v1 rows; see the amendment below)
 
 ## Decision Requested
 
@@ -44,3 +45,23 @@ Split card-scan, manual, imported attendance. For security, ops follow-up, role-
 - RBAC window tests cover normal, boundary, over-limit, future, unauthorised retrospective entries.
 - Reports identify provenance and operator concentration without leaking secrets.
 - Historical classification makes counts, confidence, unresolved cases.
+
+## Amendment 2026-12-23: Capture methods for v1 rows
+
+Owner decisions, 2026-12-22 and 2026-12-23. The text above stays as approved. Where
+it disagrees with this amendment for v1 rows, this amendment wins.
+
+1. A fourth capture method, `LEGACY_INITIAL`, marks the v1 rows that v1's own
+   `initial_migration` script loaded.
+2. v1 stored no capture method. The v1 migration reads it from each row, in this
+   order. This replaces "Map `LEGACY` rows to `IMPORT`" under Migration.
+   - A start time with fractional seconds is `CARD_SCAN` (v1 QR check-in).
+   - A row that a user created inside one of that user's v1 import runs
+     (`configmgmt_dataimport`, created to updated) is `IMPORT`.
+   - A row that `initial_migration` created is `LEGACY_INITIAL`.
+   - Every other row is `MANUAL_ENTRY`.
+3. v1 rows keep `source = LEGACY`, so that value still finds every v1 row.
+   Classification confidence on v1 rows stays `UNKNOWN`.
+4. Screens, exports and the activity log use the same words for each method:
+   `CARD_SCAN` "ID Card/QR Code", `MANUAL_ENTRY` "Manual attendance", `IMPORT`
+   "CSV import", `LEGACY_INITIAL` "Legacy - initial migration".

@@ -28,6 +28,8 @@ class AttendanceCaptureMethod(str, Enum):
     CARD_SCAN = "CARD_SCAN"
     MANUAL_ENTRY = "MANUAL_ENTRY"
     IMPORT = "IMPORT"
+    # v1 rows loaded by v1's own initial_migration script. The column holds 16 characters.
+    LEGACY_INITIAL = "LEGACY_INITIAL"
 
 
 class AttendanceProvenanceConfidence(str, Enum):
