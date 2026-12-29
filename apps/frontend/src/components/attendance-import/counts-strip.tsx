@@ -10,8 +10,7 @@ export type CountFilter = Pick<TableFilters, "status" | "likely_contractor">;
 type Props = {
   summary: ImportSummary | undefined;
   onOpenTable: (filter: CountFilter) => void;
-  /** Operators get the likely-contractor guided view; without it "Show" opens the table. */
-  onShowContractors?: () => void;
+  onShowContractors: () => void;
   /** The screen lists likely contractors only, so the button hides them again. */
   contractorsShown: boolean;
   onHideContractors: () => void;
@@ -53,14 +52,10 @@ export function CountsStrip({
   onHideContractors,
 }: Props) {
   if (!summary) return null;
-  const parts = summaryParts(summary);
-  const contractor = contractorsShown
-    ? { ...parts.contractor, rest: " (shown)" }
-    : parts.contractor;
+  const parts = summaryParts(summary, contractorsShown);
   const showOrHide = () => {
     if (contractorsShown) onHideContractors();
-    else if (onShowContractors) onShowContractors();
-    else onOpenTable(CONTRACTORS);
+    else onShowContractors();
   };
   const line = (part: SummaryPart, filter: CountFilter) => (
     <Count part={part} filter={filter} onOpenTable={onOpenTable} />
@@ -80,7 +75,7 @@ export function CountsStrip({
           {line(parts.already, { status: "already", likely_contractor: "all" })}
         </li>
         <li>
-          {line(contractor, CONTRACTORS)}
+          {line(parts.contractor, CONTRACTORS)}
           <span aria-hidden="true">·</span>
           <button
             type="button"

@@ -258,13 +258,23 @@ function chosen(label: string) {
   return (screen.getByLabelText(label) as HTMLSelectElement).value;
 }
 
+function listFrom() {
+  return within(
+    screen.getByRole("search", { name: "Filter people" }),
+  ).getByLabelText("From") as HTMLInputElement;
+}
+
 describe("read-only view", () => {
-  it("Show lists likely contractors only; Hide hides them and keeps the other filters", async () => {
+  it("Show lists likely contractors only; Hide hides them; the other filters stay", async () => {
     perms = new Set(["attendance_import.read"]);
     summary = SUMMARY;
     render(<AttendanceImportPage />);
+    await userEvent.selectOptions(screen.getByLabelText("Status"), "matched");
+    fireEvent.change(listFrom(), { target: { value: "2026-12-14" } });
     await userEvent.click(countsStrip().getByRole("button", { name: "Show" }));
     expect(chosen("Likely contractor")).toBe("only");
+    expect(chosen("Status")).toBe("matched");
+    expect(listFrom().value).toBe("2026-12-14");
     expect(
       countsStrip().getByRole("button", {
         name: "Likely contractor: 2 check-ins (shown)",
@@ -272,7 +282,8 @@ describe("read-only view", () => {
     ).toBeInTheDocument();
     await userEvent.click(countsStrip().getByRole("button", { name: "Hide" }));
     expect(chosen("Likely contractor")).toBe("hide");
-    expect(chosen("Status")).toBe("review");
+    expect(chosen("Status")).toBe("matched");
+    expect(listFrom().value).toBe("2026-12-14");
     expect(
       countsStrip().getByRole("button", { name: "Show" }),
     ).toBeInTheDocument();
@@ -402,6 +413,64 @@ describe("operator views", () => {
     expect(
       countsStrip().getByRole("button", { name: "Show" }),
     ).toBeInTheDocument();
+  });
+
+  it("in the list view, Show and Hide change only the Likely contractor filter", async () => {
+    perms = new Set([
+      "attendance_import.read",
+      "attendance_import.match",
+      "attendance_import.delete",
+    ]);
+    summary = SUMMARY;
+    render(<AttendanceImportPage />);
+    await userEvent.click(screen.getByRole("button", { name: "List view" }));
+    await userEvent.selectOptions(screen.getByLabelText("Status"), "matched");
+    fireEvent.change(listFrom(), { target: { value: "2026-12-14" } });
+    await userEvent.click(countsStrip().getByRole("button", { name: "Show" }));
+    expect(chosen("Likely contractor")).toBe("only");
+    expect(chosen("Status")).toBe("matched");
+    expect(listFrom().value).toBe("2026-12-14");
+    expect(
+      countsStrip().getByRole("button", {
+        name: "Likely contractor: 2 check-ins (shown)",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Showing likely contractors.")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Guided view" }),
+    ).toBeInTheDocument();
+    await userEvent.click(countsStrip().getByRole("button", { name: "Hide" }));
+    expect(chosen("Likely contractor")).toBe("hide");
+    expect(chosen("Status")).toBe("matched");
+    expect(listFrom().value).toBe("2026-12-14");
+    expect(
+      screen.getByRole("button", { name: "Guided view" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the list view's Show apart from the guided view", async () => {
+    perms = new Set([
+      "attendance_import.read",
+      "attendance_import.match",
+      "attendance_import.delete",
+    ]);
+    people = { items: [person("pk-1", "Rajes")], total: 1, truncated: false };
+    summary = SUMMARY;
+    render(<AttendanceImportPage />);
+    await userEvent.click(screen.getByRole("button", { name: "List view" }));
+    await userEvent.click(countsStrip().getByRole("button", { name: "Show" }));
+    await userEvent.click(screen.getByRole("button", { name: "Guided view" }));
+    expect(
+      countsStrip().getByRole("button", {
+        name: "Likely contractor: 2 check-ins (hidden)",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      countsStrip().getByRole("button", { name: "Show" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Showing likely contractors.")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "List view" }));
+    expect(chosen("Likely contractor")).toBe("only");
   });
 
   it("Open puts the chosen person first in the guided view", async () => {

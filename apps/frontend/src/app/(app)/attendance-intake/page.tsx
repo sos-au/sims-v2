@@ -155,6 +155,13 @@ function useMainView(operator: boolean) {
       go("table");
     },
     go,
+    // In the list view, "Show" and "Hide" change only the "Likely contractor"
+    // filter, for every user; the guided view keeps its own settings.
+    showContractors: () => {
+      if (mode === "table")
+        setFilters({ ...filters, likely_contractor: "only" });
+      else go("contractor");
+    },
     contractorsShown:
       mode === "contractor" ||
       (mode === "table" && filters.likely_contractor === "only"),
@@ -185,7 +192,7 @@ function ImportScreen() {
       <CountsStrip
         summary={summary.data}
         onOpenTable={view.openTable}
-        onShowContractors={operator ? () => view.go("contractor") : undefined}
+        onShowContractors={view.showContractors}
         contractorsShown={view.contractorsShown}
         onHideContractors={view.hideContractors}
       />

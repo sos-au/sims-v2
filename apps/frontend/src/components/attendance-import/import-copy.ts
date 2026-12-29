@@ -69,7 +69,10 @@ export function peopleText(value: number): string {
 /** One summary line: "{label}: {value}{rest}", with the value as the figure. */
 export type SummaryPart = { label: string; value: string; rest: string };
 
-export function summaryParts(summary: ImportSummary) {
+export function summaryParts(
+  summary: ImportSummary,
+  contractorsShown: boolean,
+) {
   return {
     checkIns: {
       label: "Check-ins",
@@ -99,7 +102,7 @@ export function summaryParts(summary: ImportSummary) {
     contractor: {
       label: "Likely contractor",
       value: checkInsText(summary.contractor_rows),
-      rest: " (hidden)",
+      rest: contractorsShown ? " (shown)" : " (hidden)",
     },
     deleted: {
       label: "Deleted",
