@@ -1304,7 +1304,9 @@ def test_people_person_key_returns_that_person_in_any_view(session: Session) -> 
 
 
 def _dated_people(session: Session):
-    """Asha waits on days 0 and 5; Ravi on day 0; Neha waits on day 1 and was deleted on day 5."""
+    """Waiting check-ins, no suggestions: Asha days 0 and 5, Simran day 3, Meera day 2,
+    Neha day 1, Ravi day 0. Meera's day 4 check-in is matched and Neha's day 5 one is
+    deleted. Tom, a likely contractor, waits on day 5."""
     centre, actor = _world(session)
     records = _upload(
         session,
@@ -1316,6 +1318,17 @@ def _dated_people(session: Session):
             _row("r0", first="Ravi", last="Bedi", mobile="0411 000 001", at=_day(0)),
             _row("n1", first="Neha", last="Grewal", mobile="0411 000 002", at=_day(1)),
             _row("n5", first="Neha", last="Grewal", mobile="0411 000 002", at=_day(5)),
+            _row("s3", first="Simran", last="Lal", mobile="0411 000 003", at=_day(3)),
+            _row("m2", first="Meera", last="Kaur", mobile="0411 000 004", at=_day(2)),
+            _row("m4", first="Meera", last="Kaur", mobile="0411 000 004", at=_day(4)),
+            _row(
+                "t5",
+                first="Tom",
+                last="Hill",
+                mobile="0411 000 005",
+                at=_day(5),
+                visitor="Contractor",
+            ),
         ],
     )
     by_ref = {record.source_row_reference: record for record in records}
@@ -1327,6 +1340,17 @@ def _dated_people(session: Session):
         actor_id=actor,
         reason_code="TEST_OR_JUNK",
         reason_text=None,
+    )
+    # Made after the upload, so no one has a suggestion.
+    kiran = _sevadar(session, centre.id, "Kiran", "Gill", mobile="0499 000 009")
+    matched = _fresh(session, by_ref["m4"])
+    match_records(
+        session,
+        centre_id=centre.id,
+        target_id=kiran.id,
+        rows=[RowRef(matched.id, matched.row_version)],
+        actor_id=actor,
+        kind="MATCH",
     )
     session.commit()
     return centre, by_ref
@@ -1343,11 +1367,35 @@ def test_people_dates_keep_people_with_a_waiting_check_in_in_the_period(
     period = page(event_from=_day(4), event_to=_day(6))
     from_only = page(event_from=_day(1))
     to_only = page(event_to=_day(0))
+    to_day_3 = page(event_to=_day(3))
 
+    # Meera's only check-in in the period is matched, and Neha's is deleted.
     assert (period.total, _names(period.items)) == (1, ["Asha"])
     assert period.items[0].row_count == 2 and len(period.items[0].rows) == 2
-    assert sorted(_names(from_only.items), key=str) == ["Asha", "Neha"]
-    assert sorted(_names(to_only.items), key=str) == ["Asha", "Ravi"]
+    # The dates choose the people; the order stays newest waiting check-in first.
+    assert _names(from_only.items) == ["Asha", "Simran", "Meera", "Neha"]
+    assert _names(to_only.items) == ["Asha", "Ravi"]
+    # Asha's day 5 check-in is after the period and still puts her first.
+    assert _names(to_day_3.items) == ["Asha", "Simran", "Meera", "Neha", "Ravi"]
+
+
+def test_people_dates_apply_to_the_likely_contractor_view(session: Session) -> None:
+    centre, _ = _dated_people(session)
+
+    in_period = list_people(
+        session,
+        centre_id=centre.id,
+        view="contractor",
+        limit=50,
+        event_from=_day(4),
+        event_to=_day(6),
+    )
+    before = list_people(
+        session, centre_id=centre.id, view="contractor", limit=50, event_to=_day(3)
+    )
+
+    assert _names(in_period.items) == ["Tom"]
+    assert (before.total, before.items) == (0, [])
 
 
 def test_people_person_key_ignores_the_dates(session: Session) -> None:
