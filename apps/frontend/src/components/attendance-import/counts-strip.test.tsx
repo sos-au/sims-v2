@@ -41,7 +41,11 @@ const ONE: ImportSummary = {
 };
 
 // Likely contractors are not on screen.
-const HIDDEN = { contractorsShown: false, onHideContractors: vi.fn() };
+const HIDDEN = {
+  contractorsShown: false,
+  onShowContractors: vi.fn(),
+  onHideContractors: vi.fn(),
+};
 
 function button(name: string) {
   return screen.getByRole("button", { name });
@@ -124,7 +128,7 @@ describe("CountsStrip", () => {
     }
   });
 
-  it("Show opens the contractor view for operators", async () => {
+  it("Show calls the screen's Show handler, not a count", async () => {
     const onOpenTable = vi.fn();
     const onShow = vi.fn();
     render(
@@ -138,18 +142,6 @@ describe("CountsStrip", () => {
     await userEvent.click(button("Show"));
     expect(onShow).toHaveBeenCalledTimes(1);
     expect(onOpenTable).not.toHaveBeenCalled();
-  });
-
-  it("Show opens the table of likely contractors for read-only users", async () => {
-    const onOpenTable = vi.fn();
-    render(
-      <CountsStrip {...HIDDEN} summary={summary} onOpenTable={onOpenTable} />,
-    );
-    await userEvent.click(button("Show"));
-    expect(onOpenTable).toHaveBeenCalledWith({
-      status: "review",
-      likely_contractor: "only",
-    });
   });
 
   it("reads (shown) and Hide while likely contractors show", async () => {
