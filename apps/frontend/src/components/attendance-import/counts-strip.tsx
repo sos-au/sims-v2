@@ -52,10 +52,7 @@ export function CountsStrip({
   onHideContractors,
 }: Props) {
   if (!summary) return null;
-  const parts = summaryParts(summary);
-  const contractor = contractorsShown
-    ? { ...parts.contractor, rest: " (shown)" }
-    : parts.contractor;
+  const parts = summaryParts(summary, contractorsShown);
   const showOrHide = () => {
     if (contractorsShown) onHideContractors();
     else onShowContractors();
@@ -78,7 +75,7 @@ export function CountsStrip({
           {line(parts.already, { status: "already", likely_contractor: "all" })}
         </li>
         <li>
-          {line(contractor, CONTRACTORS)}
+          {line(parts.contractor, CONTRACTORS)}
           <span aria-hidden="true">·</span>
           <button
             type="button"
