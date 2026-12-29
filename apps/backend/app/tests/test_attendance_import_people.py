@@ -160,7 +160,8 @@ def test_people_order_groups_by_match_type_then_newest_check_in(session: Session
             for n in range(3)
         ],
         # Same mobile as Ravi Bedi, another first name: a contact suggestion, not clear.
-        _row("3", first="Rajiv", last="Bedi", mobile="0400 000 003", at=_day(1)),
+        # Newer than Meera Kaur and older than Ravi Bedy, so only the groups put him between them.
+        _row("3", first="Rajiv", last="Bedi", mobile="0400 000 003", at=_day(4)),
         # Name only, the stronger suggestion, older check-ins.
         *[
             _row(f"4{n}", first="Ravi", last="Bedi", mobile="0411 111 111", at=_day(n))
