@@ -262,7 +262,12 @@ export function useApprovalFlow(sevadarId: string, onSent?: () => void) {
   return { dialog, intercept };
 }
 
-/** Marks a record that was entered for a past day and approved later. */
+/** Marks a manual entry for a day before the day it was saved or sent for approval. */
 export function BackDatedBadge() {
   return <Badge kind="warn">Back-dated</Badge>;
+}
+
+/** Marks a record that replaced an earlier record through a correction. */
+export function ModifiedBadge() {
+  return <Badge kind="warn">Modified</Badge>;
 }

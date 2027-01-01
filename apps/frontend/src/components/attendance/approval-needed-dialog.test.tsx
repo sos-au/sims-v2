@@ -5,6 +5,7 @@ import { normalizeApiError } from "@/lib/api-error";
 import {
   ApprovalNeededDialog,
   BackDatedBadge,
+  ModifiedBadge,
   SENT_FOR_APPROVAL_MESSAGE,
 } from "./approval-needed-dialog";
 import { isReviewRequired } from "@/lib/attendance-review-api";
@@ -134,6 +135,13 @@ describe("BackDatedBadge", () => {
   it("is text, not colour alone", () => {
     render(<BackDatedBadge />);
     expect(screen.getByText("Back-dated")).toBeVisible();
+  });
+});
+
+describe("ModifiedBadge", () => {
+  it("is text, not colour alone", () => {
+    render(<ModifiedBadge />);
+    expect(screen.getByText("Modified")).toBeVisible();
   });
 });
 

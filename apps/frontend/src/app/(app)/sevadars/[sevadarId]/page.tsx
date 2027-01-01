@@ -11,7 +11,10 @@ import {
   FormSurface as SimsFormSurface,
   Surface as SimsSurface,
 } from "@/components/ui/material-controls";
-import { BackDatedBadge } from "@/components/attendance/approval-needed-dialog";
+import {
+  BackDatedBadge,
+  ModifiedBadge,
+} from "@/components/attendance/approval-needed-dialog";
 import { CheckInButton } from "@/components/attendance/check-in-button";
 import * as React from "react";
 import Link from "next/link";
@@ -1760,6 +1763,7 @@ function AttendanceRow({
             <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
               <Badge kind={badge.kind}>{badge.label}</Badge>
               {record.back_dated && <BackDatedBadge />}
+              {record.modified && <ModifiedBadge />}
             </div>
           </div>
           <div className="faint" style={{ fontSize: 13, marginTop: 2 }}>
