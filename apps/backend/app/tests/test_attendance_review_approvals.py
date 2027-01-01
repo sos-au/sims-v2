@@ -25,6 +25,7 @@ from app.services import attendance_review as review_service
 from app.services.display_time import display_date
 from app.tests.test_attendance_review_rules import (
     API,
+    MELBOURNE,
     REASON,
     _attendance_rows,
     _audit,
@@ -135,6 +136,61 @@ def test_approve_writes_row_as_submitter_with_back_dated_flag(authz_client, sess
     assert audit.created_by == approver.id
     [record_audit] = _audit(session, "attendance.record")
     assert record_audit.created_by == approver.id
+
+
+def _queue_over_cap(
+    client,
+    session: Session,
+    centre: Centre,
+    sevadar: Sevadar,
+    submitter: User,
+    body: dict,
+    recorded_at: datetime | None = None,
+) -> dict:
+    enable_review_limits(session)
+    other = _sevadar(session, centre.id, "Cap filler")
+    for _ in range(10):
+        _stored_row(session, user=submitter, sevadar=other, centre=centre, recorded_at=recorded_at)
+    client.set_user(submitter)
+    response = _submit(client, sevadar, {**body, "reason": REASON})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_approved_entry_label_uses_the_day_it_was_sent(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    centre = _centre(session)
+    submitter = _recorder(session, centre.id)
+    approver = _approver(session, centre.id)
+    sent_same_day = _sevadar(session, centre.id, "Sent same day")
+    sent_late = _sevadar(session, centre.id, "Sent late")
+    day = _centre_today() - timedelta(days=3)
+    sent_at = datetime(day.year, day.month, day.day, 12, tzinfo=MELBOURNE).astimezone(UTC)
+    with monkeypatch.context() as frozen:
+        frozen.setattr(review_service, "utc_now", lambda: sent_at)
+        same_day_entry = _queue_over_cap(
+            authz_client, session, centre, sent_same_day, submitter, _past_session(3), sent_at
+        )
+    late_entry = _queue_over_cap(
+        authz_client, session, centre, sent_late, submitter, _past_session(3)
+    )
+    authz_client.set_user(approver)
+
+    # Both are approved today, 3 days after the session.
+    assert _approve(authz_client, _stored_view(session, same_day_entry)).status_code == 200
+    assert _approve(authz_client, _stored_view(session, late_entry)).status_code == 200
+
+    [same_day_row] = _attendance_rows(session, sent_same_day)
+    [late_row] = _attendance_rows(session, sent_late)
+    assert same_day_row.back_dated is False
+    assert late_row.back_dated is True
+    assert _stored(session, late_entry["id"]).back_dated is False
+
+
+def _stored_view(session: Session, entry: dict) -> dict:
+    stored = _stored(session, entry["id"])
+    return {**entry, "row_version": stored.row_version}
 
 
 def test_reject_writes_nothing_and_keeps_note(authz_client, session: Session):

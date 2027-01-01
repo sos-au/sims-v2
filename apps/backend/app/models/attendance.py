@@ -87,7 +87,8 @@ class SevadarAttendance(AuditBase, table=True):
         default=None, foreign_key="sevadar_attendance.id", max_length=36, nullable=True
     )
     deleted_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime, nullable=True)
-    # Saved more than the day limit after the business day; set at save or approval.
+    # Manual entry for a day before the centre's day it was saved or sent for approval.
+    # A correction copies it from the row it replaces. The day limit plays no part.
     back_dated: bool = Field(
         default=False, nullable=False, sa_column_kwargs={"server_default": false()}
     )

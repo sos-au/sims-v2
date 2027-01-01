@@ -451,8 +451,8 @@ def record_attendance(
     """Record one manual attendance row for a sevadar.
 
     ``source`` and ``capture_method`` are assigned here, not accepted from the
-    request body, so a client cannot claim a card scan. An entry that is
-    back-dated or over the daily cap is refused with 409
+    request body, so a client cannot claim a card scan. An entry past the
+    day limit or over the daily cap is refused with 409
     ``ATTENDANCE_REVIEW_REQUIRED`` unless the user may approve at the centre.
     """
     centre, values = _checked_attendance(
@@ -476,7 +476,7 @@ def record_attendance(
         created_by=current_user.id,
         actor_id=current_user.id,
         manual_reason=body.manual_reason,
-        back_dated=assessment.back_dated,
+        back_dated=assessment.dated_before_today,
     )
     if assessment.back_dated:
         record_direct_backdated(

@@ -39401,7 +39401,7 @@
         ]
       },
       "post": {
-        "description": "Record one manual attendance row for a sevadar.\n\n``source`` and ``capture_method`` are assigned here, not accepted from the\nrequest body, so a client cannot claim a card scan. An entry that is\nback-dated or over the daily cap is refused with 409\n``ATTENDANCE_REVIEW_REQUIRED`` unless the user may approve at the centre.",
+        "description": "Record one manual attendance row for a sevadar.\n\n``source`` and ``capture_method`` are assigned here, not accepted from the\nrequest body, so a client cannot claim a card scan. An entry past the\nday limit or over the daily cap is refused with 409\n``ATTENDANCE_REVIEW_REQUIRED`` unless the user may approve at the centre.",
         "operationId": "record_attendance_api_v1_sevadars__sevadar_id__attendance_post",
         "parameters": [
           {
