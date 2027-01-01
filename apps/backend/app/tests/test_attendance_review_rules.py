@@ -345,10 +345,39 @@ def test_correction_keeps_back_dated_flag(authz_client, session: Session):
 
     assert corrected.status_code == 200, corrected.text
     assert corrected.json()["back_dated"] is True
+    assert corrected.json()["modified"] is True
     replacement = session.get(SevadarAttendance, corrected.json()["id"])
     assert replacement is not None
     assert replacement.corrects_attendance_id == saved.json()["id"]
     assert replacement.back_dated is True
+
+
+def test_entry_moved_to_an_earlier_day_is_modified_not_back_dated(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    admin = _system_role_user(session, Role.CENTRE_ADMIN, centre.id, "centre-admin")
+    authz_client.set_user(admin)
+    saved = _post(authz_client, sevadar, {})
+    assert saved.status_code == 201, saved.text
+    assert (saved.json()["back_dated"], saved.json()["modified"]) == (False, False)
+    day = _centre_today() - timedelta(days=7)
+
+    corrected = authz_client.post(
+        f"{API}/sevadars/{sevadar.id}/attendance/{saved.json()['id']}/correct",
+        json={
+            "reason": "Entered on the wrong day",
+            "start_time": _local(day, 10),
+            "end_time": _local(day, 11),
+        },
+    )
+
+    assert corrected.status_code == 200, corrected.text
+    assert (corrected.json()["back_dated"], corrected.json()["modified"]) == (False, True)
+    listed = authz_client.get(f"{API}/sevadars/{sevadar.id}/attendance")
+    assert listed.status_code == 200, listed.text
+    assert [(i["id"], i["modified"]) for i in listed.json()["items"]] == [
+        (corrected.json()["id"], True)
+    ]
 
 
 def test_queued_entries_do_not_count_towards_cap(authz_client, session: Session):

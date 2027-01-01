@@ -5467,6 +5467,11 @@ export interface components {
             logical_event_key?: string | null;
             /** Manual Reason */
             manual_reason?: string | null;
+            /**
+             * Modified
+             * @default false
+             */
+            modified: boolean;
             provenance_confidence: components["schemas"]["AttendanceProvenanceConfidence"];
             /**
              * Recorded At

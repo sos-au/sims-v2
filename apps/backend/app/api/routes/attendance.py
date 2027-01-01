@@ -202,6 +202,7 @@ def _record(row, *, show_details: bool) -> AttendanceRecord:
         import_batch_id=row.import_batch_id,
         manual_reason=row.manual_reason if show_details else None,
         back_dated=bool(row.back_dated),
+        modified=row.corrects_attendance_id is not None,
     )
 
 
@@ -333,6 +334,7 @@ def list_attendance(
                    a.event_time, a.event_end_time, a.business_day, a.source,
                    a.capture_method, a.provenance_confidence, a.recorded_at,
                    a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated,
+                   a.corrects_attendance_id,
                    area.name AS area_name,
                    {duration_minutes_expr("a.event_time", "a.event_end_time", db)} AS dur
             FROM sevadar_attendance a
@@ -583,6 +585,7 @@ def _attendance_record(
                    a.event_time, a.event_end_time, a.business_day, a.source,
                    a.capture_method, a.provenance_confidence, a.recorded_at,
                    a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated,
+                   a.corrects_attendance_id,
                    area.name AS area_name,
                    {duration_minutes_expr("a.event_time", "a.event_end_time", db)} AS dur
             FROM sevadar_attendance a
@@ -681,6 +684,7 @@ def checkout_attendance(
             "a.event_time, a.event_end_time, a.business_day, a.source, "
             "a.capture_method, a.provenance_confidence, a.recorded_at, "
             "a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated, "
+            "a.corrects_attendance_id, "
             f"area.name AS area_name, {duration} AS dur "
             "FROM sevadar_attendance a LEFT JOIN seva_area area ON area.id = a.seva_area_id "
             "WHERE a.id = :id"

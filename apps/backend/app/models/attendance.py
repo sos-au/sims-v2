@@ -121,6 +121,7 @@ class AttendanceRecord(SQLModel):
     logical_event_key: Optional[str] = None
     manual_reason: Optional[str] = None
     back_dated: bool = False
+    modified: bool = False
 
 
 class AttendanceSummary(SQLModel):

@@ -1543,6 +1543,11 @@
             ],
             "title": "Manual Reason"
           },
+          "modified": {
+            "default": false,
+            "title": "Modified",
+            "type": "boolean"
+          },
           "provenance_confidence": {
             "$ref": "#/components/schemas/AttendanceProvenanceConfidence"
           },
