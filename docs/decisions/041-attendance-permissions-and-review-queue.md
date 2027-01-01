@@ -154,3 +154,23 @@ its own `attendance_import.*` permissions, the code gated only temporary profile
 Temporary profiles use `temporary_profile.read`, `temporary_profile.write` and
 `temporary_profile.manual`. See the 2026-12-23 note in Decision 022. The text
 above stays as the November record.
+
+## Note 2027-01-01: "Back-dated" and "Modified" labels
+
+The owner separated the attendance row label from the review queue. Item 16
+does not apply to the row label. Lead ruling 13 still holds: the value is set
+when the entry is sent, and approval does not recalculate it.
+
+- `sevadar_attendance.back_dated` (the "Back-dated" label on the profile) is
+  true for every manual entry whose business day is before the centre's day
+  on which it was saved, whatever the settings. For an entry approved from the
+  queue, the day it was sent counts, not the approval day.
+- The day limit and the daily limit only decide what goes to the queue. The
+  409 detail, the review entry's `back_dated` and the approver's DIRECT record
+  still follow the day limit.
+- A correction keeps the label of the row it replaces. A row that replaces
+  another row shows "Modified" (the record's `modified` field).
+- Migration 0172 sets the label on saved manual rows by the same rule. A
+  correction whose first row is missing keeps its stored value.
+
+The text above stays as the November record.
