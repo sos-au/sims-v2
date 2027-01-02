@@ -264,7 +264,7 @@ export function useApprovalFlow(sevadarId: string, onSent?: () => void) {
 
 /** Marks a manual entry for a day before the day it was saved or sent for approval. */
 export function BackDatedBadge() {
-  return <Badge kind="warn">Back-dated</Badge>;
+  return <Badge kind="warn">Backdated</Badge>;
 }
 
 /** Marks a record that replaced an earlier record through a correction. */

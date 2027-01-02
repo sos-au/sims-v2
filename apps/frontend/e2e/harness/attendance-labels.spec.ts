@@ -94,7 +94,7 @@ async function sevadarForLabels(request: APIRequestContext): Promise<Sevadar> {
   return sevadar as Sevadar;
 }
 
-test("profile attendance rows show Back-dated and Modified", async ({
+test("profile attendance rows show Backdated and Modified", async ({
   page,
 }, testInfo) => {
   const minutes = minutesIntoCentreDay();
@@ -159,14 +159,12 @@ test("profile attendance rows show Back-dated and Modified", async ({
   await expect(todayRow).toHaveCount(1);
   await expect(lateRow).toHaveCount(1);
   await expect(changedRow).toHaveCount(1);
-  await expect(todayRow.getByText("Back-dated", { exact: true })).toHaveCount(
-    0,
-  );
+  await expect(todayRow.getByText("Backdated", { exact: true })).toHaveCount(0);
   await expect(todayRow.getByText("Modified", { exact: true })).toHaveCount(0);
-  await expect(lateRow.getByText("Back-dated", { exact: true })).toBeVisible();
+  await expect(lateRow.getByText("Backdated", { exact: true })).toBeVisible();
   await expect(lateRow.getByText("Modified", { exact: true })).toHaveCount(0);
   await expect(
-    changedRow.getByText("Back-dated", { exact: true }),
+    changedRow.getByText("Backdated", { exact: true }),
   ).toBeVisible();
   await expect(changedRow.getByText("Modified", { exact: true })).toBeVisible();
 });

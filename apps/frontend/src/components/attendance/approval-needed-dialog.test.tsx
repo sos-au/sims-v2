@@ -134,7 +134,7 @@ describe("review-required detail", () => {
 describe("BackDatedBadge", () => {
   it("is text, not colour alone", () => {
     render(<BackDatedBadge />);
-    expect(screen.getByText("Back-dated")).toBeVisible();
+    expect(screen.getByText("Backdated")).toBeVisible();
   });
 });
 

@@ -376,13 +376,13 @@ describe("approvals page: bulk results, dates and limits", () => {
 });
 
 describe("approvals page: Waiting tab fallback", () => {
-  it("says Back-dated when the limit is not given", () => {
+  it("says Backdated when the limit is not given", () => {
     listResult.mockImplementation(() =>
       page([entry({ limit_days: null, daily_cap: null, daily_count: null })]),
     );
     render(<ApprovalsPage />);
     const row = screen.getByRole("row", { name: /Asha Singh/ });
-    expect(row).toHaveTextContent("Back-dated");
+    expect(row).toHaveTextContent("Backdated");
     expect(row).not.toHaveTextContent("More than");
   });
 });
@@ -419,7 +419,7 @@ describe("approvals page: Sent by me tab", () => {
       screen.queryByRole("columnheader", { name: "Why it needs approval" }),
     ).toBeNull();
     const row = screen.getByRole("row", { name: /Asha Singh/ });
-    expect(row).not.toHaveTextContent(/more than|daily limit|Back-dated/i);
+    expect(row).not.toHaveTextContent(/more than|daily limit|Backdated/i);
   });
 
   it("is the only tab without attendance.approve", () => {
