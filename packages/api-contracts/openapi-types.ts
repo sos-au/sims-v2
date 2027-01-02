@@ -3320,8 +3320,8 @@ export interface paths {
          * @description Record one manual attendance row for a sevadar.
          *
          *     ``source`` and ``capture_method`` are assigned here, not accepted from the
-         *     request body, so a client cannot claim a card scan. An entry that is
-         *     back-dated or over the daily cap is refused with 409
+         *     request body, so a client cannot claim a card scan. An entry past the
+         *     day limit or over the daily cap is refused with 409
          *     ``ATTENDANCE_REVIEW_REQUIRED`` unless the user may approve at the centre.
          */
         post: operations["record_attendance_api_v1_sevadars__sevadar_id__attendance_post"];
@@ -5467,6 +5467,11 @@ export interface components {
             logical_event_key?: string | null;
             /** Manual Reason */
             manual_reason?: string | null;
+            /**
+             * Modified
+             * @default false
+             */
+            modified: boolean;
             provenance_confidence: components["schemas"]["AttendanceProvenanceConfidence"];
             /**
              * Recorded At

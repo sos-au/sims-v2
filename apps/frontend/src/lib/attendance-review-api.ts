@@ -3,7 +3,7 @@
 /**
  * Manual attendance that needs an approver.
  *  - POST /sevadars/{id}/attendance answers 409 with an object detail when the
- *    record is back-dated or over the daily cap.
+ *    record is past the day limit or over the daily cap.
  *  - POST /sevadars/{id}/attendance/review-entries sends it to the approvers.
  */
 import {

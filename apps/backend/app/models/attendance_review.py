@@ -2,8 +2,8 @@
 
 A queued entry is never a ``sevadar_attendance`` row, so no count or report
 sees it. Approval writes the row and links it through ``attendance_id``. An
-approver's own back-dated save is kept here too, as a DIRECT entry that is
-already approved.
+approver's own save past the day limit is kept here too, as a DIRECT entry
+that is already approved.
 """
 
 from datetime import date, datetime

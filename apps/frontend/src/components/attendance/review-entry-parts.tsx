@@ -12,7 +12,7 @@ import { formatDisplayDate } from "@/lib/utils";
 type Entry = AttendanceReviewEntryRead;
 
 function limitText(limit: number | null | undefined) {
-  if (limit == null) return "Back-dated";
+  if (limit == null) return "Backdated";
   if (limit === 0) return "Before today";
   return limit === 1 ? "More than 1 day old" : `More than ${limit} days old`;
 }

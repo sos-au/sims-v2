@@ -202,6 +202,7 @@ def _record(row, *, show_details: bool) -> AttendanceRecord:
         import_batch_id=row.import_batch_id,
         manual_reason=row.manual_reason if show_details else None,
         back_dated=bool(row.back_dated),
+        modified=row.corrects_attendance_id is not None,
     )
 
 
@@ -333,6 +334,7 @@ def list_attendance(
                    a.event_time, a.event_end_time, a.business_day, a.source,
                    a.capture_method, a.provenance_confidence, a.recorded_at,
                    a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated,
+                   a.corrects_attendance_id,
                    area.name AS area_name,
                    {duration_minutes_expr("a.event_time", "a.event_end_time", db)} AS dur
             FROM sevadar_attendance a
@@ -451,8 +453,8 @@ def record_attendance(
     """Record one manual attendance row for a sevadar.
 
     ``source`` and ``capture_method`` are assigned here, not accepted from the
-    request body, so a client cannot claim a card scan. An entry that is
-    back-dated or over the daily cap is refused with 409
+    request body, so a client cannot claim a card scan. An entry past the
+    day limit or over the daily cap is refused with 409
     ``ATTENDANCE_REVIEW_REQUIRED`` unless the user may approve at the centre.
     """
     centre, values = _checked_attendance(
@@ -476,7 +478,7 @@ def record_attendance(
         created_by=current_user.id,
         actor_id=current_user.id,
         manual_reason=body.manual_reason,
-        back_dated=assessment.back_dated,
+        back_dated=assessment.dated_before_today,
     )
     if assessment.back_dated:
         record_direct_backdated(
@@ -583,6 +585,7 @@ def _attendance_record(
                    a.event_time, a.event_end_time, a.business_day, a.source,
                    a.capture_method, a.provenance_confidence, a.recorded_at,
                    a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated,
+                   a.corrects_attendance_id,
                    area.name AS area_name,
                    {duration_minutes_expr("a.event_time", "a.event_end_time", db)} AS dur
             FROM sevadar_attendance a
@@ -681,6 +684,7 @@ def checkout_attendance(
             "a.event_time, a.event_end_time, a.business_day, a.source, "
             "a.capture_method, a.provenance_confidence, a.recorded_at, "
             "a.card_reference, a.import_batch_id, a.manual_reason, a.back_dated, "
+            "a.corrects_attendance_id, "
             f"area.name AS area_name, {duration} AS dur "
             "FROM sevadar_attendance a LEFT JOIN seva_area area ON area.id = a.seva_area_id "
             "WHERE a.id = :id"

@@ -76,6 +76,7 @@ const attendanceRecord: AttendanceRecord = {
   provenance_confidence: "CONFIRMED",
   end_time: "2026-09-10T04:30:00Z",
   back_dated: false,
+  modified: false,
 };
 
 function resolveWith(preview: QrCheckInPreviewResponse) {

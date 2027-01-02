@@ -1143,7 +1143,7 @@ ACTION_CATALOG: dict[str, AuditActionSpec] = {
         _action(
             "attendance.backdated.record_direct",
             event_class=AuditEventClass.DOMAIN_CHANGE,
-            description="Approver saves own back-dated manual attendance",
+            description="Approver saves own backdated manual attendance",
         ),
         _action(
             "attendance.review_settings.update",

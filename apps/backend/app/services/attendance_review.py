@@ -1,8 +1,8 @@
 """Rules that decide when a manual attendance entry waits for an approver.
 
 Two triggers apply to manual entries only: the entry is more than the day
-limit before the centre's today (back-dated), or the person has already saved
-the daily cap of manual entries during the centre's today. A holder of
+limit before the centre's today (past the day limit), or the person has already
+saved the daily cap of manual entries during the centre's today. A holder of
 ``attendance.approve`` at the centre is never queued.
 """
 
@@ -80,7 +80,9 @@ class ReviewSettings:
 @dataclass(frozen=True)
 class ReviewAssessment:
     days_back: int
+    # Past the day limit: drives the queue and the DIRECT record, not the row label.
     back_dated: bool
+    dated_before_today: bool
     daily_count: int
     over_daily_cap: bool
     needs_review: bool
@@ -203,6 +205,7 @@ def assess_manual_entry(
     return ReviewAssessment(
         days_back=days_back,
         back_dated=back_dated,
+        dated_before_today=days_back > 0,
         daily_count=daily_count,
         over_daily_cap=over_daily_cap,
         needs_review=(back_dated or over_daily_cap) and not approver,
@@ -319,7 +322,10 @@ def record_direct_backdated(
     actor_id: str,
     reason: str | None,
 ) -> AttendanceReviewEntry:
-    """Keep an approver's own back-dated save as an approved DIRECT entry. Does not commit."""
+    """Keep an approver's own save past the day limit as an approved DIRECT entry.
+
+    Does not commit.
+    """
     entry = _review_entry(
         centre_id=attendance.centre_id,
         sevadar_id=attendance.sevadar_id,
@@ -490,7 +496,8 @@ def _write_approved_row(
                 created_by=entry.requested_by,
                 actor_id=actor_id,
                 manual_reason=entry.reason,
-                back_dated=entry.back_dated,
+                # Days back at sending; the approval day does not make an entry late.
+                back_dated=entry.days_back > 0,
             )
             return row
     except HTTPException as exc:

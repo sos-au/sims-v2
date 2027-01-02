@@ -212,7 +212,7 @@ def test_entry_within_limits_saves_directly(authz_client, session: Session):
     response = _post(authz_client, sevadar, _past_session(9))
 
     assert response.status_code == 201, response.text
-    assert response.json()["back_dated"] is False
+    assert response.json()["back_dated"] is True
     assert _entries(session) == []
 
 
@@ -345,10 +345,39 @@ def test_correction_keeps_back_dated_flag(authz_client, session: Session):
 
     assert corrected.status_code == 200, corrected.text
     assert corrected.json()["back_dated"] is True
+    assert corrected.json()["modified"] is True
     replacement = session.get(SevadarAttendance, corrected.json()["id"])
     assert replacement is not None
     assert replacement.corrects_attendance_id == saved.json()["id"]
     assert replacement.back_dated is True
+
+
+def test_entry_moved_to_an_earlier_day_is_modified_not_back_dated(authz_client, session: Session):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    admin = _system_role_user(session, Role.CENTRE_ADMIN, centre.id, "centre-admin")
+    authz_client.set_user(admin)
+    saved = _post(authz_client, sevadar, {})
+    assert saved.status_code == 201, saved.text
+    assert (saved.json()["back_dated"], saved.json()["modified"]) == (False, False)
+    day = _centre_today() - timedelta(days=7)
+
+    corrected = authz_client.post(
+        f"{API}/sevadars/{sevadar.id}/attendance/{saved.json()['id']}/correct",
+        json={
+            "reason": "Entered on the wrong day",
+            "start_time": _local(day, 10),
+            "end_time": _local(day, 11),
+        },
+    )
+
+    assert corrected.status_code == 200, corrected.text
+    assert (corrected.json()["back_dated"], corrected.json()["modified"]) == (False, True)
+    listed = authz_client.get(f"{API}/sevadars/{sevadar.id}/attendance")
+    assert listed.status_code == 200, listed.text
+    assert [(i["id"], i["modified"]) for i in listed.json()["items"]] == [
+        (corrected.json()["id"], True)
+    ]
 
 
 def test_queued_entries_do_not_count_towards_cap(authz_client, session: Session):
@@ -564,6 +593,42 @@ def test_day_boundary_uses_centre_timezone(
     assert (next_day.days_back, next_day.back_dated, next_day.daily_count) == (11, True, 0)
 
 
+def test_label_marks_any_earlier_day_inside_the_day_limit(authz_client, session: Session):
+    centre = _centre(session)
+    enable_review_limits(session)
+    sevadar = _sevadar(session, centre.id)
+    user = _recorder(session, centre.id)
+    authz_client.set_user(user)
+
+    week_old = _post(authz_client, sevadar, _past_session(7))
+    yesterday = _post(authz_client, sevadar, _past_session(1))
+    today = _post(authz_client, sevadar, {})
+
+    assert [r.status_code for r in (week_old, yesterday, today)] == [201, 201, 201]
+    assert [r.json()["back_dated"] for r in (week_old, yesterday, today)] == [True, True, False]
+    assert _entries(session) == []
+    assert _audit(session, "attendance.backdated.record_direct") == []
+
+
+def test_label_uses_the_centre_day_of_the_save(
+    authz_client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    centre = _centre(session)
+    sevadar = _sevadar(session, centre.id)
+    user = _recorder(session, centre.id)
+    authz_client.set_user(user)
+    # 13:30 UTC on 10 Nov is 00:30 on 11 Nov in Melbourne (AEDT, UTC+11).
+    _frozen_at(monkeypatch, datetime(2026, 11, 10, 13, 30, tzinfo=UTC))
+
+    # 22:00 on 10 Nov in Melbourne: the UTC day of the save, one local day back.
+    day_before = {"start_time": "2026-11-10T22:00:00", "end_time": "2026-11-10T22:30:00"}
+    # 00:10 on 11 Nov in Melbourne: the local day of the save.
+    same_day = {"start_time": "2026-11-11T00:10:00", "end_time": "2026-11-11T00:20:00"}
+
+    assert _post(authz_client, sevadar, day_before).json()["back_dated"] is True
+    assert _post(authz_client, sevadar, same_day).json()["back_dated"] is False
+
+
 def test_zero_settings_queue_everything(authz_client, session: Session):
     centre = _centre(session)
     sevadar = _sevadar(session, centre.id)
@@ -693,7 +758,7 @@ def test_day_limit_off_cap_on(authz_client, session: Session):
     eleventh = _post(authz_client, sevadar, {})
 
     assert old.status_code == 201, old.text
-    assert old.json()["back_dated"] is False
+    assert old.json()["back_dated"] is True
     assert eleventh.status_code == 409
     assert _review_detail(eleventh)["over_daily_cap"] is True
 
@@ -724,7 +789,9 @@ def test_approver_old_save_with_day_limit_off(authz_client, session: Session):
     saved = _post(authz_client, sevadar, _past_session(200))
 
     assert saved.status_code == 201, saved.text
-    assert saved.json()["back_dated"] is False
+    assert saved.json()["back_dated"] is True
+    [row] = _attendance_rows(session, sevadar)
+    assert row.back_dated is True
     assert _entries(session) == []
 
 
